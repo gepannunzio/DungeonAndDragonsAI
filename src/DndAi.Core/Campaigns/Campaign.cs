@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using DndAi.Core.Conversation;
+using DndAi.Core.Dm;
 
 namespace DndAi.Core.Campaigns;
 
@@ -15,6 +16,15 @@ public sealed class Campaign
     /// and invalidate replayed thinking blocks).
     /// </summary>
     public required string SystemPrompt { get; init; }
+
+    /// <summary>Which engine runs this campaign. Campaigns saved before engines existed used the API.</summary>
+    public DmEngine Engine { get; init; } = DmEngine.Api;
+
+    /// <summary>
+    /// The Claude Code session that holds the conversation, once the first turn succeeded.
+    /// Only used by <see cref="DmEngine.ClaudeCode"/>; the transcript then keeps only the visible text.
+    /// </summary>
+    public Guid? ClaudeSessionId { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 

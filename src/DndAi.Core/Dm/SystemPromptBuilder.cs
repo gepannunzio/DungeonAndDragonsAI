@@ -7,13 +7,17 @@ namespace DndAi.Core.Dm;
 public static class SystemPromptBuilder
 {
     /// <summary>
-    /// Renders the full system prompt for a new campaign: the DM persona, the DM guides and this
-    /// campaign's settings. The result is stored on the campaign and never rebuilt.
+    /// Renders the full system prompt for a new campaign: the DM persona, how to look up rules with the
+    /// given engine, the DM guides and this campaign's settings. The result is stored on the campaign
+    /// and never rebuilt.
     /// </summary>
-    public static string Build(CampaignSettings settings, GameContent content)
+    /// <param name="srdDirectory">Folder holding the SRD markdown files; required for <see cref="DmEngine.ClaudeCode"/>.</param>
+    public static string Build(CampaignSettings settings, GameContent content, DmEngine engine = DmEngine.Api, string? srdDirectory = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine(content.DmPersona.Trim());
+        sb.AppendLine();
+        sb.AppendLine(DescribeRulesReference(engine, srdDirectory));
         sb.AppendLine();
         sb.AppendLine("# DM guides");
         foreach (var (name, text) in content.DmInstructions)
@@ -26,6 +30,32 @@ public static class SystemPromptBuilder
         sb.AppendLine();
         sb.AppendLine(DescribeCampaign(settings));
         return sb.ToString();
+    }
+
+    internal static string DescribeRulesReference(DmEngine engine, string? srdDirectory)
+    {
+        const string shared =
+            "The SRD is in English; translate what you use into the player's language.\n\n" +
+            "The DM guides below sometimes mention files and folders such as `dnd-5e-srd/...` or `campaigns/...`. " +
+            "Those do not exist here: the app saves the campaign for you.";
+
+        if (engine == DmEngine.ClaudeCode)
+        {
+            if (string.IsNullOrWhiteSpace(srdDirectory))
+                throw new ArgumentException("The SRD folder is required for the Claude Code engine.", nameof(srdDirectory));
+            return
+                "## Rules reference\n\n" +
+                $"The D&D 5e System Reference Document is in the folder `{srdDirectory}`, one markdown file per chapter " +
+                "(for example `08 spellcasting.md`, `11 monsters.md`, `12 conditions.md`). Use Grep to find an entry by its English name " +
+                "and Read to read it whenever you need exact numbers or wording: a spell's effect, a monster's stat block, a condition. " +
+                "Do not invent stats that the SRD defines. Never mention files, folders or tools to the player.\n\n" + shared;
+        }
+
+        return
+            "## Rules reference\n\n" +
+            "You have a `lookup_srd` tool that searches the D&D 5e System Reference Document (races, classes, equipment, spells, monsters, " +
+            "conditions and more). Use it whenever you need exact numbers or wording: a spell's effect, a monster's stat block, a condition. " +
+            "Do not invent stats that the SRD defines.\n\n" + shared.Replace("the app saves the campaign for you.", "the app saves the campaign for you, and `lookup_srd` replaces the SRD files.");
     }
 
     internal static string DescribeCampaign(CampaignSettings s)

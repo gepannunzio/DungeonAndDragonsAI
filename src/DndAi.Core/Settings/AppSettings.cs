@@ -6,6 +6,12 @@ namespace DndAi.Core.Settings;
 
 public sealed record AppSettings
 {
+    /// <summary>Engine for new campaigns. Claude Code uses the player's Claude subscription instead of a paid API key.</summary>
+    public DmEngine Engine { get; init; } = DmEngine.ClaudeCode;
+
+    /// <summary>Path to the <c>claude</c> executable when it is not on PATH. Empty means search for it.</summary>
+    public string? ClaudeExecutablePath { get; init; }
+
     /// <summary>The API key, encrypted by an <see cref="ISecretProtector"/>. Never stored in plain text.</summary>
     public string? ProtectedApiKey { get; init; }
 

@@ -46,6 +46,31 @@ public class ContentAndPromptTests
     }
 
     [Fact]
+    public void Api_prompt_points_to_the_lookup_tool()
+    {
+        var prompt = SystemPromptBuilder.Build(new CampaignSettings { Name = "X" }, GameContent.Load());
+
+        Assert.Contains("`lookup_srd`", prompt);
+        Assert.DoesNotContain("Grep", prompt);
+    }
+
+    [Fact]
+    public void Claude_code_prompt_points_to_the_srd_folder()
+    {
+        var prompt = SystemPromptBuilder.Build(new CampaignSettings { Name = "X" }, GameContent.Load(), DmEngine.ClaudeCode, @"C:\Users\G\AppData\Roaming\DndAi\srd");
+
+        Assert.Contains(@"`C:\Users\G\AppData\Roaming\DndAi\srd`", prompt);
+        Assert.Contains("Grep", prompt);
+        Assert.DoesNotContain("lookup_srd", prompt);
+    }
+
+    [Fact]
+    public void Claude_code_prompt_needs_the_srd_folder()
+    {
+        Assert.Throws<ArgumentException>(() => SystemPromptBuilder.Build(new CampaignSettings { Name = "X" }, GameContent.Load(), DmEngine.ClaudeCode));
+    }
+
+    [Fact]
     public void System_prompt_is_deterministic_so_it_caches()
     {
         var settings = new CampaignSettings { Name = "X" };

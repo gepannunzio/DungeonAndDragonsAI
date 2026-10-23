@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
-using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 
 namespace DndAi.Core.ViewModels;
@@ -12,18 +11,26 @@ namespace DndAi.Core.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly ICampaignStore _store;
-    private readonly GameContent _content;
+    private readonly CampaignFactory _campaignFactory;
     private readonly ISettingsStore _settings;
     private readonly ApiKeyProvider _keys;
     private readonly IDungeonMasterFactory _dmFactory;
+    private readonly Func<string?, string?> _findClaude;
 
-    public MainViewModel(ICampaignStore store, GameContent content, ISettingsStore settings, ApiKeyProvider keys, IDungeonMasterFactory dmFactory)
+    public MainViewModel(
+        ICampaignStore store,
+        CampaignFactory campaignFactory,
+        ISettingsStore settings,
+        ApiKeyProvider keys,
+        IDungeonMasterFactory dmFactory,
+        Func<string?, string?>? findClaude = null)
     {
         _store = store;
-        _content = content;
+        _campaignFactory = campaignFactory;
         _settings = settings;
         _keys = keys;
         _dmFactory = dmFactory;
+        _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
     }
 
     public ObservableCollection<CampaignSummary> Campaigns { get; } = [];
@@ -32,15 +39,27 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private object? _currentPage;
 
+    /// <summary>What is missing to play with the engine chosen in settings, or null when it is ready.</summary>
     [ObservableProperty]
-    private bool _needsApiKey;
+    private string? _setupProblem;
 
     public async Task InitializeAsync()
     {
-        NeedsApiKey = _keys.GetApiKey() is null;
+        CheckSetup();
         await RefreshAsync();
-        if (NeedsApiKey)
+        if (SetupProblem is not null)
             ShowSettings();
+    }
+
+    private void CheckSetup()
+    {
+        var settings = _settings.Load();
+        SetupProblem = settings.Engine switch
+        {
+            DmEngine.ClaudeCode when _findClaude(settings.ClaudeExecutablePath) is null => "No encontré Claude Code.",
+            DmEngine.Api when _keys.GetApiKey() is null => "Falta configurar la API key.",
+            _ => null,
+        };
     }
 
     public async Task RefreshAsync()
@@ -53,7 +72,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void NewCampaign() =>
-        CurrentPage = new NewCampaignViewModel(_store, _content, OpenNewCampaignAsync, GoHome);
+        CurrentPage = new NewCampaignViewModel(_store, _campaignFactory, OpenNewCampaignAsync, GoHome);
 
     [RelayCommand]
     private async Task OpenCampaignAsync(CampaignSummary? summary)
@@ -84,9 +103,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void ShowSettings() =>
         CurrentPage = new SettingsViewModel(_settings, _keys, () =>
         {
-            NeedsApiKey = _keys.GetApiKey() is null;
+            CheckSetup();
             GoHome();
-        });
+        }, _findClaude);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;

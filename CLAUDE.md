@@ -4,4 +4,6 @@
 - Keep all logic in `src/DndAi.Core` (net8.0, testable on Linux). `src/DndAi.App` is a thin WPF layer: XAML, code-behind for view-only behavior, DPAPI.
 - The Ubuntu-packaged .NET SDK lacks the WindowsDesktop SDK, so `src/DndAi.App` only builds with Microsoft's SDK build (it ships `Sdks/Microsoft.NET.Sdk.WindowsDesktop`). The app cannot run on Linux; CI on `windows-latest` is the check.
 - Conversations with the model are append-only: never rebuild `Campaign.SystemPrompt`, never edit or drop stored blocks, keep `DmTools.Specs` order and wording stable. Changing the tool list for existing campaigns needs a plan (thinking-block binding).
-- Tests never call the API; use `FakeModelClient` in `tests/DndAi.Core.Tests/Fakes.cs`.
+- Two DM engines: `ClaudeCode` (default, runs `claude -p` with the user's subscription, session per campaign via `--session-id`/`--resume`) and `Api`. A campaign's engine is fixed at creation.
+- Do not copy code or content from neuralinitiative/claude-dnd-skill (AGPL-3.0); ideas only.
+- Tests never call the API or `claude`; use `FakeModelClient` / `FakeCliRunner` in `tests/DndAi.Core.Tests/Fakes.cs`.

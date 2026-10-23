@@ -81,9 +81,39 @@ internal sealed class InMemoryCampaignStore : ICampaignStore
     }
 }
 
-internal sealed class FakeDmFactory(Func<DungeonMaster?> create) : IDungeonMasterFactory
+internal sealed class FakeDmFactory(Func<IDungeonMaster?> create) : IDungeonMasterFactory
 {
-    public DungeonMaster? Create() => create();
+    public DmAvailability Create(Campaign campaign) =>
+        create() is { } dm ? DmAvailability.Ready(dm) : DmAvailability.Unavailable("Falta la API key de prueba.");
+}
+
+/// <summary>Records each CLI call and answers from a queue.</summary>
+internal sealed class FakeCliRunner : IClaudeCliRunner
+{
+    private readonly Queue<Func<ClaudeCliRequest, ClaudeCliResult>> _results = new();
+
+    public List<ClaudeCliRequest> Requests { get; } = [];
+
+    public FakeCliRunner Reply(string text, string sessionId = "s") =>
+        Then(_ => new ClaudeCliResult(0, JsonSerializer.Serialize(new
+        {
+            type = "result", subtype = "success", is_error = false, result = text, session_id = sessionId,
+            usage = new { input_tokens = 3, output_tokens = 7, cache_read_input_tokens = 100, cache_creation_input_tokens = 50 },
+        }), ""));
+
+    public FakeCliRunner Fail(int exitCode, string stdout, string stderr = "") => Then(_ => new ClaudeCliResult(exitCode, stdout, stderr));
+
+    public FakeCliRunner Then(Func<ClaudeCliRequest, ClaudeCliResult> result)
+    {
+        _results.Enqueue(result);
+        return this;
+    }
+
+    public Task<ClaudeCliResult> RunAsync(ClaudeCliRequest request, CancellationToken cancellationToken = default)
+    {
+        Requests.Add(request);
+        return Task.FromResult(_results.Dequeue()(request));
+    }
 }
 
 internal sealed class InMemorySettingsStore : ISettingsStore

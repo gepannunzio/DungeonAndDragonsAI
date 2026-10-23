@@ -15,12 +15,17 @@ Paso 1 de 5 del plan:
 ## Cómo probarla
 
 1. Bajá el ejecutable desde la pestaña **Actions** del repo: abrí la última corrida verde del workflow **CI** y descargá el artifact `DndAi-win-x64`. Adentro está `DndAi.exe`, que no necesita instalar .NET.
-2. Al abrirla te pide una API key de Anthropic (se consigue en [console.anthropic.com](https://console.anthropic.com)). Se guarda cifrada con tu usuario de Windows. También toma la variable de entorno `ANTHROPIC_API_KEY` si existe.
+2. Instalá [Claude Code](https://claude.com/claude-code) y abrí una terminal con `claude` una vez para iniciar sesión con tu cuenta de Claude (Pro o Max). La app lo detecta sola; si no lo encuentra, en **Configuración** podés indicar la ruta de `claude.exe`.
 3. Creá una campaña y jugá. Enter envía, Shift+Enter agrega una línea.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
 
-Cada mensaje al DM usa la API de Claude y tiene costo. En **Configuración** podés elegir el modelo: Opus 5.5 (por defecto, mejor narración), Sonnet 5.5 o Haiku 5.5 (más baratos).
+### Motores del DM
+
+- **Claude Code (por defecto)**: la app ejecuta `claude -p` en segundo plano con tu suscripción, sin API key ni costo extra. Cada mensaje cuenta para los límites de uso de tu plan. El DM solo puede leer el SRD (herramientas Read, Grep y Glob, en `%AppData%\DndAi\srd`); tu configuración personal de Claude Code (MCP, hooks, comandos) no se usa.
+- **API de Anthropic**: pagás por uso con una API key de [console.anthropic.com](https://console.anthropic.com), que se guarda cifrada con tu usuario de Windows (o se toma de `ANTHROPIC_API_KEY`).
+
+El motor se elige en **Configuración** y queda fijo en cada campaña al crearla. En los dos casos podés elegir el modelo: Opus 5.5 (por defecto, mejor narración), Sonnet 5.5 o Haiku 5.5.
 
 ## Desarrollo
 
@@ -36,11 +41,15 @@ dotnet run --project src/DndAi.App   # solo en Windows
 |---|---|
 | `src/DndAi.Core` | Toda la lógica, sin dependencias de Windows: campañas, el DM y su conexión con Claude, búsqueda en el SRD, configuración y view models (MVVM con CommunityToolkit.Mvvm). |
 | `src/DndAi.App` | La interfaz WPF: ventanas, vistas XAML y el cifrado de la API key con DPAPI. Compila en cualquier sistema (`EnableWindowsTargeting`) pero corre solo en Windows. |
-| `tests/DndAi.Core.Tests` | Tests xUnit de Core. No llaman a la API: usan un cliente falso. |
+| `tests/DndAi.Core.Tests` | Tests xUnit de Core. No llaman a la API ni a `claude`: usan clientes falsos. |
 
 El workflow `.github/workflows/ci.yml` compila, corre los tests y publica el `.exe` en Windows en cada push y PR.
 
 ### Cómo habla con Claude
+
+Con Claude Code (`ClaudeCodeDungeonMaster`): el system prompt de la campaña se escribe en un archivo y se pasa con `--system-prompt-file`; el primer turno abre la sesión con `--session-id` y los siguientes la retoman con `--resume`. El mensaje del jugador va por stdin y la respuesta se lee del JSON de `--output-format json`. La idea de usar `claude -p` viene de [claude-dnd-skill](https://github.com/neuralinitiative/claude-dnd-skill); no copiamos código ni contenido de ese proyecto (es AGPL-3.0).
+
+Con la API (`DungeonMaster`):
 
 - SDK oficial `Anthropic` para C#, endpoint beta de Messages (para los fallbacks del servidor ante rechazos).
 - El system prompt (persona del DM, guías del DM y la configuración de la campaña) se arma al crear la campaña y queda guardado en ella, así no cambia nunca durante una partida. Eso mantiene el caché de prompts y la validez de los bloques de pensamiento que se reenvían.

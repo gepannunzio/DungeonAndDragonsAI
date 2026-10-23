@@ -31,8 +31,8 @@
                     Command="{Binding NewCampaignCommand}" Margin="16,0,16,12" />
             <Button DockPanel.Dock="Bottom" Content="Configuración" Command="{Binding ShowSettingsCommand}" Margin="16" />
             <TextBlock DockPanel.Dock="Bottom" Margin="16,0" TextWrapping="Wrap" Foreground="{StaticResource NoticeBrush}"
-                       Text="Falta configurar la API key."
-                       Visibility="{Binding NeedsApiKey, Converter={StaticResource BoolToVisibility}}" />
+                       Text="{Binding SetupProblem}"
+                       Visibility="{Binding SetupProblem, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             <ListBox x:Name="CampaignList" ItemsSource="{Binding Campaigns}" Background="Transparent" BorderThickness="0"
                      Margin="8,0" HorizontalContentAlignment="Stretch"
                      MouseDoubleClick="OnCampaignDoubleClick" KeyDown="OnCampaignKeyDown">

@@ -10,22 +10,54 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ISettingsStore _store;
     private readonly ApiKeyProvider _keys;
     private readonly Action _onClose;
+    private readonly Func<string?, string?> _findClaude;
 
-    public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose)
+    public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null)
     {
         _store = store;
         _keys = keys;
         _onClose = onClose;
-        _model = _store.Load().Model;
+        _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
+        var settings = _store.Load();
+        _model = settings.Model;
+        _engine = EngineOptions.First(o => o.Value == settings.Engine);
+        _claudeExecutablePath = settings.ClaudeExecutablePath ?? "";
         HasApiKey = _keys.GetApiKey() is not null;
+        UpdateClaudeStatus();
     }
+
+    public IReadOnlyList<Option<DmEngine>> EngineOptions { get; } =
+    [
+        new(DmEngine.ClaudeCode, "Claude Code (usa tu suscripción de Claude, sin API key)"),
+        new(DmEngine.Api, "API de Anthropic (API key, se paga por uso)"),
+    ];
 
     public IReadOnlyList<Option<string>> ModelOptions { get; } =
     [
         new("claude-opus-5-5", "Claude Opus 5.5 (mejor narración)"),
-        new("claude-sonnet-5-5", "Claude Sonnet 5.5 (más barato)"),
-        new("claude-haiku-5-5", "Claude Haiku 5.5 (el más barato)"),
+        new("claude-sonnet-5-5", "Claude Sonnet 5.5 (más rápido y económico)"),
+        new("claude-haiku-5-5", "Claude Haiku 5.5 (el más rápido)"),
     ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesClaudeCode))]
+    [NotifyPropertyChangedFor(nameof(UsesApi))]
+    private Option<DmEngine> _engine;
+
+    public bool UsesClaudeCode => Engine.Value == DmEngine.ClaudeCode;
+
+    public bool UsesApi => Engine.Value == DmEngine.Api;
+
+    /// <summary>Optional path to claude.exe. Empty searches PATH and the usual install folders.</summary>
+    [ObservableProperty]
+    private string _claudeExecutablePath;
+
+    /// <summary>Where Claude Code was found, or what to do when it was not.</summary>
+    [ObservableProperty]
+    private string _claudeStatus = "";
+
+    [ObservableProperty]
+    private bool _claudeFound;
 
     /// <summary>A new key typed by the player. Empty keeps the saved one.</summary>
     [ObservableProperty]
@@ -40,6 +72,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? _status;
 
+    partial void OnClaudeExecutablePathChanged(string value) => UpdateClaudeStatus();
+
+    private void UpdateClaudeStatus()
+    {
+        var path = string.IsNullOrWhiteSpace(ClaudeExecutablePath) ? null : ClaudeExecutablePath.Trim();
+        var found = _findClaude(path);
+        ClaudeFound = found is not null;
+        ClaudeStatus = found is not null
+            ? $"Claude Code encontrado: {found}"
+            : path is not null
+                ? "No existe un archivo en esa ruta."
+                : "No encontré Claude Code. Instalalo desde claude.ai/code, abrí una terminal, ejecutá \"claude\" e iniciá sesión. Si ya lo tenés, indicá la ruta a claude.exe.";
+    }
+
+    [RelayCommand]
+    private void CheckClaude() => UpdateClaudeStatus();
+
     [RelayCommand]
     private void Save()
     {
@@ -53,7 +102,12 @@ public sealed partial class SettingsViewModel : ObservableObject
             _keys.SetApiKey(ApiKey);
             ApiKey = "";
         }
-        _store.Save(_store.Load() with { Model = Model });
+        _store.Save(_store.Load() with
+        {
+            Model = Model,
+            Engine = Engine.Value,
+            ClaudeExecutablePath = string.IsNullOrWhiteSpace(ClaudeExecutablePath) ? null : ClaudeExecutablePath.Trim(),
+        });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";
         _onClose();

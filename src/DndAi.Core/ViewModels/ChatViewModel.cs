@@ -97,12 +97,12 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
-    private async Task RunAsync(Func<DungeonMaster, Task<DmTurnResult>> turn, string? echo, string? retryText = null)
+    private async Task RunAsync(Func<IDungeonMaster, Task<DmTurnResult>> turn, string? echo, string? retryText = null)
     {
-        var dm = _dmFactory.Create();
+        var (dm, problem) = _dmFactory.Create(Campaign);
         if (dm is null)
         {
-            Status = "Falta la API key de Anthropic. Cargala en Configuración para jugar.";
+            Status = problem;
             CanRetry = true;
             _pendingInput = echo ?? retryText;
             if (echo is not null)

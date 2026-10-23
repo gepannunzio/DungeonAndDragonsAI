@@ -19,9 +19,11 @@ public partial class App : Application
         var store = new JsonCampaignStore(JsonCampaignStore.DefaultDirectory);
         var settings = new JsonSettingsStore(JsonSettingsStore.DefaultPath);
         var keys = new ApiKeyProvider(settings, new DpapiSecretProtector());
-        var dmFactory = new DungeonMasterFactory(keys, settings, store, content);
+        var srd = SrdFiles.EnsureWritten(content, SrdFiles.DefaultDirectory);
+        var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), srd, ClaudeCodeDungeonMaster.DefaultWorkRoot);
+        var campaigns = new CampaignFactory(content, settings, srd);
 
-        var viewModel = new MainViewModel(store, content, settings, keys, dmFactory);
+        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

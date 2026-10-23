@@ -2,22 +2,20 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Campaigns;
-using DndAi.Core.Dm;
-using DndAi.Core.Rules;
 
 namespace DndAi.Core.ViewModels;
 
 public sealed partial class NewCampaignViewModel : ObservableObject
 {
     private readonly ICampaignStore _store;
-    private readonly GameContent _content;
+    private readonly CampaignFactory _factory;
     private readonly Func<Campaign, Task> _onCreated;
     private readonly Action _onCancel;
 
-    public NewCampaignViewModel(ICampaignStore store, GameContent content, Func<Campaign, Task> onCreated, Action onCancel)
+    public NewCampaignViewModel(ICampaignStore store, CampaignFactory factory, Func<Campaign, Task> onCreated, Action onCancel)
     {
         _store = store;
-        _content = content;
+        _factory = factory;
         _onCreated = onCreated;
         _onCancel = onCancel;
         _length = LengthOptions[1];
@@ -98,11 +96,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         if (Errors.Count > 0)
             return;
 
-        var campaign = new Campaign
-        {
-            Settings = settings,
-            SystemPrompt = SystemPromptBuilder.Build(settings, _content),
-        };
+        var campaign = _factory.Create(settings);
         await _store.SaveAsync(campaign);
         await _onCreated(campaign);
     }

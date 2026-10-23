@@ -57,7 +57,7 @@ public sealed class SettingsTests : IDisposable
         var store = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(store, new ReverseProtector(), () => null);
         var closed = false;
-        var vm = new SettingsViewModel(store, keys, () => closed = true) { ApiKey = "sk-ant-abc", Model = "claude-haiku-5-5" };
+        var vm = new SettingsViewModel(store, keys, () => closed = true, _ => null) { ApiKey = "sk-ant-abc", Model = "claude-haiku-5-5" };
 
         vm.SaveCommand.Execute(null);
 
@@ -74,7 +74,7 @@ public sealed class SettingsTests : IDisposable
         var store = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(store, new ReverseProtector(), () => null);
         var closed = false;
-        var vm = new SettingsViewModel(store, keys, () => closed = true) { ApiKey = "hola" };
+        var vm = new SettingsViewModel(store, keys, () => closed = true, _ => null) { ApiKey = "hola" };
 
         vm.SaveCommand.Execute(null);
 
@@ -84,12 +84,39 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Settings_view_model_saves_engine_and_claude_path()
+    {
+        var store = new InMemorySettingsStore();
+        var keys = new ApiKeyProvider(store, new ReverseProtector(), () => null);
+        var vm = new SettingsViewModel(store, keys, () => { }, path => path == @"D:\tools\claude.exe" ? path : null);
+        Assert.True(vm.UsesClaudeCode);
+        Assert.False(vm.ClaudeFound);
+
+        vm.ClaudeExecutablePath = @"D:\tools\claude.exe";
+        Assert.True(vm.ClaudeFound);
+        Assert.Contains(@"D:\tools\claude.exe", vm.ClaudeStatus);
+
+        vm.Engine = vm.EngineOptions.Single(o => o.Value == Dm.DmEngine.Api);
+        Assert.True(vm.UsesApi);
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(Dm.DmEngine.Api, store.Current.Engine);
+        Assert.Equal(@"D:\tools\claude.exe", store.Current.ClaudeExecutablePath);
+    }
+
+    [Fact]
+    public void New_installs_default_to_claude_code()
+    {
+        Assert.Equal(Dm.DmEngine.ClaudeCode, new AppSettings().Engine);
+    }
+
+    [Fact]
     public void Forget_api_key_removes_it()
     {
         var store = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(store, new ReverseProtector(), () => null);
         keys.SetApiKey("sk-ant-abc");
-        var vm = new SettingsViewModel(store, keys, () => { });
+        var vm = new SettingsViewModel(store, keys, () => { }, _ => null);
 
         vm.ForgetApiKeyCommand.Execute(null);
 

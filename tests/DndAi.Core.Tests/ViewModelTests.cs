@@ -58,13 +58,13 @@ public class ViewModelTests
     [Fact]
     public async Task Without_an_api_key_the_player_is_told_and_can_retry()
     {
-        DungeonMaster? dm = null;
+        IDungeonMaster? dm = null;
         var client = new FakeModelClient().Reply("Ahora sí.");
         var store = new InMemoryCampaignStore();
         var vm = new ChatViewModel(TestData.NewCampaign(), new FakeDmFactory(() => dm)) { Input = "hola" };
 
         await vm.SendCommand.ExecuteAsync(null);
-        Assert.Contains("API key", vm.Status);
+        Assert.Equal("Falta la API key de prueba.", vm.Status);
         Assert.True(vm.CanRetry);
 
         // The player adds a key and retries: the message is sent without being shown twice.
@@ -109,7 +109,8 @@ public class ViewModelTests
     {
         var store = new InMemoryCampaignStore();
         Campaign? created = null;
-        var vm = new NewCampaignViewModel(store, TestData.Content, c => { created = c; return Task.CompletedTask; }, () => { });
+        var factory = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "C:/srd");
+        var vm = new NewCampaignViewModel(store, factory, c => { created = c; return Task.CompletedTask; }, () => { });
 
         Assert.False(vm.CreateCommand.CanExecute(null));
 
@@ -129,7 +130,22 @@ public class ViewModelTests
         Assert.Equal(CampaignTone.Heroic, created.Settings.Tone);
         Assert.Equal(4, created.Settings.PartySize);
         Assert.Contains("Mina perdida", created.SystemPrompt);
+        Assert.Equal(DmEngine.ClaudeCode, created.Engine);
+        Assert.Contains("C:/srd", created.SystemPrompt);
         Assert.True(store.Saved.ContainsKey(created.Id));
+    }
+
+    [Fact]
+    public async Task Main_view_model_flags_a_missing_claude_code()
+    {
+        var settings = new InMemorySettingsStore();
+        var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
+        var vm = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), _ => null);
+
+        await vm.InitializeAsync();
+
+        Assert.Equal("No encontré Claude Code.", vm.SetupProblem);
+        Assert.IsType<SettingsViewModel>(vm.CurrentPage);
     }
 
     [Fact]
@@ -137,13 +153,13 @@ public class ViewModelTests
     {
         var store = new InMemoryCampaignStore();
         await store.SaveAsync(TestData.NewCampaign("Una"));
-        var settings = new InMemorySettingsStore();
+        var settings = new InMemorySettingsStore { Current = new AppSettings { Engine = DmEngine.Api } };
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
-        var vm = new MainViewModel(store, TestData.Content, settings, keys, new FakeDmFactory(() => null));
+        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), _ => "claude");
 
         await vm.InitializeAsync();
 
-        Assert.True(vm.NeedsApiKey);
+        Assert.Equal("Falta configurar la API key.", vm.SetupProblem);
         Assert.IsType<SettingsViewModel>(vm.CurrentPage);
         Assert.Equal("Una", Assert.Single(vm.Campaigns).Name);
     }
@@ -155,7 +171,7 @@ public class ViewModelTests
         var client = new FakeModelClient().Reply("Empieza la aventura.");
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => "sk-ant-x");
-        var vm = new MainViewModel(store, TestData.Content, settings, keys, new FakeDmFactory(() => TestData.Dm(client, store)));
+        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => TestData.Dm(client, store)), _ => "claude");
         await vm.InitializeAsync();
         Assert.Null(vm.CurrentPage);
 

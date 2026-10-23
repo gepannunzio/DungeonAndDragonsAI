@@ -6,15 +6,15 @@ namespace DndAi.Core.Dm;
 public sealed record DmTurnResult(string Narration, DmStopReason StopReason, DmUsage Usage, string? Notice = null);
 
 /// <summary>
-/// Runs one player turn against the model: sends the transcript, executes any tool calls,
+/// The API engine. Runs one player turn against the model: sends the transcript, executes any tool calls,
 /// and loops until the DM answers in text. The transcript is only ever appended to.
 /// </summary>
-public sealed class DungeonMaster
+public sealed class DungeonMaster : IDungeonMaster
 {
     /// <summary>Upper bound on model calls per player turn, so a tool loop can never run away.</summary>
     public const int MaxModelCallsPerTurn = 8;
 
-    internal const string KickoffMessage =
+    public const string KickoffMessage =
         "[The player has opened a new campaign. Set the opening scene now: establish where the party is and what draws them in, " +
         "then ask the player to describe their character(s): name, race, class and a line of background. " +
         "Character sheets will be built in the app later, so keep it light for now.]";
@@ -30,7 +30,6 @@ public sealed class DungeonMaster
         _store = store;
     }
 
-    /// <summary>Asks the DM for the opening scene of a campaign that has no messages yet.</summary>
     public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default)
     {
         if (campaign.HasStarted)
