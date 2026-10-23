@@ -7,7 +7,7 @@ namespace DndAi.Core.Speech;
 /// <param name="Path">The voice's folder in that repository, such as "es/es_AR/daniela/high".</param>
 public sealed record PiperVoice(string Id, string Name, string Language, string Path, int SizeMb)
 {
-    public VoiceInfo Info => new("piper:" + Id, Name, Language);
+    public VoiceInfo Info => new("piper:" + Id, Name + " · básica", Language);
 
     public string ModelUrl => $"{Piper.VoicesUrl}/{Path}/{Id}.onnx";
 
@@ -139,7 +139,7 @@ public sealed class SpeechException(string message, Exception? inner = null) : E
 /// Speaks with Piper, one paragraph at a time: while a paragraph plays, the next one is being made, so the DM starts
 /// talking quickly even after a long reply.
 /// </summary>
-public sealed class PiperSpeaker : ISpeaker
+public sealed class PiperSpeaker : ISpeaker, IReportsSpeechProgress
 {
     private readonly PiperInstaller _installer;
     private readonly IClaudeCliRunner _runner;
@@ -162,7 +162,7 @@ public sealed class PiperSpeaker : ISpeaker
 
     public async Task SpeakAsync(string text, string? voiceId, double rate, CancellationToken cancellationToken = default)
     {
-        var parts = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parts = SpokenText.Spanish(text).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0)
             return;
         var voice = Piper.VoiceById(voiceId);

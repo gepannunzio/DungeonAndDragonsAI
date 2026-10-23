@@ -58,8 +58,8 @@ public sealed partial class NarratorViewModel : ObservableObject
         using var cts = new CancellationTokenSource();
         _current = cts;
         var settings = _settings();
-        if (_speaker is PiperSpeaker piper)
-            piper.Progress = _progress;
+        if (_speaker is IReportsSpeechProgress reporting)
+            reporting.Progress = _progress;
         IsSpeaking = true;
         try
         {
