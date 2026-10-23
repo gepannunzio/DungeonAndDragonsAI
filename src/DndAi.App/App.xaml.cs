@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
+using DndAi.Core.Images;
 using DndAi.Core.Lobby;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
@@ -37,9 +38,14 @@ public partial class App : Application
             new SupertonicSpeaker(new SupertonicInstaller(Supertonic.DefaultDirectory, http), dir => new SherpaSupertonic(dir), player, voiceTemp),
             new PiperSpeaker(new PiperInstaller(Piper.DefaultDirectory, http), new ClaudeCliRunner(), player, voiceTemp));
 
+        // The DM's pictures: the engine and the model are downloaded the first time one is drawn. The model is large, so
+        // the download has no overall timeout; the installer stops one that stalls.
+        var imageEngine = new ImageEngineInstaller(StableDiffusion.DefaultDirectory, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+        var images = new StableDiffusionGenerator(imageEngine, new ClaudeCliRunner());
+
         // Playing from afar: the room server the host deployed (relay/), set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
-            lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null);
+            images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

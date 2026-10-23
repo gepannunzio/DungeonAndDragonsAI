@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Dm;
+using DndAi.Core.Images;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
 
@@ -17,7 +18,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
     public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
-        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null)
+        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null, IImageGenerator? images = null, string? testImagePath = null)
     {
         _store = store;
         _keys = keys;
@@ -33,6 +34,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _voice = Voices.FirstOrDefault(v => v.Id == settings.VoiceId) ?? Voices.FirstOrDefault();
         _voiceRate = Math.Clamp(settings.VoiceRate, 0.5, 2.0);
         _chatFont = UiFonts.ById(settings.ChatFont);
+        _images = images;
+        _testImagePath = testImagePath ?? Path.Combine(Path.GetTempPath(), "DndAi", "prueba-imagen.png");
+        _imagesEnabled = settings.ImagesEnabled;
+        _imageBackend = ImageBackends.First(o => o.Value == StableDiffusion.ParseBackend(settings.ImageBackend));
         _model = settings.Model;
         _engine = EngineOptions.First(o => o.Value == settings.Engine);
         _claudeExecutablePath = settings.ClaudeExecutablePath ?? "";
@@ -113,6 +118,71 @@ public sealed partial class SettingsViewModel : ObservableObject
             IsTestingVoice = false;
         }
     }
+
+    private readonly IImageGenerator? _images;
+    private readonly string _testImagePath;
+
+    public bool HasImages => _images is not null;
+
+    /// <summary>Draw each picture the DM asks for as soon as the reply comes in.</summary>
+    [ObservableProperty]
+    private bool _imagesEnabled;
+
+    public IReadOnlyList<Option<Images.ImageBackend>> ImageBackends { get; } =
+    [
+        new(Images.ImageBackend.Cuda, "Placa NVIDIA (más rápido)"),
+        new(Images.ImageBackend.Vulkan, "Otra placa (AMD o Intel)"),
+    ];
+
+    [ObservableProperty]
+    private Option<Images.ImageBackend> _imageBackend;
+
+    /// <summary>The first download is large; said before the player starts it.</summary>
+    public string ImageDownloadText =>
+        $"La primera imagen baja el motor y el modelo (unos {StableDiffusion.Gigabytes(StableDiffusion.DownloadBytes)}) una sola vez. Después funciona sin internet.";
+
+    [ObservableProperty]
+    private string? _imageStatus;
+
+    /// <summary>The test picture, once drawn.</summary>
+    [ObservableProperty]
+    private string? _testImage;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestImageCommand))]
+    private bool _isTestingImage;
+
+    private bool CanTestImage() => HasImages && !IsTestingImage;
+
+    /// <summary>Downloads the engine if needed and draws one picture with the chosen card, before saving.</summary>
+    [RelayCommand(CanExecute = nameof(CanTestImage))]
+    private async Task TestImageAsync()
+    {
+        IsTestingImage = true;
+        TestImage = null;
+        ImageStatus = "Preparando...";
+        try
+        {
+            await _images!.GenerateAsync(TestPicture, _testImagePath, ImageBackend.Value, progress: new Progress<string>(message =>
+            {
+                if (IsTestingImage)
+                    ImageStatus = message;
+            }));
+            ImageStatus = null;
+            TestImage = _testImagePath;
+        }
+        catch (ImageException ex)
+        {
+            ImageStatus = ex.Message;
+        }
+        finally
+        {
+            IsTestingImage = false;
+        }
+    }
+
+    public static readonly ImageRequest TestPicture = new(ImageKind.Scene,
+        "A cozy medieval tavern at night, a crackling fireplace, adventurers around a wooden table with maps and candles, warm orange light");
 
     /// <summary>The font for what is written on the character sheet.</summary>
     [ObservableProperty]
@@ -215,6 +285,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             VoiceId = Voice?.Id ?? new AppSettings().VoiceId,
             VoiceRate = VoiceRate,
             RelayUrl = relay ?? "",
+            ImagesEnabled = ImagesEnabled,
+            ImageBackend = StableDiffusion.BackendId(ImageBackend.Value),
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";

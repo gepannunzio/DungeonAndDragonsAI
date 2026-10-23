@@ -141,7 +141,8 @@ public static partial class SheetBlock
     /// The sheets as the app shows them, sent to the DM with each player message, so a change the DM forgot to write
     /// can be fixed with a block. Null without a party.
     /// </summary>
-    public static string? StatusNote(IReadOnlyList<Character> party)
+    /// <param name="hasPortrait">Whether the app has a portrait of the character; those without one are marked, so the DM gives them one.</param>
+    public static string? StatusNote(IReadOnlyList<Character> party, Func<Character, bool>? hasPortrait = null)
     {
         if (party.Count == 0)
             return null;
@@ -152,7 +153,8 @@ public static partial class SheetBlock
             return $"- {c.Name}: hp {c.HitPoints}/{c.MaxHitPoints}, temp_hp {c.TemporaryHitPoints}, hit_dice_used {c.HitDiceUsed} of {c.Level}d{hitDie}, "
                 + $"death_saves {c.DeathSaveSuccesses} successes / {c.DeathSaveFailures} failures, inspiration {(c.Inspiration ? "yes" : "no")}, xp {c.Experience}, "
                 + $"coins {coins.Copper} cp {coins.Silver} sp {coins.Electrum} ep {coins.Gold} gp {coins.Platinum} pp. "
-                + $"Equipment: {(string.IsNullOrWhiteSpace(c.Equipment) ? "none" : c.Equipment.Replace("\n", ", ").Trim())}";
+                + $"Equipment: {(string.IsNullOrWhiteSpace(c.Equipment) ? "none" : c.Equipment.Replace("\n", ", ").Trim())}"
+                + (hasPortrait is not null && !hasPortrait(c) ? " | portrait: none" : "");
         });
         return "[App note, not written by the player: the party's sheets as the players see them now. "
             + "If they do not match what happened in the game, correct them with a sheet block.]\n" + string.Join("\n", lines);

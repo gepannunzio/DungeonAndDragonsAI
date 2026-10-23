@@ -35,6 +35,15 @@ public sealed record AppSettings
     /// <summary>How fast the DM speaks: 1 is normal, 0.5 to 2.</summary>
     public double VoiceRate { get; init; } = 1.0;
 
+    /// <summary>
+    /// Whether the DM's pictures are drawn as soon as a reply asks for one. Off by default, because the first picture
+    /// downloads several gigabytes; with it off, each picture has a button to draw it.
+    /// </summary>
+    public bool ImagesEnabled { get; init; }
+
+    /// <summary>"cuda" for NVIDIA cards, "vulkan" for other cards (<see cref="Images.StableDiffusion.ParseBackend"/>).</summary>
+    public string ImageBackend { get; init; } = "cuda";
+
     /// <summary>Whether the campaign list on the left is hidden.</summary>
     public bool SidebarHidden { get; init; }
 

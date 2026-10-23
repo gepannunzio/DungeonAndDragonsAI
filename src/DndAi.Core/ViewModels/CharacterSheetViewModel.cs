@@ -44,6 +44,13 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public Character Character => _character;
 
+    /// <summary>The character's latest portrait from the DM, drawn or waiting to be.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPortrait))]
+    private ChatImageViewModel? _portrait;
+
+    public bool HasPortrait => Portrait is not null;
+
     /// <summary>Shows the character as the DM left it. Every number on the sheet refreshes.</summary>
     public void Update(Character character)
     {
