@@ -12,12 +12,23 @@ Paso 3 de 5 del plan:
 4. **Diseño visual** (este paso): cinco estilos para elegir en **Configuración** (Pergamino, Taberna, Sobrio, Mazmorra y Neón). La hoja de personaje es como la de papel: atributos, salvaciones, habilidades, ataques con sus tiradas, puntos de vida y equipo que lleva el DM durante la partida, dados de golpe, salvaciones de muerte, inspiración, personalidad, rasgos y equipo con monedas. El personaje se arma en nueve pasos, con la hoja llenándose al costado.
 5. Voz e imágenes.
 
+Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos entran desde el navegador del celular o la PC, sin instalar nada. Cada uno elige uno de tus personajes, ve su hoja, tira dados y le habla al DM.
+
 ## Cómo probarla
 
 1. Bajá el ejecutable desde la pestaña **Actions** del repo: abrí la última corrida verde del workflow **CI** y descargá el artifact `DndAi-win-x64`. Adentro está `DndAi.exe`, que no necesita instalar .NET.
 2. Instalá [Claude Code](https://claude.com/claude-code) y abrí una terminal con `claude` una vez para iniciar sesión con tu cuenta de Claude (Pro o Max). La app lo detecta sola; si no lo encuentra, en **Configuración** podés indicar la ruta de `claude.exe`.
 3. Creá una campaña, armá el grupo y jugá. Enter envía, Shift+Enter agrega una línea. Cada tirada se agrega al mensaje que estás escribiendo, para que la mandes junto con lo que hace tu personaje.
 4. En el chat, **Hoja completa** abre la hoja de papel. Tocá cualquier número para tirarlo. La hoja la lleva el DM: cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten; vos no podés editarla. En **Configuración** elegís el estilo y la letra de la hoja y del chat. El botón **‹** junto a las campañas (o Ctrl+B) oculta la lista.
+
+### Jugar con otros (lobby)
+
+1. En el chat de una campaña tocá **Abrir lobby**. La app muestra una dirección (por ejemplo `http://192.168.0.12:5180/?c=K7QM`) y un código de cuatro letras. La primera vez, Windows puede preguntar si la app puede usar la red: aceptá para **redes privadas**.
+2. Los demás, conectados a la misma red Wi-Fi que vos, abren esa dirección en el navegador, ponen su nombre y eligen a qué personaje juegan. Los personajes que maneja el DM no se pueden elegir, y los que nadie tome los seguís jugando vos.
+3. Cada participante ve el chat, su hoja (con tiradas en un clic) y una fila de dados; las tiradas las hace tu PC. Lo que escriben va al DM apenas está libre, con el nombre de quien habla ("Lira (Ana): abro la puerta"). Si el DM está pensando, el mensaje espera y sale en el turno siguiente junto con los demás. Tus mensajes salen con el nombre de tus personajes.
+4. En el panel del lobby ves quién está conectado y podés **Sacar** a alguien. El lobby se cierra con **Cerrar lobby**, al salir de la campaña o al cerrar la app. Si alguien cierra la página, vuelve a entrar con el mismo nombre y recupera su personaje.
+
+Para jugar con alguien fuera de tu casa, la forma más simple es una red privada virtual gratuita como Tailscale o ZeroTier; abrir el puerto en el router también funciona, pero expone la app a internet.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
 

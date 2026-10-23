@@ -44,6 +44,21 @@ public partial class ChatView : UserControl
         }
     }
 
+    private void OnCopyLobbyLink(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel?.Lobby.Link is { Length: > 0 } link)
+        {
+            try
+            {
+                Clipboard.SetText(link);
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                // Another app is holding the clipboard; the link is still there to select by hand.
+            }
+        }
+    }
+
     // Dragging a token: it follows the mouse, then snaps to the square it was dropped on.
     private FrameworkElement? _dragged;
     private Point _dragStart;

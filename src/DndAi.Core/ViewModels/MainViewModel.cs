@@ -59,6 +59,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private object? _currentPage;
 
+    /// <summary>Leaving a campaign closes its lobby, so nobody keeps playing a game the host is no longer in.</summary>
+    partial void OnCurrentPageChanged(object? oldValue, object? newValue)
+    {
+        if (oldValue is ChatViewModel chat && !ReferenceEquals(oldValue, newValue))
+            _ = chat.Lobby.CloseAsync();
+    }
+
+    /// <summary>Called when the window closes.</summary>
+    public Task ShutdownAsync() => CurrentPage is ChatViewModel chat ? chat.Lobby.CloseAsync() : Task.CompletedTask;
+
     /// <summary>What is missing to play with the engine chosen in settings, or null when it is ready.</summary>
     [ObservableProperty]
     private string? _setupProblem;

@@ -8,6 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Kestrel serves the lobby page to the other players' browsers. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.1.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
@@ -16,6 +21,7 @@
     <EmbeddedResource Include="Content\Srd\*.md" LogicalName="DndAi.Content.Srd.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Content\DmInstructions\*.md" LogicalName="DndAi.Content.DmInstructions.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Content\Prompts\*.md" LogicalName="DndAi.Content.Prompts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Content\Lobby\*.html" LogicalName="DndAi.Content.Lobby.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
