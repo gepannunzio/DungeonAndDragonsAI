@@ -4,11 +4,11 @@ Aplicación de escritorio para Windows para jugar Dungeons & Dragons 5e como jug
 
 ## Estado
 
-Paso 2 de 5 del plan:
+Paso 3 de 5 del plan:
 
 1. **Base y chat con el DM**: campañas configurables (duración, tono, dificultad, tamaño del grupo, nivel inicial), chat con el DM y guardado local.
-2. **Personajes y dados** (este paso): al crear la campaña armás cada personaje a mano o se lo pedís a Claude, y elegís si lo manejás vos o el DM como compañero. En el chat tenés la ficha del grupo con tiradas en un clic y una bandeja de dados animada, o podés cargar el resultado de tus dados reales.
-3. Tablero de combate.
+2. **Personajes y dados**: al crear la campaña armás cada personaje a mano o se lo pedís a Claude, y elegís si lo manejás vos o el DM como compañero. En el chat tenés la ficha del grupo con tiradas en un clic y una bandeja de dados animada, o podés cargar el resultado de tus dados reales.
+3. **Tablero de combate** (este paso): cuando empieza un combate, el DM arma un mapa con terreno, fichas, puntos de vida y orden de iniciativa, que aparece arriba del chat. Arrastrás tus fichas para moverte y el movimiento se agrega a tu mensaje.
 4. Diseño visual del front.
 5. Voz e imágenes.
 

@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Campaigns;
+using DndAi.Core.Characters;
+using DndAi.Core.Combat;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
@@ -37,12 +39,61 @@ public sealed partial class ChatViewModel : ObservableObject
         Dice = new DiceTrayViewModel(roller ?? new DiceRoller(), AppendToInput, delay);
         Party = campaign.Party.Select(c => new CharacterSheetViewModel(c)).ToList();
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
+        Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
         foreach (var message in campaign.Transcript.Where(m => !m.Hidden))
         {
-            var text = message.DisplayText;
-            if (text.Length > 0)
-                Entries.Add(new ChatEntry(message.Role == MessageRole.User ? ChatAuthor.Player : ChatAuthor.DungeonMaster, text));
+            if (message.Role == MessageRole.User)
+            {
+                if (message.DisplayText.Length > 0)
+                    Entries.Add(new ChatEntry(ChatAuthor.Player, message.DisplayText));
+            }
+            else
+            {
+                AddNarration(message.DisplayText);
+            }
         }
+    }
+
+    public CombatBoardViewModel Board { get; }
+
+    /// <summary>Shows a DM reply without its board block, and updates the board from the block.</summary>
+    private void AddNarration(string text)
+    {
+        var (narration, update) = BoardBlock.Extract(text, Board.State);
+        if (update is not null)
+            Board.Apply(update);
+        if (narration.Length > 0)
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration));
+    }
+
+    /// <summary>The player moves the characters they control; campaigns without sheets let them move the whole party.</summary>
+    private bool IsPlayers(BoardToken token)
+    {
+        if (Campaign.Party.Count == 0)
+            return token.Side == TokenSide.Party;
+        return Campaign.Party.Any(c => c.Controller == CharacterController.Player
+            && (string.Equals(c.Name, token.Name, StringComparison.OrdinalIgnoreCase) || BoardBlock.Slug(c.Name) == token.Id));
+    }
+
+    /// <summary>Writes a token's move into the message, replacing the line of an earlier drag of the same token.</summary>
+    private void SetMoveLine(string line, string? previous)
+    {
+        if (previous is not null && Input.Contains(previous, StringComparison.Ordinal))
+        {
+            var lines = Input.Split('\n').ToList();
+            var index = lines.IndexOf(previous);
+            if (index >= 0)
+            {
+                if (line.Length == 0)
+                    lines.RemoveAt(index);
+                else
+                    lines[index] = line;
+                Input = string.Join("\n", lines).Trim();
+                return;
+            }
+        }
+        if (line.Length > 0)
+            AppendToInput(line);
     }
 
     public Campaign Campaign { get; }
@@ -140,8 +191,7 @@ public sealed partial class ChatViewModel : ObservableObject
         try
         {
             var result = await turn(dm);
-            if (result.Narration.Length > 0)
-                Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, result.Narration));
+            AddNarration(result.Narration);
             if (result.StopReason == DmStopReason.Refusal)
             {
                 Entries.Add(new ChatEntry(ChatAuthor.System, result.Notice ?? "El DM no pudo responder."));

@@ -1,0 +1,144 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace DndAi.Core.Combat;
+
+/// <summary>What one DM reply says about the board: nothing, a new state, or that combat ended.</summary>
+public sealed record BoardUpdate(BoardState? State, bool Ended)
+{
+    public static readonly BoardUpdate End = new(null, true);
+}
+
+/// <summary>
+/// The DM describes combat in a fenced <c>```board</c> block of JSON at the end of a reply. The block is
+/// taken out of the narration the player sees and turned into a <see cref="BoardState"/>.
+/// </summary>
+public static partial class BoardBlock
+{
+    [GeneratedRegex(@"```[ \t]*board[ \t]*\r?\n(?<json>.*?)\r?\n?```[ \t]*", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    private static partial Regex Fence();
+
+    /// <summary>Splits a DM reply into the narration and the last board update in it.</summary>
+    /// <param name="previous">The board before this reply; a block without a map keeps its map.</param>
+    public static (string Narration, BoardUpdate? Update) Extract(string text, BoardState? previous)
+    {
+        BoardUpdate? update = null;
+        var narration = Fence().Replace(text, match =>
+        {
+            update = Parse(match.Groups["json"].Value, previous) ?? update;
+            return "";
+        });
+        return (Regex.Replace(narration, @"\n{3,}", "\n\n").Trim(), update);
+    }
+
+    /// <summary>Reads one block. Returns null when it is not usable, so a bad block never breaks the chat.</summary>
+    public static BoardUpdate? Parse(string json, BoardState? previous)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+            if (root.TryGetProperty("end", out var end) && end.ValueKind == JsonValueKind.True)
+                return BoardUpdate.End;
+
+            var state = previous ?? new BoardState();
+            if (root.TryGetProperty("map", out var map) && map.ValueKind == JsonValueKind.Object)
+                state = ReadMap(map, state);
+
+            var tokens = new List<BoardToken>();
+            if (root.TryGetProperty("tokens", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in list.EnumerateArray())
+                {
+                    if (ReadToken(item, state) is { } token && tokens.All(t => t.Id != token.Id))
+                        tokens.Add(token);
+                }
+            }
+            else if (previous is not null)
+            {
+                tokens.AddRange(previous.Tokens);
+            }
+
+            return new BoardUpdate(state with
+            {
+                Tokens = tokens,
+                Round = Int(root, "round") is { } round && round > 0 ? round : state.Round,
+                Turn = Str(root, "turn") is { Length: > 0 } turn ? Slug(turn) : null,
+            }, false);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static BoardState ReadMap(JsonElement map, BoardState state)
+    {
+        var width = Math.Clamp(Int(map, "width") ?? state.Width, 1, GridPos.MaxSize);
+        var height = Math.Clamp(Int(map, "height") ?? state.Height, 1, GridPos.MaxSize);
+        var terrain = new Dictionary<GridPos, TerrainKind>();
+        if (map.TryGetProperty("terrain", out var areas) && areas.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var area in areas.EnumerateArray())
+            {
+                if (!Enum.TryParse<TerrainKind>(Str(area, "kind"), ignoreCase: true, out var kind) || Str(area, "area") is not { } range)
+                    continue;
+                foreach (var pos in Squares(range))
+                {
+                    if (pos.Col < width && pos.Row < height)
+                        terrain[pos] = kind;
+                }
+            }
+        }
+        return state with { Width = width, Height = height, Terrain = terrain };
+    }
+
+    /// <summary>"C4" is one square; "A1:L1" is the rectangle between two corners.</summary>
+    internal static IEnumerable<GridPos> Squares(string range)
+    {
+        var parts = range.Split(':');
+        if (parts.Length is < 1 or > 2 || !GridPos.TryParse(parts[0], out var a))
+            yield break;
+        var b = a;
+        if (parts.Length == 2 && !GridPos.TryParse(parts[1], out b))
+            yield break;
+        for (var col = Math.Min(a.Col, b.Col); col <= Math.Max(a.Col, b.Col); col++)
+        {
+            for (var row = Math.Min(a.Row, b.Row); row <= Math.Max(a.Row, b.Row); row++)
+                yield return new GridPos(col, row);
+        }
+    }
+
+    private static BoardToken? ReadToken(JsonElement item, BoardState state)
+    {
+        var name = Str(item, "name");
+        if (string.IsNullOrWhiteSpace(name) || !GridPos.TryParse(Str(item, "pos"), out var pos) || !state.Contains(pos))
+            return null;
+        var conditions = item.TryGetProperty("conditions", out var c) && c.ValueKind == JsonValueKind.Array
+            ? c.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList()
+            : [];
+        return new BoardToken
+        {
+            Id = Slug(Str(item, "id") is { Length: > 0 } id ? id : name),
+            Name = name.Trim(),
+            Side = Enum.TryParse<TokenSide>(Str(item, "side"), ignoreCase: true, out var side) ? side : TokenSide.Enemy,
+            Pos = pos,
+            HitPoints = Int(item, "hp"),
+            MaxHitPoints = Int(item, "max_hp"),
+            ArmorClass = Int(item, "ac"),
+            Initiative = Int(item, "initiative"),
+            Speed = Int(item, "speed"),
+            Conditions = conditions,
+        };
+    }
+
+    internal static string Slug(string text) => text.Trim().ToLowerInvariant();
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static int? Int(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
+}

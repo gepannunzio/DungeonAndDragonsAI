@@ -36,6 +36,8 @@ public static class SystemPromptBuilder
             sb.AppendLine();
             sb.AppendLine(DescribeParty(party));
         }
+        sb.AppendLine();
+        sb.AppendLine(BoardInstructions);
         return sb.ToString();
     }
 
@@ -81,6 +83,40 @@ public static class SystemPromptBuilder
         sb.AppendLine("Pace the story to the campaign length: plan an arc with a clear ending, and steer toward it as the campaign advances.");
         return sb.ToString().TrimEnd();
     }
+
+    /// <summary>How the DM drives the app's combat board. Added to every campaign created since the board exists.</summary>
+    internal const string BoardInstructions = """
+        # Combat board
+
+        The app shows a battle map during combat. You drive it: whenever combat starts, and at the end of every reply while combat lasts, add one fenced block tagged `board` with the full current state as JSON. The app hides the block from the player and draws the map, so never mention it in the narration.
+
+        ```board
+        {
+          "map": {
+            "width": 12, "height": 8,
+            "terrain": [
+              { "area": "A1:L1", "kind": "wall" },
+              { "area": "E4:F5", "kind": "difficult" },
+              { "area": "H6", "kind": "door" }
+            ]
+          },
+          "round": 1,
+          "turn": "goblin-1",
+          "tokens": [
+            { "id": "bram", "name": "Bram", "side": "party", "pos": "B3", "hp": 12, "max_hp": 12, "ac": 16, "initiative": 15, "speed": 30 },
+            { "id": "goblin-1", "name": "Goblin 1", "side": "enemy", "pos": "H4", "hp": 7, "max_hp": 7, "ac": 15, "initiative": 17, "conditions": ["prone"] }
+          ]
+        }
+        ```
+
+        - Squares are 5 feet. Columns are letters from A (left), rows are numbers from 1 (top); the map is at most 26 by 26. An `area` is one square ("C4") or a rectangle between two corners ("A1:L1").
+        - Terrain kinds: `wall`, `difficult`, `water`, `door`, `hazard`. Every other square is open floor.
+        - Sides: `party` for the player characters and companions, `enemy`, `neutral`. Use the characters' names exactly as on their sheets.
+        - `turn` is the id of the creature acting now. List every creature on the map in each block, with current hit points and conditions. You may leave out `map` when it has not changed since the last block.
+        - The player moves their tokens on the map; the app then adds a line such as `🗺 Bram: B3 → E5 (15 pies)` to their message. Treat it as the move they declare, and apply the rules (speed, difficult terrain, opportunity attacks).
+        - When combat ends, add a block with only `{ "end": true }`.
+        - Outside combat, add no block.
+        """;
 
     internal static string DescribeParty(IReadOnlyList<Character> party)
     {

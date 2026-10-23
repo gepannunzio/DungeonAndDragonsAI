@@ -13,6 +13,19 @@
     <SolidColorBrush x:Key="PlayerBubble" Color="#3B3326" />
     <SolidColorBrush x:Key="NoticeBrush" Color="#D9825B" />
 
+    <!-- Combat board -->
+    <SolidColorBrush x:Key="FloorBrush" Color="#3A342D" />
+    <SolidColorBrush x:Key="GridLineBrush" Color="#4F473F" />
+    <SolidColorBrush x:Key="WallBrush" Color="#16130F" />
+    <SolidColorBrush x:Key="DifficultBrush" Color="#5A4A2E" />
+    <SolidColorBrush x:Key="WaterBrush" Color="#2E4A5C" />
+    <SolidColorBrush x:Key="DoorBrush" Color="#7A5530" />
+    <SolidColorBrush x:Key="HazardBrush" Color="#6B2E26" />
+    <SolidColorBrush x:Key="PartyTokenBrush" Color="#3F7A5A" />
+    <SolidColorBrush x:Key="EnemyTokenBrush" Color="#9A3B32" />
+    <SolidColorBrush x:Key="NeutralTokenBrush" Color="#6E6A63" />
+    <SolidColorBrush x:Key="HitPointsBrush" Color="#7FBF6A" />
+
     <local:NullToVisibilityConverter x:Key="NullToVisibility" />
     <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
 
