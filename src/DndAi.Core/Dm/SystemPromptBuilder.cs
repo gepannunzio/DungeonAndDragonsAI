@@ -166,8 +166,17 @@ public static class SystemPromptBuilder
         sb.AppendLine($"- Skill proficiencies: {skills}");
         if (!string.IsNullOrWhiteSpace(c.Equipment))
             sb.AppendLine($"- Equipment: {c.Equipment.Trim()}");
+        if (!string.IsNullOrWhiteSpace(c.Alignment))
+            sb.AppendLine($"- Alignment: {c.Alignment}");
+        if (!string.IsNullOrWhiteSpace(c.Features))
+            sb.AppendLine($"- Features: {string.Join(" ", c.Features.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}");
         if (!string.IsNullOrWhiteSpace(c.Backstory))
             sb.AppendLine($"- Backstory: {c.Backstory.Trim()}");
+        foreach (var (label, text) in new[] { ("Personality", c.PersonalityTraits), ("Ideals", c.Ideals), ("Bonds", c.Bonds), ("Flaws", c.Flaws) })
+        {
+            if (!string.IsNullOrWhiteSpace(text))
+                sb.AppendLine($"- {label}: {text.Trim()}");
+        }
         return sb.ToString().TrimEnd();
     }
 

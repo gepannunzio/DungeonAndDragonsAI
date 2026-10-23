@@ -88,6 +88,27 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     public ObservableCollection<CharacterEditorViewModel> Party { get; } = [];
 
+    /// <summary>The character being edited; the others wait in the tabs above.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNextMember))]
+    private CharacterEditorViewModel? _selectedMember;
+
+    public bool HasNextMember => SelectedMember is not null && Party.IndexOf(SelectedMember) < Party.Count - 1;
+
+    [RelayCommand]
+    private void SelectMember(CharacterEditorViewModel? member)
+    {
+        if (member is not null)
+            SelectedMember = member;
+    }
+
+    [RelayCommand]
+    private void NextMember()
+    {
+        if (HasNextMember)
+            SelectedMember = Party[Party.IndexOf(SelectedMember!) + 1];
+    }
+
     partial void OnStartingLevelChanged(int value)
     {
         foreach (var member in Party)
@@ -129,6 +150,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
                 number == 1 ? CharacterController.Player : CharacterController.Claude);
             Party.Add(editor);
         }
+        if (SelectedMember is null || !Party.Contains(SelectedMember))
+            SelectedMember = Party[0];
+        OnPropertyChanged(nameof(HasNextMember));
         IsPartyStep = true;
     }
 

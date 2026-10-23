@@ -53,7 +53,13 @@ public sealed record AbilityScores(int Strength, int Dexterity, int Constitution
     public int ModifierOf(Ability ability) => Modifier(this[ability]);
 }
 
-/// <summary>A party member's sheet, as created before the campaign starts.</summary>
+/// <summary>Coins by type: copper, silver, electrum, gold and platinum pieces.</summary>
+public sealed record Coins(int Copper = 0, int Silver = 0, int Electrum = 0, int Gold = 0, int Platinum = 0)
+{
+    public static readonly Coins None = new();
+}
+
+/// <summary>A party member's sheet, as created before the campaign starts and kept up to date at the table.</summary>
 public sealed record Character
 {
     public required string Name { get; init; }
@@ -86,8 +92,52 @@ public sealed record Character
 
     public CharacterController Controller { get; init; } = CharacterController.Player;
 
+    /// <summary>Alignment id from <see cref="Srd5e.Alignments"/>; empty when not chosen.</summary>
+    public string Alignment { get; init; } = "";
+
+    public int Experience { get; init; }
+
+    public string PersonalityTraits { get; init; } = "";
+
+    public string Ideals { get; init; } = "";
+
+    public string Bonds { get; init; } = "";
+
+    public string Flaws { get; init; } = "";
+
+    /// <summary>Racial traits and class features, one per line.</summary>
+    public string Features { get; init; } = "";
+
+    public Coins Coins { get; init; } = Coins.None;
+
+    // What changes at the table. Older saves have none of it, which reads as a fresh, unhurt character.
+
+    /// <summary>Current hit points; null means at full health.</summary>
+    public int? CurrentHitPoints { get; init; }
+
+    public int TemporaryHitPoints { get; init; }
+
+    public int HitDiceUsed { get; init; }
+
+    public int DeathSaveSuccesses { get; init; }
+
+    public int DeathSaveFailures { get; init; }
+
+    public bool Inspiration { get; init; }
+
     [JsonIgnore]
     public int ProficiencyBonus => Srd5e.ProficiencyBonus(Level);
+
+    [JsonIgnore]
+    public int HitPoints => Math.Clamp(CurrentHitPoints ?? MaxHitPoints, 0, MaxHitPoints);
+
+    [JsonIgnore]
+    public int Initiative => Abilities.ModifierOf(Ability.Dexterity);
+
+    [JsonIgnore]
+    public int PassivePerception => 10 + SkillModifier(Srd5e.SkillById("perception")!);
+
+    public IReadOnlyList<Attack> Attacks() => Weapons.AttacksFor(this);
 
     public int SkillModifier(Srd5e.SkillInfo skill) =>
         Abilities.ModifierOf(skill.Ability) + (SkillProficiencies.Contains(skill.Id) ? ProficiencyBonus : 0);

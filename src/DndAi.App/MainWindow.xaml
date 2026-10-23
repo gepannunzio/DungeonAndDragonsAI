@@ -3,8 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:DndAi.Core.ViewModels;assembly=DndAi.Core"
         xmlns:views="clr-namespace:DndAi.App.Views"
-        Title="D&amp;D con Claude" Width="1200" Height="800" MinWidth="800" MinHeight="500"
-        Background="{StaticResource WindowBackground}"
+        Title="D&amp;D con Claude" Width="1360" Height="860" MinWidth="1000" MinHeight="600"
+        Background="{DynamicResource WindowBackground}" FontFamily="{DynamicResource UiFont}"
+        Foreground="{DynamicResource TextBrush}"
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:ChatViewModel}">
@@ -20,35 +21,40 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" />
+            <ColumnDefinition Width="248" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- Sidebar: campaigns -->
-        <DockPanel Background="{StaticResource PanelBackground}">
-            <TextBlock DockPanel.Dock="Top" Text="Campañas" FontSize="20" FontWeight="SemiBold" Margin="16,16,16,8" />
+        <Border Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+        <DockPanel Margin="16,22,16,16">
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource DisplayText}" FontSize="17" Margin="4,0,0,18">
+                <Run Text="D&amp;D " /><Run Text="con Claude" Foreground="{DynamicResource AccentBrush}" />
+            </TextBlock>
             <Button DockPanel.Dock="Top" Content="+ Nueva campaña" Style="{StaticResource PrimaryButton}"
-                    Command="{Binding NewCampaignCommand}" Margin="16,0,16,12" />
-            <Button DockPanel.Dock="Bottom" Content="Configuración" Command="{Binding ShowSettingsCommand}" Margin="16" />
-            <TextBlock DockPanel.Dock="Bottom" Margin="16,0" TextWrapping="Wrap" Foreground="{StaticResource NoticeBrush}"
+                    Command="{Binding NewCampaignCommand}" Margin="0,0,0,20" />
+            <Button DockPanel.Dock="Bottom" Content="Configuración" Command="{Binding ShowSettingsCommand}" Margin="0,12,0,0" />
+            <TextBlock DockPanel.Dock="Bottom" Margin="4,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
                        Text="{Binding SetupProblem}"
                        Visibility="{Binding SetupProblem, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+            <TextBlock DockPanel.Dock="Top" Text="TUS CAMPAÑAS" Style="{StaticResource CaptionText}" Margin="6,0,0,8" />
             <ListBox x:Name="CampaignList" ItemsSource="{Binding Campaigns}" Background="Transparent" BorderThickness="0"
-                     Margin="8,0" HorizontalContentAlignment="Stretch"
+                     HorizontalContentAlignment="Stretch" ItemContainerStyle="{StaticResource CampaignItem}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      MouseDoubleClick="OnCampaignDoubleClick" KeyDown="OnCampaignKeyDown">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid Margin="4,6">
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontSize="15" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding UpdatedAt, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}"
-                                           Foreground="{StaticResource MutedTextBrush}" FontSize="12" />
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,2,0,0" />
                             </StackPanel>
-                            <Button Grid.Column="1" Content="Abrir" Padding="8,3" FontSize="12"
+                            <Button Grid.Column="1" Content="Abrir" Padding="8,3" FontSize="12" VerticalAlignment="Center"
                                     Command="{Binding DataContext.OpenCampaignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}" />
                         </Grid>
@@ -62,16 +68,18 @@
                 </ListBox.ContextMenu>
             </ListBox>
         </DockPanel>
+        </Border>
 
         <!-- Main area -->
         <Grid Grid.Column="1">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="480"
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"
                         Visibility="{Binding CurrentPage, Converter={StaticResource NullToVisibility}}">
-                <TextBlock Text="D&amp;D con Claude" FontSize="32" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource MutedTextBrush}"
+                <TextBlock Text="D&amp;D con Claude" Style="{StaticResource DisplayText}" FontSize="40" HorizontalAlignment="Center" />
+                <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
+                           FontFamily="{DynamicResource NarrationFont}" FontSize="19"
                            Text="Creá una campaña nueva o abrí una guardada. Claude será tu Dungeon Master." />
             </StackPanel>
-            <ContentControl Content="{Binding CurrentPage}" />
+            <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
         </Grid>
     </Grid>
 </Window>

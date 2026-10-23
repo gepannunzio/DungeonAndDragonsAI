@@ -26,6 +26,7 @@ public static class CharacterPrompt
         "then add the racial ability score increases. Pick the class's skill proficiencies plus two from a background. " +
         "Give starting equipment as a short list and an armor class that matches it. " +
         "Keep the backstory to three to five sentences with a hook the Dungeon Master can use. " +
+        "Pick an alignment that fits, and write one or two short sentences each for personality traits, ideals, bonds and flaws. " +
         "Write the name in a style that fits the setting, and the background, equipment and backstory in the language you are told. " +
         "Answer only with the JSON object.";
 
@@ -89,8 +90,14 @@ public static class CharacterPrompt
                 ["skills"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Skills.Select(k => k.Id)) } },
                 ["equipment"] = new JsonObject { ["type"] = "string" },
                 ["backstory"] = new JsonObject { ["type"] = "string" },
+                ["alignment"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Alignments.Select(a => a.Id)) },
+                ["personality_traits"] = new JsonObject { ["type"] = "string" },
+                ["ideals"] = new JsonObject { ["type"] = "string" },
+                ["bonds"] = new JsonObject { ["type"] = "string" },
+                ["flaws"] = new JsonObject { ["type"] = "string" },
             },
-            ["required"] = Enum(["name", "race", "class", "background", "abilities", "armor_class", "skills", "equipment", "backstory"]),
+            ["required"] = Enum(["name", "race", "class", "background", "abilities", "armor_class", "skills", "equipment", "backstory",
+                "alignment", "personality_traits", "ideals", "bonds", "flaws"]),
             ["additionalProperties"] = false,
         };
         return schema.ToJsonString();
@@ -140,6 +147,13 @@ public static class CharacterPrompt
                 Equipment = Text("equipment"),
                 Backstory = Text("backstory"),
                 Controller = request.Controller,
+                // Older replies may lack these; the sheet just leaves them blank.
+                Alignment = Srd5e.Alignments.Any(a => a.Id == Text("alignment")) ? Text("alignment") : "",
+                PersonalityTraits = Text("personality_traits"),
+                Ideals = Text("ideals"),
+                Bonds = Text("bonds"),
+                Flaws = Text("flaws"),
+                Features = Srd5e.DefaultFeatures(race.Id, cls.Id),
             };
         }
         catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)

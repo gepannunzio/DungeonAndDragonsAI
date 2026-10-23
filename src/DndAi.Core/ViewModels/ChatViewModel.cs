@@ -30,14 +30,20 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
 public sealed partial class ChatViewModel : ObservableObject
 {
     private readonly IDungeonMasterFactory _dmFactory;
+    private readonly Func<Campaign, Task> _save;
     private string? _pendingInput;
+    private bool _partyChanged;
+    private bool _loading = true;
 
-    public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null)
+    /// <param name="save">Stores the campaign when a sheet changes in play, such as hit points.</param>
+    public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
+        Func<Campaign, Task>? save = null)
     {
         Campaign = campaign;
         _dmFactory = dmFactory;
+        _save = save ?? (_ => Task.CompletedTask);
         Dice = new DiceTrayViewModel(roller ?? new DiceRoller(), AppendToInput, delay);
-        Party = campaign.Party.Select(c => new CharacterSheetViewModel(c)).ToList();
+        Party = campaign.Party.Select((c, i) => new CharacterSheetViewModel(c, updated => OnSheetChanged(i, updated))).ToList();
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
         Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
         foreach (var message in campaign.Transcript.Where(m => !m.Hidden))
@@ -52,7 +58,59 @@ public sealed partial class ChatViewModel : ObservableObject
                 AddNarration(message.DisplayText);
             }
         }
+        _loading = false;
     }
+
+    /// <summary>Keeps the campaign's party in step with the sheets and saves it, unless the DM is mid-turn (its own save includes it).</summary>
+    private void OnSheetChanged(int index, Character updated)
+    {
+        Campaign.Party[index] = updated;
+        if (_loading)
+            return;
+        if (IsBusy)
+        {
+            _partyChanged = true;
+            return;
+        }
+        _ = SavePartyAsync();
+    }
+
+    private async Task SavePartyAsync()
+    {
+        _partyChanged = false;
+        try
+        {
+            await _save(Campaign);
+        }
+        catch (IOException ex)
+        {
+            Status = $"No pude guardar la hoja: {ex.Message}";
+        }
+    }
+
+    /// <summary>The DM tracks hit points on the board, so a party token's hit points update its sheet.</summary>
+    private void SyncHitPoints()
+    {
+        if (Board.State is not { } state)
+            return;
+        foreach (var sheet in Party)
+        {
+            var token = state.Tokens.FirstOrDefault(t => t.Side == TokenSide.Party
+                && (string.Equals(t.Name, sheet.Name, StringComparison.OrdinalIgnoreCase) || t.Id == BoardBlock.Slug(sheet.Name)));
+            if (token?.HitPoints is { } hp && token.MaxHitPoints == sheet.MaxHitPoints)
+                sheet.SetHitPoints(hp);
+        }
+    }
+
+    /// <summary>The full paper sheet, shown over the chat.</summary>
+    [ObservableProperty]
+    private bool _isSheetOpen;
+
+    [RelayCommand]
+    private void OpenSheet() => IsSheetOpen = SelectedMember is not null;
+
+    [RelayCommand]
+    private void CloseSheet() => IsSheetOpen = false;
 
     public CombatBoardViewModel Board { get; }
 
@@ -61,7 +119,10 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var (narration, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
+        {
             Board.Apply(update);
+            SyncHitPoints();
+        }
         // Older campaigns' DMs never send awaiting_roll, so a reply that asks for a roll counts too.
         if (Board.State is not null && !(update?.State?.AwaitingRoll ?? false))
             Board.SetAwaitingRoll(RollRequest.IsAsking(narration));
@@ -103,6 +164,18 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public string Title => Campaign.Settings.Name;
 
+    /// <summary>The line under the title: "Oscura · Corta · Nivel 1".</summary>
+    public string Details
+    {
+        get
+        {
+            var s = Campaign.Settings;
+            var tone = s.Tone switch { CampaignTone.Dark => "Oscura", CampaignTone.Heroic => "Heroica", _ => "Liviana" };
+            var length = s.Length switch { CampaignLength.OneShot => "One-shot", CampaignLength.Short => "Corta", CampaignLength.Medium => "Media", _ => "Larga" };
+            return $"{tone} · {length} · Nivel {s.StartingLevel}";
+        }
+    }
+
     public ObservableCollection<ChatEntry> Entries { get; } = [];
 
     public DiceTrayViewModel Dice { get; }
@@ -112,7 +185,11 @@ public sealed partial class ChatViewModel : ObservableObject
     public bool HasParty => Party.Count > 0;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputPrompt))]
     private CharacterSheetViewModel? _selectedMember;
+
+    /// <summary>The caption over the message box: "¿Qué hace Bram?".</summary>
+    public string InputPrompt => SelectedMember is { IsCompanion: false } member ? $"¿Qué hace {member.Name}?" : "¿Qué hacés?";
 
     /// <summary>Rolls a check or save from the selected character's sheet.</summary>
     [RelayCommand]
@@ -219,6 +296,9 @@ public sealed partial class ChatViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+            // The DM saved the campaign at the end of its turn; a change made after that still needs a save.
+            if (_partyChanged)
+                await SavePartyAsync();
         }
     }
 }

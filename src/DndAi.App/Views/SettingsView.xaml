@@ -1,16 +1,73 @@
 <UserControl x:Class="DndAi.App.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="ThemeCard" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1.5"
+                                CornerRadius="{DynamicResource CardRadius}" Padding="14,10">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MutedTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RaisedBackground}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32,24" MaxWidth="600" HorizontalAlignment="Left">
-            <TextBlock Text="Configuración" FontSize="24" FontWeight="SemiBold" />
+        <StackPanel Margin="40,28" MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="Configuración" Style="{StaticResource DisplayText}" FontSize="30" />
+
+            <!-- Theme: applied at once so the player sees it; Cancelar puts the saved one back. -->
+            <TextBlock Text="ESTILO DE LA APP" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
+            <ListBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Style="{StaticResource CardList}" ItemContainerStyle="{StaticResource ThemeCard}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel>
+                            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Swatches}" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="26" Height="26" Margin="0,0,-6,0" CornerRadius="13" BorderThickness="1.5"
+                                                BorderBrush="{DynamicResource SidebarBackground}" Background="{Binding Converter={StaticResource ColorTextToBrush}}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel>
+                                <TextBlock FontSize="16" FontWeight="SemiBold">
+                                    <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Tagline, Mode=OneWay, StringFormat='  ·  {0}'}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" FontWeight="Normal" />
+                                </TextBlock>
+                                <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock Text="EL DUNGEON MASTER" Style="{StaticResource SectionTitle}" Margin="0,22,0,0" />
 
             <Label Content="Cómo se conecta el DM con Claude (aplica a las campañas nuevas)" />
             <ComboBox ItemsSource="{Binding EngineOptions}" SelectedItem="{Binding Engine}" DisplayMemberPath="Label" />
 
             <!-- Claude Code -->
             <StackPanel Visibility="{Binding UsesClaudeCode, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" FontSize="12"
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                            Text="Usa Claude Code instalado en esta PC, con la sesión de tu cuenta de Claude (Pro o Max). No necesita API key; el uso cuenta para los límites de tu plan." />
                 <Label Content="Ruta a claude.exe (opcional; vacío la busca sola)" />
                 <Grid>
@@ -24,10 +81,10 @@
                 <TextBlock x:Name="ClaudeStatusText" Margin="0,6,0,0" Text="{Binding ClaudeStatus}" TextWrapping="Wrap" FontSize="12">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{StaticResource NoticeBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource NoticeBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding ClaudeFound}" Value="True">
-                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -39,10 +96,10 @@
             <StackPanel Visibility="{Binding UsesApi, Converter={StaticResource BoolToVisibility}}">
                 <Label Content="API key de Anthropic" />
                 <PasswordBox x:Name="KeyBox" PasswordChanged="OnPasswordChanged" />
-                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" FontSize="12"
+                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                            Text="Se guarda cifrada con tu usuario de Windows. Conseguís una en platform.claude.com. Cada mensaje al DM consume crédito de esa cuenta." />
                 <TextBlock Margin="0,6,0,0" Text="Hay una API key guardada. Dejá el campo vacío para conservarla."
-                           Foreground="{StaticResource AccentBrush}" FontSize="12"
+                           Foreground="{DynamicResource AccentBrush}" FontSize="12"
                            Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVisibility}}" />
                 <Button Content="Borrar API key" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding ForgetApiKeyCommand}"
                         Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVisibility}}" />
@@ -52,7 +109,7 @@
             <ComboBox ItemsSource="{Binding ModelOptions}" SelectedValuePath="Value" DisplayMemberPath="Label"
                       SelectedValue="{Binding Model}" />
 
-            <TextBlock Margin="0,12,0,0" Text="{Binding Status}" Foreground="{StaticResource NoticeBrush}" TextWrapping="Wrap" />
+            <TextBlock Margin="0,12,0,0" Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" TextWrapping="Wrap" />
 
             <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
                 <Button Content="Guardar" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />

@@ -11,14 +11,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ApiKeyProvider _keys;
     private readonly Action _onClose;
     private readonly Func<string?, string?> _findClaude;
+    private readonly Action<string> _applyTheme;
+    private readonly string _savedTheme;
 
-    public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null)
+    /// <param name="applyTheme">Switches the app's look; called as the player picks a theme, so they see it before saving.</param>
+    public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
+        Action<string>? applyTheme = null)
     {
         _store = store;
         _keys = keys;
         _onClose = onClose;
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
+        _applyTheme = applyTheme ?? (_ => { });
         var settings = _store.Load();
+        _savedTheme = UiThemes.ById(settings.Theme).Id;
+        _theme = UiThemes.ById(settings.Theme);
         _model = settings.Model;
         _engine = EngineOptions.First(o => o.Value == settings.Engine);
         _claudeExecutablePath = settings.ClaudeExecutablePath ?? "";
@@ -38,6 +45,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         new("claude-sonnet-5-5", "Claude Sonnet 5.5 (más rápido y económico)"),
         new("claude-haiku-5-5", "Claude Haiku 5.5 (el más rápido)"),
     ];
+
+    public IReadOnlyList<UiTheme> Themes => UiThemes.All;
+
+    [ObservableProperty]
+    private UiTheme _theme;
+
+    partial void OnThemeChanged(UiTheme value) => _applyTheme(value.Id);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UsesClaudeCode))]
@@ -107,6 +121,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             Model = Model,
             Engine = Engine.Value,
             ClaudeExecutablePath = string.IsNullOrWhiteSpace(ClaudeExecutablePath) ? null : ClaudeExecutablePath.Trim(),
+            Theme = Theme.Id,
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";
@@ -121,6 +136,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         Status = HasApiKey ? "Se borró la key guardada; se usa la variable ANTHROPIC_API_KEY." : "Se borró la API key.";
     }
 
+    /// <summary>Leaves without saving, and puts back the theme that was saved.</summary>
     [RelayCommand]
-    private void Cancel() => _onClose();
+    private void Cancel()
+    {
+        if (Theme.Id != _savedTheme)
+            _applyTheme(_savedTheme);
+        _onClose();
+    }
 }

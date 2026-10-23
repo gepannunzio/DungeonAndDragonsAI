@@ -18,6 +18,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Free fonts (SIL Open Font License) for the five themes; their licenses ship next to the app. -->
+    <Resource Include="Fonts\*.ttf" />
+    <None Include="Fonts\licenses\*.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DndAi.Core\DndAi.Core.csproj" />
   </ItemGroup>
 

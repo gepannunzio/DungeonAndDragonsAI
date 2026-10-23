@@ -4,6 +4,8 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- Replaced at startup by the saved theme (see ThemeManager). -->
+                <ResourceDictionary Source="pack://application:,,,/Themes/Palettes/Taberna.xaml" />
                 <ResourceDictionary Source="Themes/Base.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

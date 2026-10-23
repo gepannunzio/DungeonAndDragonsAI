@@ -16,6 +16,9 @@ public sealed record AppSettings
     public string? ProtectedApiKey { get; init; }
 
     public string Model { get; init; } = AnthropicDmModelClient.DefaultModel;
+
+    /// <summary>Theme id from <see cref="UiThemes"/>.</summary>
+    public string Theme { get; init; } = UiThemes.DefaultId;
 }
 
 /// <summary>Encrypts secrets at rest. On Windows the app uses DPAPI, which ties them to the user's account.</summary>

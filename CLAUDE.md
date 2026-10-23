@@ -8,5 +8,8 @@
 - Two DM engines: `ClaudeCode` (default, runs `claude -p` with the user's subscription, session per campaign via `--session-id`/`--resume`) and `Api`. A campaign's engine is fixed at creation.
 - The party (`Campaign.Party`) is made before the campaign starts and rendered into the frozen system prompt; changes during play must be sent as messages, not by rebuilding the prompt.
 - The combat board is driven by a fenced ```board JSON block at the end of DM replies (`Combat/BoardBlock.cs`, format taught in `SystemPromptBuilder.BoardInstructions`). The chat strips it from the narration and replays the transcript to rebuild the board. Only campaigns created since the board exist know the format.
+- Five UI themes (`Settings/UiThemes.cs`, `src/DndAi.App/Themes/Palettes/*.xaml`, swapped by `ThemeManager` as `MergedDictionaries[0]`). Every palette defines the same keys; read theme keys with `DynamicResource` (styles and converters stay `StaticResource`). A new key goes in all five palettes.
+- Fonts are embedded under `src/DndAi.App/Fonts` (SIL OFL 1.1, licenses shipped next to the exe). Do not modify or rename the font files (OFL Reserved Font Names).
+- Sheet state that changes in play (`Character.CurrentHitPoints` null = full, temporary HP, hit dice used, death saves, inspiration) is saved into `Campaign.Party` by `ChatViewModel`, never into the prompt. The board's HP for a party token flows into the sheet (`SyncHitPoints`), not the other way.
 - Do not copy code or content from neuralinitiative/claude-dnd-skill (AGPL-3.0); ideas only.
 - Tests never call the API or `claude`; use `FakeModelClient` / `FakeCliRunner` in `tests/DndAi.Core.Tests/Fakes.cs`.

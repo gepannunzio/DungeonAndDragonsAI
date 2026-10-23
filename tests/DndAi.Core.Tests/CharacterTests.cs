@@ -267,14 +267,16 @@ public sealed class CharacterTests
         var editor = Editor();
 
         Assert.Equal("fighter", editor.Class.Value);
-        Assert.Equal(15, editor.Abilities.First(a => a.Ability == Ability.Strength).Score);
+        // The standard array's 15, plus the human's +1.
+        Assert.Equal(15, editor.Abilities.First(a => a.Ability == Ability.Strength).BaseScore);
+        Assert.Equal(16, editor.Abilities.First(a => a.Ability == Ability.Strength).Score);
         Assert.Equal(12, editor.MaxHitPoints);
         Assert.True(editor.Skills.First(s => s.Skill.Id == "athletics").IsClassOption);
 
         editor.Class = editor.ClassOptions.First(c => c.Value == "wizard");
         editor.UseStandardArrayCommand.Execute(null);
 
-        Assert.Equal(15, editor.Abilities.First(a => a.Ability == Ability.Intelligence).Score);
+        Assert.Equal(16, editor.Abilities.First(a => a.Ability == Ability.Intelligence).Score);
         Assert.Equal(6 + 2, editor.MaxHitPoints);
         Assert.False(editor.Skills.First(s => s.Skill.Id == "athletics").IsClassOption);
         Assert.Contains("Mago: elegí 2", editor.SkillHint);
@@ -290,7 +292,7 @@ public sealed class CharacterTests
         Assert.Equal(20, editor.MaxHitPoints);
 
         editor.SuggestHitPointsCommand.Execute(null);
-        Assert.Equal(Srd5e.SuggestedHitPoints("barbarian", 1, 14), editor.MaxHitPoints);
+        Assert.Equal(Srd5e.SuggestedHitPoints("barbarian", 1, 15), editor.MaxHitPoints);
     }
 
     [Fact]
@@ -300,8 +302,12 @@ public sealed class CharacterTests
 
         editor.RollAbilitiesCommand.Execute(null);
 
-        Assert.All(editor.Abilities, a => Assert.Equal(15, a.Score));
-        Assert.StartsWith("FUE 15 [5, 5, 5, 5]", editor.AbilityRolls);
+        Assert.All(editor.Abilities, a => Assert.Equal(15, a.BaseScore));
+        Assert.Equal(6, editor.RollResults.Count);
+        Assert.Equal("5 5 5", editor.RollResults[0].KeptText);
+        Assert.Equal(5, editor.RollResults[0].Dropped);
+        Assert.Equal("FUE", editor.RollResults[0].AssignedTo);
+        Assert.True(editor.HasRolls);
     }
 
     [Fact]
@@ -317,7 +323,8 @@ public sealed class CharacterTests
         Assert.Equal("Bram", editor.Name);
         Assert.Equal(44, editor.MaxHitPoints);
         Assert.True(editor.Skills.First(s => s.Skill.Id == "perception").IsSelected);
-        Assert.Equal("Listo. Podés cambiar lo que quieras.", editor.Status);
+        Assert.Equal("Listo. Revisá la hoja y cambiá lo que quieras.", editor.Status);
+        Assert.Equal(CreationStepKind.Review, editor.CurrentStep.Kind);
         var character = editor.ToCharacter();
         Assert.Equal(Bram().Abilities, character.Abilities);
         Assert.Equal(5, character.Level);

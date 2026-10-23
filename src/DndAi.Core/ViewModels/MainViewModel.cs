@@ -19,6 +19,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ICharacterGeneratorFactory _generators;
     private readonly DiceRoller _roller = new();
     private readonly Func<string?, string?> _findClaude;
+    private readonly Action<string> _applyTheme;
 
     public MainViewModel(
         ICampaignStore store,
@@ -27,7 +28,8 @@ public sealed partial class MainViewModel : ObservableObject
         ApiKeyProvider keys,
         IDungeonMasterFactory dmFactory,
         ICharacterGeneratorFactory generators,
-        Func<string?, string?>? findClaude = null)
+        Func<string?, string?>? findClaude = null,
+        Action<string>? applyTheme = null)
     {
         _store = store;
         _campaignFactory = campaignFactory;
@@ -36,6 +38,7 @@ public sealed partial class MainViewModel : ObservableObject
         _dmFactory = dmFactory;
         _generators = generators;
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
+        _applyTheme = applyTheme ?? (_ => { });
     }
 
     public ObservableCollection<CampaignSummary> Campaigns { get; } = [];
@@ -110,7 +113,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CheckSetup();
             GoHome();
-        }, _findClaude);
+        }, _findClaude, _applyTheme);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;
@@ -123,7 +126,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenChatAsync(Campaign campaign)
     {
-        var chat = new ChatViewModel(campaign, _dmFactory, _roller);
+        var chat = new ChatViewModel(campaign, _dmFactory, _roller, save: c => _store.SaveAsync(c));
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

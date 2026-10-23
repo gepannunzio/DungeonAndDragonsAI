@@ -75,6 +75,121 @@ public static class Srd5e
         (Ability.Charisma, "Carisma", "CAR"),
     ];
 
+    /// <summary>Racial ability score increases. Half-elves also add 1 to two other abilities (see <see cref="RacialBonuses"/>).</summary>
+    private static readonly Dictionary<string, (Ability Ability, int Bonus)[]> RaceBonusTable = new()
+    {
+        ["dwarf"] = [(Ability.Constitution, 2)],
+        ["elf"] = [(Ability.Dexterity, 2)],
+        ["halfling"] = [(Ability.Dexterity, 2)],
+        ["human"] = [(Ability.Strength, 1), (Ability.Dexterity, 1), (Ability.Constitution, 1), (Ability.Intelligence, 1), (Ability.Wisdom, 1), (Ability.Charisma, 1)],
+        ["dragonborn"] = [(Ability.Strength, 2), (Ability.Charisma, 1)],
+        ["gnome"] = [(Ability.Intelligence, 2)],
+        ["half-elf"] = [(Ability.Charisma, 2)],
+        ["half-orc"] = [(Ability.Strength, 2), (Ability.Constitution, 1)],
+        ["tiefling"] = [(Ability.Charisma, 2), (Ability.Intelligence, 1)],
+    };
+
+    /// <summary>What the race adds to each ability, given the scores before the bonus.
+    /// Half-elves put their two free +1s on their two highest abilities other than Charisma.</summary>
+    public static AbilityScores RacialBonuses(string raceId, AbilityScores baseScores)
+    {
+        var bonus = new AbilityScores(0, 0, 0, 0, 0, 0);
+        foreach (var (ability, value) in RaceBonusTable.GetValueOrDefault(raceId) ?? [])
+            bonus = bonus.With(ability, bonus[ability] + value);
+        if (raceId == "half-elf")
+        {
+            var picks = Enum.GetValues<Ability>().Where(a => a != Ability.Charisma)
+                .OrderByDescending(a => baseScores[a]).ThenBy(a => a).Take(2);
+            foreach (var ability in picks)
+                bonus = bonus.With(ability, bonus[ability] + 1);
+        }
+        return bonus;
+    }
+
+    /// <summary>The racial increases in words, for the race step: "+2 CON".</summary>
+    public static string RacialBonusText(string raceId) => raceId switch
+    {
+        "human" => "+1 a todos los atributos",
+        "half-elf" => "+2 CAR y +1 a tus dos atributos más altos",
+        _ => string.Join(", ", (RaceBonusTable.GetValueOrDefault(raceId) ?? []).Select(b => $"+{b.Bonus} {AbilityNames.First(a => a.Ability == b.Ability).Short}")),
+    };
+
+    /// <summary>Level 1 racial traits, in short Spanish lines for the sheet.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> RaceTraits = new Dictionary<string, string[]>
+    {
+        ["dwarf"] = ["Visión en la oscuridad (60 pies).", "Resistencia enana: ventaja en salvaciones contra veneno y resistencia al daño de veneno.", "Afinidad con la piedra: competencia doble en Historia sobre trabajos en piedra."],
+        ["elf"] = ["Visión en la oscuridad (60 pies).", "Linaje feérico: ventaja contra ser hechizado; la magia no te puede dormir.", "Trance: descansás meditando 4 horas."],
+        ["halfling"] = ["Afortunado: repetís un 1 natural en ataques, pruebas y salvaciones.", "Valiente: ventaja en salvaciones contra el miedo.", "Agilidad de mediano: pasás por el espacio de criaturas más grandes."],
+        ["human"] = ["Versátil: +1 a todos los atributos."],
+        ["dragonborn"] = ["Ataque de aliento según tu linaje dracónico (2d6, salvación CD 8 + CON + competencia).", "Resistencia al tipo de daño de tu linaje."],
+        ["gnome"] = ["Visión en la oscuridad (60 pies).", "Astucia gnoma: ventaja en salvaciones de INT, SAB y CAR contra la magia."],
+        ["half-elf"] = ["Visión en la oscuridad (60 pies).", "Linaje feérico: ventaja contra ser hechizado; la magia no te puede dormir.", "Versatilidad: dos habilidades más a elección."],
+        ["half-orc"] = ["Visión en la oscuridad (60 pies).", "Aguante incansable: una vez por descanso largo, quedás con 1 PV en vez de caer a 0.", "Ataques salvajes: en un crítico cuerpo a cuerpo sumás otro dado de daño."],
+        ["tiefling"] = ["Visión en la oscuridad (60 pies).", "Resistencia infernal: resistencia al daño de fuego.", "Legado infernal: conocés el truco taumaturgia."],
+    };
+
+    /// <summary>Level 1 class features, in short Spanish lines for the sheet.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> ClassFeatures = new Dictionary<string, string[]>
+    {
+        ["barbarian"] = ["Furia (2 por descanso largo): acción adicional; ventaja en pruebas y salvaciones de FUE, +2 al daño cuerpo a cuerpo y resistencia a daño contundente, cortante y perforante.", "Defensa sin armadura: CA 10 + DES + CON."],
+        ["bard"] = ["Lanzamiento de conjuros (Carisma).", "Inspiración bárdica (d6): acción adicional, un aliado suma el dado a una tirada. Usos: tu modificador de CAR por descanso largo."],
+        ["cleric"] = ["Lanzamiento de conjuros (Sabiduría).", "Dominio divino: elegís el dominio de tu dios."],
+        ["druid"] = ["Druídico: el idioma secreto de los druidas.", "Lanzamiento de conjuros (Sabiduría)."],
+        ["fighter"] = ["Estilo de combate: elegí uno (Arquería, Defensa, Duelo, Gran arma, Protección o Dos armas).", "Tomar aliento: acción adicional, recuperás 1d10 + tu nivel en PV. Una vez por descanso."],
+        ["monk"] = ["Defensa sin armadura: CA 10 + DES + SAB.", "Artes marciales: golpes desarmados de 1d4 con DES y un golpe extra como acción adicional."],
+        ["paladin"] = ["Sentido divino: detectás celestiales, infernales y no muertos cercanos.", "Imposición de manos: una reserva de 5 × tu nivel en PV para curar al tacto."],
+        ["ranger"] = ["Enemigo predilecto: ventaja para rastrearlo y recordar datos sobre él.", "Explorador nato: te movés y rastreás mejor en tu terreno predilecto."],
+        ["rogue"] = ["Pericia: el doble de competencia en dos habilidades.", "Ataque furtivo (1d6): una vez por turno, con ventaja o con un aliado al lado del objetivo.", "Jerga de ladrones."],
+        ["sorcerer"] = ["Lanzamiento de conjuros (Carisma).", "Origen hechicero: de dónde viene tu magia."],
+        ["warlock"] = ["Patrón de otro mundo: quién te da el poder.", "Magia de pacto (Carisma): pocos espacios que vuelven con un descanso corto."],
+        ["wizard"] = ["Lanzamiento de conjuros (Inteligencia), con libro de conjuros.", "Recuperación arcana: una vez por día, tras un descanso corto, recuperás espacios de conjuro."],
+    };
+
+    /// <summary>The starting features text: racial traits, then class features.</summary>
+    public static string DefaultFeatures(string raceId, string classId) =>
+        string.Join("\n", (RaceTraits.GetValueOrDefault(raceId) ?? []).Concat(ClassFeatures.GetValueOrDefault(classId) ?? []));
+
+    public sealed record ClassBlurb(string Summary, Ability KeyAbility);
+
+    /// <summary>One line per class for the class cards, and the ability it leans on.</summary>
+    public static readonly IReadOnlyDictionary<string, ClassBlurb> ClassBlurbs = new Dictionary<string, ClassBlurb>
+    {
+        ["barbarian"] = new("Furia y aguante en primera línea.", Ability.Strength),
+        ["bard"] = new("Música, magia y labia.", Ability.Charisma),
+        ["cleric"] = new("Sana y castiga en nombre de un dios.", Ability.Wisdom),
+        ["druid"] = new("Magia de la naturaleza y formas animales.", Ability.Wisdom),
+        ["fighter"] = new("Maestro de armas y armaduras. Aguanta y pega.", Ability.Strength),
+        ["monk"] = new("Artes marciales y reflejos sobrenaturales.", Ability.Dexterity),
+        ["paladin"] = new("Juramento sagrado, armadura pesada y castigo.", Ability.Strength),
+        ["ranger"] = new("Rastreo, arco y terreno salvaje.", Ability.Dexterity),
+        ["rogue"] = new("Sigilo, trampas y ataque furtivo.", Ability.Dexterity),
+        ["sorcerer"] = new("Magia innata: pocos conjuros, muy fuertes.", Ability.Charisma),
+        ["warlock"] = new("Poder prestado por un patrón.", Ability.Charisma),
+        ["wizard"] = new("El repertorio de conjuros más amplio.", Ability.Intelligence),
+    };
+
+    public sealed record AlignmentInfo(string Id, string Name);
+
+    public static readonly IReadOnlyList<AlignmentInfo> Alignments =
+    [
+        new("lawful-good", "Legal bueno"),
+        new("neutral-good", "Neutral bueno"),
+        new("chaotic-good", "Caótico bueno"),
+        new("lawful-neutral", "Legal neutral"),
+        new("neutral", "Neutral"),
+        new("chaotic-neutral", "Caótico neutral"),
+        new("lawful-evil", "Legal malvado"),
+        new("neutral-evil", "Neutral malvado"),
+        new("chaotic-evil", "Caótico malvado"),
+    ];
+
+    public static string AlignmentName(string? id) => Alignments.FirstOrDefault(a => a.Id == id)?.Name ?? id ?? "";
+
+    private static readonly int[] XpThresholds = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+
+    /// <summary>Experience needed to reach the next level, or null at level 20.</summary>
+    public static int? ExperienceForNextLevel(int level) => level is >= 1 and < 20 ? XpThresholds[level] : null;
+
     public static RaceInfo? RaceById(string? id) => Races.FirstOrDefault(r => r.Id == id);
 
     public static ClassInfo? ClassById(string? id) => Classes.FirstOrDefault(c => c.Id == id);

@@ -1,0 +1,455 @@
+<UserControl x:Class="DndAi.App.Views.SheetView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The full character sheet, laid out like the paper one. DataContext is a CharacterSheetViewModel.
+         Drawn at a fixed size; the chat puts it in a Viewbox so it fits the window. -->
+    <UserControl.Resources>
+        <!-- A box whose caption is printed at the bottom, as on the paper sheet. -->
+        <Style x:Key="BottomCaption" TargetType="TextBlock" BasedOn="{StaticResource SheetLabel}">
+            <Setter Property="Margin" Value="0,4,0,0" />
+        </Style>
+        <Style x:Key="DeathDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="13" />
+            <Setter Property="Height" Value="13" />
+            <Setter Property="Margin" Value="3,0,0,0" />
+            <Setter Property="Stroke" Value="{DynamicResource RuleBrush}" />
+            <Setter Property="StrokeThickness" Value="1.4" />
+        </Style>
+    </UserControl.Resources>
+
+    <Border Width="1200" Height="780" Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="20,16">
+        <Border.Effect>
+            <DropShadowEffect ShadowDepth="10" BlurRadius="30" Opacity="0.4" />
+        </Border.Effect>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="400" />
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource SheetBox}" CornerRadius="6" Padding="16,8,16,6">
+                    <StackPanel VerticalAlignment="Bottom">
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="32" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Padding="0,3,0,0">
+                            <TextBlock Text="NOMBRE DEL PERSONAJE" Style="{StaticResource SheetMutedLabel}" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource SheetBox}" CornerRadius="6" Padding="16,6">
+                    <UniformGrid Columns="3" Rows="2">
+                        <StackPanel Margin="0,0,20,0">
+                            <TextBlock Text="{Binding ClassAndLevel}" Style="{StaticResource SheetHand}" FontSize="18" />
+                            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="CLASE Y NIVEL" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,20,0">
+                            <TextBlock Text="{Binding Background}" Style="{StaticResource SheetHand}" FontSize="18" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="TRASFONDO" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="{Binding PlayerName}" Style="{StaticResource SheetHand}" FontSize="18" />
+                            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="LO JUEGA" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,20,0">
+                            <TextBlock Text="{Binding RaceName}" Style="{StaticResource SheetHand}" FontSize="18" />
+                            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="RAZA" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,20,0">
+                            <TextBlock Text="{Binding AlignmentName}" Style="{StaticResource SheetHand}" FontSize="18" />
+                            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="ALINEAMIENTO" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="{Binding ExperienceText}" Style="{StaticResource SheetHand}" FontSize="18" />
+                            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="EXPERIENCIA" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
+                        </StackPanel>
+                    </UniformGrid>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="116" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="1.1*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="1.1*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Abilities -->
+                <Border Style="{StaticResource SheetInset}" Padding="8,8,8,0">
+                    <ItemsControl ItemsSource="{Binding Abilities}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource RollButton}" Margin="0,0,0,17" ToolTip="{Binding Check.Label}"
+                                        Command="{Binding RollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Check}">
+                                    <Grid Height="86">
+                                        <Border Style="{StaticResource SheetBox}" CornerRadius="12" Background="Transparent" Padding="2,6,2,0">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetLabel}" />
+                                                <TextBlock Text="{Binding ModifierText}" Style="{StaticResource SheetNumber}" FontSize="32" Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,-12" Width="46" Height="25"
+                                                CornerRadius="12.5" BorderThickness="1.5" BorderBrush="{DynamicResource RuleBrush}" Background="{DynamicResource PaperBrush}">
+                                            <TextBlock Text="{Binding Score}" Style="{StaticResource SheetNumber}" FontSize="15" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <!-- Inspiration, proficiency, saves and skills -->
+                <DockPanel Grid.Column="2">
+                    <UniformGrid DockPanel.Dock="Top" Columns="2" Margin="0,0,0,8">
+                        <Button Style="{StaticResource RollButton}" Margin="0,0,6,0" ToolTip="Inspiración: tocá para marcarla o gastarla" Command="{Binding ToggleInspirationCommand}">
+                            <Border Style="{StaticResource SheetBox}" Padding="6,5">
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle x:Name="Inspiration" Width="13" Height="13" Stroke="{DynamicResource RuleBrush}" StrokeThickness="1.5" Margin="2,0,8,0" RenderTransformOrigin="0.5,0.5">
+                                        <Rectangle.RenderTransform>
+                                            <RotateTransform Angle="45" />
+                                        </Rectangle.RenderTransform>
+                                        <Rectangle.Style>
+                                            <Style TargetType="Rectangle">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Inspiration}" Value="True">
+                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Rectangle.Style>
+                                    </Rectangle>
+                                    <TextBlock Text="INSPIRACIÓN" Style="{StaticResource SheetLabel}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </Button>
+                        <Border Style="{StaticResource SheetBox}" Padding="6,5" Margin="6,0,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding ProficiencyText}" Style="{StaticResource SheetNumber}" FontSize="15" Margin="2,0,8,0" />
+                                <TextBlock Text="COMPETENCIA" Style="{StaticResource SheetLabel}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                    <Border DockPanel.Dock="Top" Style="{StaticResource SheetBox}" Margin="0,0,0,8" Padding="8,6,8,4">
+                        <StackPanel>
+                            <ItemsControl ItemsSource="{Binding SavingThrows}" ItemTemplate="{StaticResource SheetRollRow}" />
+                            <TextBlock Text="TIRADAS DE SALVACIÓN" Style="{StaticResource BottomCaption}" />
+                        </StackPanel>
+                    </Border>
+                    <Border DockPanel.Dock="Bottom" Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="6,5">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding PassivePerception}" Style="{StaticResource SheetNumber}" FontSize="15" Margin="2,0,8,0" />
+                            <TextBlock Text="SABIDURÍA PASIVA (PERCEPCIÓN)" Style="{StaticResource SheetLabel}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SheetBox}" Padding="8,6,8,4">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Text="HABILIDADES" Style="{StaticResource BottomCaption}" />
+                            <ItemsControl ItemsSource="{Binding Skills}" ItemTemplate="{StaticResource SheetRollRow}" />
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+
+                <!-- Combat -->
+                <DockPanel Grid.Column="4">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource SheetInset}" Padding="10">
+                        <StackPanel>
+                            <UniformGrid Columns="3">
+                                <Grid Height="86" Margin="0,0,5,0" ToolTip="Clase de armadura">
+                                    <Path Data="{StaticResource ShieldGeometry}" Stretch="Uniform" Fill="{DynamicResource PaperBrush}" Stroke="{DynamicResource RuleBrush}" StrokeThickness="1.6" />
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,0,8">
+                                        <TextBlock Text="{Binding ArmorClass}" Style="{StaticResource SheetNumber}" FontSize="28" />
+                                        <TextBlock Text="CLASE DE&#x0a;ARMADURA" Style="{StaticResource SheetLabel}" FontSize="8" />
+                                    </StackPanel>
+                                </Grid>
+                                <Button Style="{StaticResource RollButton}" Margin="5,0" ToolTip="{Binding Initiative.Label}"
+                                        Command="{Binding RollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Initiative}">
+                                    <Border Style="{StaticResource SheetBox}" Background="Transparent" Height="86">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Initiative.ModifierText}" Style="{StaticResource SheetNumber}" FontSize="28" />
+                                            <TextBlock Text="INICIATIVA" Style="{StaticResource BottomCaption}" />
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
+                                <Border Style="{StaticResource SheetBox}" Height="86" Margin="5,0,0,0">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Speed}" Style="{StaticResource SheetNumber}" FontSize="28" />
+                                        <TextBlock Text="VELOCIDAD (PIES)" Style="{StaticResource BottomCaption}" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <!-- Hit points, changed in play -->
+                            <Border Style="{StaticResource SheetBox}" Margin="0,10,0,0" Padding="10,6">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding MaxHitPoints}" Style="{StaticResource SheetHand}" FontSize="16" />
+                                        <TextBlock Text="PUNTOS DE VIDA MÁXIMOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Margin="0,3,0,0" />
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding HitPoints}" Style="{StaticResource SheetHand}" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Width="112">
+                                            <TextBox Text="{Binding Amount, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" FontSize="15"
+                                                     TextAlignment="Center" Padding="4,2" ToolTip="Cuántos puntos" />
+                                            <UniformGrid Columns="2" Margin="0,4,0,0">
+                                                <Button Content="− Daño" Style="{StaticResource PaperButton}" Padding="4,3" Margin="0,0,2,0" FontSize="12"
+                                                        Foreground="{DynamicResource MarkBrush}" BorderBrush="{DynamicResource MarkBrush}" Command="{Binding DamageCommand}" />
+                                                <Button Content="+ Curar" Style="{StaticResource PaperButton}" Padding="4,3" Margin="2,0,0,0" FontSize="12" Command="{Binding HealCommand}" />
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock Text="PUNTOS DE VIDA ACTUALES" Style="{StaticResource BottomCaption}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="10,4">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Sumar" Style="{StaticResource PaperButton}" Padding="8,2" FontSize="12" Margin="8,0,0,0"
+                                            ToolTip="Suma los puntos de arriba como temporales (no se acumulan)" Command="{Binding AddTemporaryHitPointsCommand}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TemporaryHitPoints}" Style="{StaticResource SheetHand}" FontSize="17" VerticalAlignment="Center" />
+                                    <TextBlock Text="PUNTOS DE VIDA TEMPORALES" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="1.25*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource SheetBox}" Padding="8,4">
+                                    <StackPanel>
+                                        <Button Style="{StaticResource RollButton}" ToolTip="Tirar un dado de golpe (en un descanso corto)"
+                                                Command="{Binding RollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding HitDie}">
+                                            <TextBlock Text="{Binding HitDie.DiceText}" Style="{StaticResource SheetHand}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" />
+                                        </Button>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Gastar" Style="{StaticResource PaperButton}" Padding="6,1" FontSize="11"
+                                                    ToolTip="Marcar un dado de golpe como usado" Command="{Binding SpendHitDieCommand}" />
+                                            <TextBlock Text="{Binding HitDiceText}" Style="{StaticResource SheetText}" FontSize="12" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <TextBlock Text="DADOS DE GOLPE" Style="{StaticResource BottomCaption}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Style="{StaticResource SheetBox}" Padding="8,4">
+                                    <StackPanel>
+                                        <Button Style="{StaticResource RollButton}" Padding="2,3" ToolTip="Tocá para marcar un éxito" Command="{Binding MarkDeathSuccessCommand}">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DeathSaveSuccesses, Converter={StaticResource AtLeast}, ConverterParameter=1}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DeathSaveSuccesses, Converter={StaticResource AtLeast}, ConverterParameter=2}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DeathSaveSuccesses, Converter={StaticResource AtLeast}, ConverterParameter=3}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                </StackPanel>
+                                                <TextBlock Text="ÉXITOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource RollButton}" Padding="2,3" ToolTip="Tocá para marcar un fallo" Command="{Binding MarkDeathFailureCommand}">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DeathSaveFailures, Converter={StaticResource AtLeast}, ConverterParameter=1}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DeathSaveFailures, Converter={StaticResource AtLeast}, ConverterParameter=2}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <Ellipse>
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DeathSaveFailures, Converter={StaticResource AtLeast}, ConverterParameter=3}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                </StackPanel>
+                                                <TextBlock Text="FALLOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </Button>
+                                        <TextBlock Text="SALVACIONES DE MUERTE" Style="{StaticResource BottomCaption}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <Button Content="Descanso largo" Style="{StaticResource PaperButton}" HorizontalAlignment="Right" Margin="0,8,0,0" Padding="10,3" FontSize="12"
+                                    ToolTip="Recuperás todos los PV y la mitad de los dados de golpe" Command="{Binding LongRestCommand}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SheetBox}" Margin="0,10,0,0" Padding="10,6">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Text="ATAQUES Y CONJUROS" Style="{StaticResource BottomCaption}" />
+                            <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.3*" />
+                                    <ColumnDefinition Width="56" />
+                                    <ColumnDefinition Width="1.4*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="NOMBRE" Style="{StaticResource SheetMutedLabel}" FontSize="9" />
+                                <TextBlock Grid.Column="1" Text="ATAQUE" Style="{StaticResource SheetMutedLabel}" FontSize="9" TextAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="DAÑO / TIPO" Style="{StaticResource SheetMutedLabel}" FontSize="9" Margin="6,0,0,0" />
+                            </Grid>
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource SheetText}" Foreground="{DynamicResource InkMutedBrush}"
+                                       Text="Las armas que tengas en el equipo aparecen acá."
+                                       Visibility="{Binding HasAttacks, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                            <ItemsControl ItemsSource="{Binding Attacks}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.3*" />
+                                                <ColumnDefinition Width="56" />
+                                                <ColumnDefinition Width="1.4*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Background="{DynamicResource PaperAltBrush}" CornerRadius="3" Padding="6,2">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="15" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Notes}" Style="{StaticResource SheetText}" FontSize="10" Foreground="{DynamicResource InkMutedBrush}"
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notes}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Button Grid.Column="1" Style="{StaticResource RollButton}" Margin="6,0,0,0" Background="{DynamicResource PaperAltBrush}"
+                                                    ToolTip="{Binding Hit.Label}" Command="{Binding RollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Hit}">
+                                                <TextBlock Text="{Binding Hit.ModifierText}" Style="{StaticResource SheetNumber}" FontSize="17" VerticalAlignment="Center" />
+                                            </Button>
+                                            <Button Grid.Column="2" Style="{StaticResource RollButton}" Margin="6,0,0,0" Padding="8,0" Background="{DynamicResource PaperAltBrush}"
+                                                    HorizontalContentAlignment="Left" ToolTip="{Binding Damage.Label}"
+                                                    Command="{Binding RollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Damage}">
+                                                <TextBlock Text="{Binding DamageText}" Style="{StaticResource SheetText}" FontSize="14" VerticalAlignment="Center" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+
+                <!-- Personality, features and equipment -->
+                <DockPanel Grid.Column="6">
+                    <Border DockPanel.Dock="Top" Style="{StaticResource SheetInset}">
+                        <StackPanel>
+                            <Border Style="{StaticResource SheetBox}" Height="72" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Bottom" Text="RASGOS DE PERSONALIDAD" Style="{StaticResource SheetLabel}" />
+                                    <TextBlock Text="{Binding PersonalityTraits}" Style="{StaticResource SheetHand}" FontSize="14" TextTrimming="WordEllipsis" ToolTip="{Binding PersonalityTraits}" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource SheetBox}" Height="62" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Bottom" Text="IDEALES" Style="{StaticResource SheetLabel}" />
+                                    <TextBlock Text="{Binding Ideals}" Style="{StaticResource SheetHand}" FontSize="14" TextTrimming="WordEllipsis" ToolTip="{Binding Ideals}" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource SheetBox}" Height="62" Margin="0,0,0,6">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Bottom" Text="VÍNCULOS" Style="{StaticResource SheetLabel}" />
+                                    <TextBlock Text="{Binding Bonds}" Style="{StaticResource SheetHand}" FontSize="14" TextTrimming="WordEllipsis" ToolTip="{Binding Bonds}" />
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource SheetBox}" Height="62">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Bottom" Text="DEFECTOS" Style="{StaticResource SheetLabel}" />
+                                    <TextBlock Text="{Binding Flaws}" Style="{StaticResource SheetHand}" FontSize="14" TextTrimming="WordEllipsis" ToolTip="{Binding Flaws}" />
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border DockPanel.Dock="Bottom" Style="{StaticResource SheetBox}" Margin="0,8,0,0" Height="150" Padding="10,6">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Text="EQUIPO" Style="{StaticResource BottomCaption}" />
+                            <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Coins}" Margin="0,0,10,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" />
+                                            <Border Width="42" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource RuleBrush}">
+                                                <TextBlock Text="{Binding Value}" Style="{StaticResource SheetNumber}" FontSize="12" VerticalAlignment="Center" />
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <TextBlock Text="{Binding Equipment}" Style="{StaticResource SheetHand}" FontSize="14" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="10,6">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Text="RASGOS Y ATRIBUTOS" Style="{StaticResource BottomCaption}" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Features}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" Margin="0,0,0,5" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </DockPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>
