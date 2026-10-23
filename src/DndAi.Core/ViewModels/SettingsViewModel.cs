@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Dm;
 using DndAi.Core.Settings;
+using DndAi.Core.Speech;
 
 namespace DndAi.Core.ViewModels;
 
@@ -16,7 +17,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
     public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
-        Action<Appearance>? applyAppearance = null)
+        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null)
     {
         _store = store;
         _keys = keys;
@@ -27,6 +28,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _savedAppearance = Appearance.From(settings);
         _theme = UiThemes.ById(settings.Theme);
         _sheetFont = UiFonts.ById(settings.SheetFont);
+        _speaker = speaker;
+        _voiceEnabled = settings.VoiceEnabled;
+        _voice = Voices.FirstOrDefault(v => v.Id == settings.VoiceId) ?? Voices.FirstOrDefault();
+        _voiceRate = Math.Clamp(settings.VoiceRate, 0.5, 2.0);
         _chatFont = UiFonts.ById(settings.ChatFont);
         _model = settings.Model;
         _engine = EngineOptions.First(o => o.Value == settings.Engine);
@@ -54,6 +59,59 @@ public sealed partial class SettingsViewModel : ObservableObject
     private UiTheme _theme;
 
     public IReadOnlyList<UiFont> Fonts => UiFonts.All;
+
+    private readonly ISpeaker? _speaker;
+
+    public bool HasVoice => _speaker is not null;
+
+    public IReadOnlyList<VoiceInfo> Voices => _speaker?.Voices ?? [];
+
+    [ObservableProperty]
+    private bool _voiceEnabled;
+
+    [ObservableProperty]
+    private VoiceInfo? _voice;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VoiceRateText))]
+    private double _voiceRate;
+
+    public string VoiceRateText => $"{VoiceRate:0.0}x";
+
+    /// <summary>A download in progress, or what went wrong with the voice test.</summary>
+    [ObservableProperty]
+    private string? _voiceStatus;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestVoiceCommand))]
+    private bool _isTestingVoice;
+
+    private bool CanTestVoice() => HasVoice && !IsTestingVoice;
+
+    /// <summary>Reads a line with the chosen voice and speed, before saving. The first time it downloads the voice.</summary>
+    [RelayCommand(CanExecute = nameof(CanTestVoice))]
+    private async Task TestVoiceAsync()
+    {
+        IsTestingVoice = true;
+        VoiceStatus = "Preparando la voz...";
+        if (_speaker is PiperSpeaker piper)
+            piper.Progress = new Progress<string>(message => VoiceStatus = message);
+        try
+        {
+            VoiceStatus = "Hablando...";
+            await _speaker!.SpeakAsync("La puerta de la taberna se abre con un crujido. Adentro, el fuego ilumina caras que se dan vuelta para mirarte.",
+                Voice?.Id, VoiceRate);
+            VoiceStatus = null;
+        }
+        catch (SpeechException ex)
+        {
+            VoiceStatus = ex.Message;
+        }
+        finally
+        {
+            IsTestingVoice = false;
+        }
+    }
 
     /// <summary>The font for what is written on the character sheet.</summary>
     [ObservableProperty]
@@ -142,6 +200,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             Theme = Theme.Id,
             SheetFont = SheetFont.Id,
             ChatFont = ChatFont.Id,
+            VoiceEnabled = VoiceEnabled,
+            VoiceId = Voice?.Id ?? new AppSettings().VoiceId,
+            VoiceRate = VoiceRate,
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";

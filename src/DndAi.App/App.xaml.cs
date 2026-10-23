@@ -4,6 +4,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
+using DndAi.Core.Speech;
 using DndAi.Core.ViewModels;
 
 namespace DndAi.App;
@@ -24,7 +25,11 @@ public partial class App : Application
         var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), srd, ClaudeCodeDungeonMaster.DefaultWorkRoot);
         var campaigns = new CampaignFactory(content, settings, srd);
 
-        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply);
+        // The DM's voice: Piper and the voice are downloaded the first time they are needed.
+        var piper = new PiperInstaller(Piper.DefaultDirectory, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
+        var speaker = new PiperSpeaker(piper, new ClaudeCliRunner(), new WavPlayer(), Path.Combine(Path.GetTempPath(), "DndAi", "voz"));
+
+        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

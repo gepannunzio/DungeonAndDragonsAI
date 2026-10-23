@@ -5,6 +5,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Settings;
+using DndAi.Core.Speech;
 
 namespace DndAi.Core.ViewModels;
 
@@ -20,6 +21,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DiceRoller _roller = new();
     private readonly Func<string?, string?> _findClaude;
     private readonly Action<Appearance> _applyAppearance;
+    private readonly ISpeaker? _speaker;
 
     public MainViewModel(
         ICampaignStore store,
@@ -29,7 +31,8 @@ public sealed partial class MainViewModel : ObservableObject
         IDungeonMasterFactory dmFactory,
         ICharacterGeneratorFactory generators,
         Func<string?, string?>? findClaude = null,
-        Action<Appearance>? applyAppearance = null)
+        Action<Appearance>? applyAppearance = null,
+        ISpeaker? speaker = null)
     {
         _store = store;
         _campaignFactory = campaignFactory;
@@ -39,6 +42,7 @@ public sealed partial class MainViewModel : ObservableObject
         _generators = generators;
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
         _applyAppearance = applyAppearance ?? (_ => { });
+        _speaker = speaker;
         _isSidebarHidden = settings.Load().SidebarHidden;
     }
 
@@ -125,7 +129,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CheckSetup();
             GoHome();
-        }, _findClaude, _applyAppearance);
+        }, _findClaude, _applyAppearance, _speaker);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;
@@ -138,7 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenChatAsync(Campaign campaign)
     {
-        var chat = new ChatViewModel(campaign, _dmFactory, _roller);
+        var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load));
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

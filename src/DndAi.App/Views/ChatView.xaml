@@ -229,6 +229,28 @@
                      ToolTip="Enter envía, Shift+Enter agrega una línea" />
         </DockPanel>
 
+        <!-- The DM's voice: what it is doing, and a way to make it stop -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" DataContext="{Binding Narrator}">
+            <DockPanel.Style>
+                <Style TargetType="DockPanel">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsSpeaking}" Value="False" />
+                                <Condition Binding="{Binding Status}" Value="{x:Null}" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DockPanel.Style>
+            <Button DockPanel.Dock="Left" Content="■ Callar" Padding="10,3" Margin="0,0,12,0" Command="{Binding StopCommand}"
+                    Visibility="{Binding IsSpeaking, Converter={StaticResource BoolToVisibility}}" ToolTip="Cortar la voz del DM" />
+            <TextBlock Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Text="{Binding Status, TargetNullValue='🔊 El DM está hablando...'}" />
+        </DockPanel>
+
         <!-- Status / retry -->
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0"
                     Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
@@ -252,9 +274,19 @@
                                              IsDocumentEnabled="False" Background="Transparent" BorderThickness="0" Padding="0"
                                              FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
                                              SelectionBrush="{DynamicResource AccentBrush}" />
+                                <Button x:Name="Listen" Content="🔊 Escuchar" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                        Padding="8,2" FontSize="12" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="Que el DM lo lea en voz alta"
+                                        Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}" />
                             </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Author}" Value="DungeonMaster" />
+                                    <Condition Binding="{Binding DataContext.Narrator.IsAvailable, ElementName=Root}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Listen" Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
                             <DataTrigger Binding="{Binding Author}" Value="Player">
                                 <Setter TargetName="Bubble" Property="Background" Value="{DynamicResource PlayerBubble}" />
                                 <Setter TargetName="Bubble" Property="BorderThickness" Value="1" />

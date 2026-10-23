@@ -26,6 +26,15 @@ public sealed record AppSettings
     /// <summary>Font id from <see cref="UiFonts"/> for the chat. Empty keeps the theme's.</summary>
     public string ChatFont { get; init; } = UiFonts.ThemeDefault;
 
+    /// <summary>Whether the DM reads its replies aloud.</summary>
+    public bool VoiceEnabled { get; init; } = true;
+
+    /// <summary>The DM's voice, from <see cref="Speech.Piper.Voices"/>.</summary>
+    public string VoiceId { get; init; } = "piper:" + Speech.Piper.DefaultVoiceId;
+
+    /// <summary>How fast the DM speaks: 1 is normal, 0.5 to 2.</summary>
+    public double VoiceRate { get; init; } = 1.0;
+
     /// <summary>Whether the campaign list on the left is hidden.</summary>
     public bool SidebarHidden { get; init; }
 }

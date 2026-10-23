@@ -10,7 +10,7 @@ Paso 3 de 5 del plan:
 2. **Personajes y dados**: al crear la campaña armás cada personaje a mano o se lo pedís a Claude, y elegís si lo manejás vos o el DM como compañero. En el chat tenés la ficha del grupo con tiradas en un clic y una bandeja de dados animada, o podés cargar el resultado de tus dados reales.
 3. **Tablero de combate**: cuando empieza un combate, el DM arma un mapa con terreno, fichas, puntos de vida y orden de iniciativa, que aparece arriba del chat. Arrastrás tus fichas para moverte y el movimiento se agrega a tu mensaje.
 4. **Diseño visual** (este paso): cinco estilos para elegir en **Configuración** (Pergamino, Taberna, Sobrio, Mazmorra y Neón). La hoja de personaje es como la de papel: atributos, salvaciones, habilidades, ataques con sus tiradas, puntos de vida y equipo que lleva el DM durante la partida, dados de golpe, salvaciones de muerte, inspiración, personalidad, rasgos y equipo con monedas. El personaje se arma en nueve pasos, con la hoja llenándose al costado.
-5. Voz e imágenes.
+5. **Voz e imágenes** (en curso): el DM lee cada respuesta en voz alta con [Piper](https://github.com/rhasspy/piper), que corre en tu PC, gratis y sin internet. Las imágenes vienen después.
 
 ## Cómo probarla
 
@@ -18,6 +18,7 @@ Paso 3 de 5 del plan:
 2. Instalá [Claude Code](https://claude.com/claude-code) y abrí una terminal con `claude` una vez para iniciar sesión con tu cuenta de Claude (Pro o Max). La app lo detecta sola; si no lo encuentra, en **Configuración** podés indicar la ruta de `claude.exe`.
 3. Creá una campaña, armá el grupo y jugá. Enter envía, Shift+Enter agrega una línea. Cada tirada se agrega al mensaje que estás escribiendo, para que la mandes junto con lo que hace tu personaje.
 4. En el chat, **Hoja completa** abre la hoja de papel. Tocá cualquier número para tirarlo. La hoja la lleva el DM: cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten; vos no podés editarla. En **Configuración** elegís el estilo y la letra de la hoja y del chat. El botón **‹** junto a las campañas (o Ctrl+B) oculta la lista.
+5. La primera vez que el DM habla, la app baja el motor de voz y la voz elegida (entre 80 y 130 MB, una sola vez, en `%AppData%\DndAi\piper`). En **Configuración**, en "La voz del DM", elegís la voz y la velocidad, la probás o la apagás. En el chat, **■ Callar** corta la voz y **🔊 Escuchar** relee una respuesta.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
 
@@ -69,4 +70,5 @@ Con la API (`DungeonMaster`):
 
 - **D&D 5e SRD**: Wizards of the Coast, bajo la Open Gaming License v1.0a (`src/DndAi.Core/Content/Srd/LICENSE-OGL.txt`). Conversión a Markdown de [Ben Morton](https://github.com/BTMorton/dnd-5e-srd) (MIT).
 - **Guías del DM** (`src/DndAi.Core/Content/DmInstructions`): del kit "Claude Dungeon Master", licencia MIT.
+- **Voz**: [Piper](https://github.com/rhasspy/piper) (MIT) y las voces de [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), cada una con la licencia de su ficha. No vienen con la app: se bajan la primera vez que se usan.
 - **Tipografías** (`src/DndAi.App/Fonts`): Cinzel, EB Garamond, Alegreya Sans, Archivo, Spectral, Inter, Source Serif 4, Cormorant Garamond, Chakra Petch, Spline Sans y Kalam, todas bajo la SIL Open Font License 1.1 (licencias en `Fonts/licenses`, que se copian junto al ejecutable).

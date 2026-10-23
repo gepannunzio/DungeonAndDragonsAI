@@ -32,9 +32,12 @@ public sealed partial class ChatViewModel : ObservableObject
     private readonly IDungeonMasterFactory _dmFactory;
     private string? _pendingInput;
 
-    public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null)
+    /// <param name="narrator">Reads new DM replies aloud; none keeps the chat silent.</param>
+    public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
+        NarratorViewModel? narrator = null)
     {
         Campaign = campaign;
+        Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         _dmFactory = dmFactory;
         Dice = new DiceTrayViewModel(roller ?? new DiceRoller(), AppendToInput, delay);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
@@ -82,7 +85,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public CombatBoardViewModel Board { get; }
 
     /// <summary>Shows a DM reply without its board and sheet blocks, and updates the board and the sheets from them.</summary>
-    private void AddNarration(string text)
+    private string AddNarration(string text)
     {
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
@@ -102,7 +105,11 @@ public sealed partial class ChatViewModel : ObservableObject
             Board.SetAwaitingRoll(RollRequest.IsAsking(narration));
         if (narration.Length > 0)
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration));
+        return narration;
     }
+
+    /// <summary>The DM's voice.</summary>
+    public NarratorViewModel Narrator { get; }
 
     /// <summary>The player moves the characters they control; campaigns without sheets let them move the whole party.</summary>
     private bool IsPlayers(BoardToken token)
@@ -267,7 +274,9 @@ public sealed partial class ChatViewModel : ObservableObject
         try
         {
             var result = await turn(dm);
-            AddNarration(result.Narration);
+            var narration = AddNarration(result.Narration);
+            // Not awaited: the player can type while the DM talks.
+            _ = Narrator.ReadNewAsync(narration);
             if (result.StopReason == DmStopReason.Refusal)
             {
                 Entries.Add(new ChatEntry(ChatAuthor.System, result.Notice ?? "El DM no pudo responder."));
