@@ -23,7 +23,8 @@ public static partial class BoardBlock
     public static (string Narration, BoardUpdate? Update) Extract(string text, BoardState? previous)
     {
         BoardUpdate? update = null;
-        var narration = Fence().Replace(text, match =>
+        // Windows line endings would leave extra blank lines once the block is gone.
+        var narration = Fence().Replace(text.Replace("\r\n", "\n"), match =>
         {
             update = Parse(match.Groups["json"].Value, previous) ?? update;
             return "";

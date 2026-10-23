@@ -74,6 +74,15 @@ public sealed class CombatBoardTests
     }
 
     [Fact]
+    public void Windows_line_endings_do_not_leave_gaps()
+    {
+        var (narration, update) = BoardBlock.Extract(Opening.Replace("\r\n", "\n").Replace("\n", "\r\n"), null);
+
+        Assert.Equal("Los goblins salen de la niebla.\n\n¿Qué hace Bram?", narration);
+        Assert.NotNull(update?.State);
+    }
+
+    [Fact]
     public void A_block_without_a_map_keeps_the_previous_one_and_end_clears_it()
     {
         var first = BoardBlock.Extract(Opening, null).Update!.State;
