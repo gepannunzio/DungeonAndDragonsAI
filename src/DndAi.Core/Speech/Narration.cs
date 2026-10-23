@@ -17,6 +17,49 @@ public interface ISpeaker
     Task SpeakAsync(string text, string? voiceId, double rate, CancellationToken cancellationToken = default);
 }
 
+/// <summary>A speaker that may have to download or load something first, and says so while it waits.</summary>
+public interface IReportsSpeechProgress
+{
+    IProgress<string>? Progress { get; set; }
+}
+
+/// <summary>
+/// All the voices on this PC in one list, natural ones first: each voice id names its engine ("supertonic:", "piper:"),
+/// and the id picks the speaker. An unknown id goes to the first speaker's default voice.
+/// </summary>
+public sealed class VoiceRouter : ISpeaker, IReportsSpeechProgress
+{
+    private readonly IReadOnlyList<ISpeaker> _speakers;
+    private IProgress<string>? _progress;
+
+    public VoiceRouter(params ISpeaker[] speakers)
+    {
+        _speakers = speakers;
+        Voices = speakers.SelectMany(s => s.Voices).ToList();
+    }
+
+    public IReadOnlyList<VoiceInfo> Voices { get; }
+
+    public IProgress<string>? Progress
+    {
+        get => _progress;
+        set
+        {
+            _progress = value;
+            foreach (var speaker in _speakers.OfType<IReportsSpeechProgress>())
+                speaker.Progress = value;
+        }
+    }
+
+    public Task SpeakAsync(string text, string? voiceId, double rate, CancellationToken cancellationToken = default)
+    {
+        var owner = _speakers.FirstOrDefault(s => s.Voices.Any(v => v.Id == voiceId));
+        return owner is not null
+            ? owner.SpeakAsync(text, voiceId, rate, cancellationToken)
+            : _speakers[0].SpeakAsync(text, null, rate, cancellationToken);
+    }
+}
+
 /// <summary>Turns a DM reply into what a narrator should say: plain sentences, without formatting or the player's dice lines.</summary>
 public static partial class Narration
 {

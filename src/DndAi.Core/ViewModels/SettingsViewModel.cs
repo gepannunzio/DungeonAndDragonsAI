@@ -94,8 +94,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         IsTestingVoice = true;
         VoiceStatus = "Preparando la voz...";
-        if (_speaker is PiperSpeaker piper)
-            piper.Progress = new Progress<string>(message => VoiceStatus = message);
+        if (_speaker is IReportsSpeechProgress reporting)
+            reporting.Progress = new Progress<string>(message => VoiceStatus = message);
         try
         {
             VoiceStatus = "Hablando...";

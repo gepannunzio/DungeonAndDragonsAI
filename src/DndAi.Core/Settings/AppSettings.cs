@@ -29,8 +29,8 @@ public sealed record AppSettings
     /// <summary>Whether the DM reads its replies aloud.</summary>
     public bool VoiceEnabled { get; init; } = true;
 
-    /// <summary>The DM's voice, from <see cref="Speech.Piper.Voices"/>.</summary>
-    public string VoiceId { get; init; } = "piper:" + Speech.Piper.DefaultVoiceId;
+    /// <summary>The DM's voice, from <see cref="Speech.Supertonic.Voices"/> or <see cref="Speech.Piper.Voices"/>.</summary>
+    public string VoiceId { get; init; } = "supertonic:" + Speech.Supertonic.DefaultVoiceId;
 
     /// <summary>How fast the DM speaks: 1 is normal, 0.5 to 2.</summary>
     public double VoiceRate { get; init; } = 1.0;
