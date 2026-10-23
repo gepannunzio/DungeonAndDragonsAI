@@ -12,6 +12,8 @@ Paso 3 de 5 del plan:
 4. **Diseño visual**: cinco estilos para elegir en **Configuración** (Pergamino, Taberna, Sobrio, Mazmorra y Neón). La hoja de personaje es como la de papel: atributos, salvaciones, habilidades, ataques con sus tiradas, puntos de vida y equipo que lleva el DM durante la partida, dados de golpe, salvaciones de muerte, inspiración, personalidad, rasgos y equipo con monedas. El personaje se arma en nueve pasos, con la hoja llenándose al costado.
 5. **Voz e imágenes** (este paso): el DM lee cada respuesta en voz alta, en tu PC, gratis y sin internet. Hay diez voces «natural» ([Supertonic 3](https://github.com/supertone-inc/supertonic) con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), que suenan mucho más humanas, y las «básica» de [Piper](https://github.com/rhasspy/piper). Los dados, números y siglas se leen en palabras ("1d20+5" es "un dado de veinte más cinco", "CA" es "clase de armadura"). Además muestra imágenes de lugares, personajes y monstruos que se dibujan en tu placa de video con [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) y FLUX.2 klein. Cada personaje tiene su retrato en la hoja, y las escenas donde aparece lo usan de referencia para que se parezca.
 
+Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos se suman. En tu misma red entran desde el navegador del celular o la PC, sin instalar nada. Desde sus casas, cada uno instala la app, toca **Unirse a una partida** y pega tu invitación, como en cualquier juego online. Cada uno elige uno de tus personajes, ve su hoja, tira dados y le habla al DM.
+
 ## Cómo probarla
 
 1. Bajá el ejecutable desde la pestaña **Actions** del repo: abrí la última corrida verde del workflow **CI** y descargá el artifact `DndAi-win-x64`. Adentro está `DndAi.exe`, que no necesita instalar .NET.
@@ -20,6 +22,25 @@ Paso 3 de 5 del plan:
 4. En el chat, **Hoja completa** abre la hoja de papel. Tocá cualquier número para tirarlo. La hoja la lleva el DM: cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten; vos no podés editarla. En **Configuración** elegís el estilo y la letra de la hoja y del chat. El botón **‹** junto a las campañas (o Ctrl+B) oculta la lista.
 5. La primera vez que el DM habla con una voz «natural», la app baja el modelo (unos 130 MB, una sola vez, en `%AppData%\DndAi\supertonic`); las «básica» bajan el motor Piper y la voz (entre 80 y 130 MB, en `%AppData%\DndAi\piper`). Si venías usando una voz de Piper, elegí una «natural» en Configuración. En **Configuración**, en "La voz del DM", elegís la voz y la velocidad, la probás o la apagás. En el chat, **■ Callar** corta la voz y **🔊 Escuchar** relee una respuesta.
 6. Cuando el DM llega a un lugar importante o presenta a alguien, pone una imagen debajo de su respuesta. También podés pedirle que te muestre un lugar o un personaje. Al principio cada imagen tiene un botón **🖼 Dibujar**; la primera vez baja el motor y el modelo (unos 8 GB, una sola vez, en `%AppData%\DndAi\imagenes-motor`). En **Configuración**, en "Las imágenes del DM", elegís tu placa (NVIDIA u otra), probás una imagen y podés hacer que se dibujen solas. Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos. Al empezar, el DM le da un retrato a cada personaje del grupo: aparece en la hoja (con **🖼** para dibujarlo), y las escenas donde está ese personaje lo usan para que salga igual. Tocá una imagen para abrirla en grande; se guardan en `%AppData%\DndAi\imagenes`.
+
+### Jugar con otros (lobby)
+
+1. En el chat de una campaña tocá **Abrir lobby**. La app muestra una dirección (por ejemplo `http://192.168.0.12:5180/?c=K7QM2X`) y un código de seis letras. La primera vez, Windows puede preguntar si la app puede usar la red: aceptá para **redes privadas**.
+2. Los demás, conectados a la misma red Wi-Fi que vos, abren esa dirección en el navegador, ponen su nombre y eligen a qué personaje juegan. Los personajes que maneja el DM no se pueden elegir, y los que nadie tome los seguís jugando vos.
+3. Cada participante ve el chat, su hoja (con tiradas en un clic) y una fila de dados; las tiradas las hace tu PC. Lo que escriben va al DM apenas está libre, con el nombre de quien habla ("Lira (Ana): abro la puerta"). Si el DM está pensando, el mensaje espera y sale en el turno siguiente junto con los demás. Tus mensajes salen con el nombre de tus personajes.
+4. En el panel del lobby ves quién está conectado y podés **Sacar** a alguien. El lobby se cierra con **Cerrar lobby**, al salir de la campaña o al cerrar la app. Si alguien cierra la página, vuelve a entrar con el mismo nombre y recupera su personaje.
+
+#### A distancia (cada uno con la app)
+
+Para que se unan desde cualquier lugar, la mesa pasa por un **servidor de salas** chico y gratis en tu cuenta de Cloudflare (`relay/`). Lo armás una sola vez, en unos cinco minutos: los pasos están en [relay/README.md](relay/README.md). Después:
+
+1. En **Configuración**, en "Jugar a distancia", pegá la dirección de tu servidor (por ejemplo `https://dndai-relay.tu-usuario.workers.dev`) y guardá.
+2. En el chat de la campaña tocá **Abrir lobby** y después **Crear invitación**. Te da un link como `https://dndai-relay.tu-usuario.workers.dev/r/K7QM2X`; pasáselo a tus amigos.
+3. Cada amigo baja el mismo `DndAi.exe`, toca **Unirse a una partida** (abajo de "+ Nueva campaña"), pega el link, elige su personaje y pone su nombre. No necesitan Claude, ni cuenta, ni configurar nada.
+4. Cada uno ve el chat, su hoja de papel con tiradas en un clic y una fila de dados; las tiradas las hace tu PC, para que nadie haga trampa. Si en su app está activada la voz, el DM les habla en su PC.
+5. Si a alguien se le corta, la app reconecta sola; si cierra la app, vuelve a unirse con la misma invitación y el mismo nombre y recupera su personaje. **Cortar** desconecta a los que están lejos y **Cerrar lobby** termina la mesa para todos. Cada invitación es nueva: al volver a abrir el lobby cambia el código.
+
+El servidor no guarda la partida ni ve tu Claude: solo pasa mensajes entre tu app y las de tus amigos. El plan gratis de Cloudflare alcanza de sobra para una mesa.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
 

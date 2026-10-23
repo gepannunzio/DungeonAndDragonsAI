@@ -7,6 +7,7 @@ using DndAi.Core.Combat;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
+using DndAi.Core.Lobby;
 using DndAi.Core.Images;
 
 namespace DndAi.Core.ViewModels;
@@ -41,13 +42,15 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <param name="narrator">Reads new DM replies aloud; none keeps the chat silent.</param>
     /// <param name="images">Draws the pictures the DM asks for; none shows only their captions.</param>
     public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
-        NarratorViewModel? narrator = null, ImageStudio? images = null)
+        NarratorViewModel? narrator = null, ImageStudio? images = null,
+        LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null)
     {
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Images = images ?? ImageStudio.None;
         _dmFactory = dmFactory;
-        Dice = new DiceTrayViewModel(roller ?? new DiceRoller(), AppendToInput, delay);
+        roller ??= new DiceRoller();
+        Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = campaign.Party.Select(c => new CharacterSheetViewModel(c)).ToList();
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
@@ -64,7 +67,43 @@ public sealed partial class ChatViewModel : ObservableObject
                 AddNarration(message.DisplayText);
             }
         }
+
+        // The other players can take the characters the player controls; the DM's companions stay with the DM.
+        Lobby = new LobbyViewModel(
+            () => new LobbyHost(Title, Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList(), roller: roller),
+            lobbyServers, relays: lobbyRelays);
+        Lobby.Changed += OnLobbyChanged;
+        Entries.CollectionChanged += (_, _) => PublishToLobby();
     }
+
+    /// <summary>The table other players join from their browsers.</summary>
+    public LobbyViewModel Lobby { get; }
+
+    /// <summary>The turn last started for the lobby's messages, so tests can wait for it.</summary>
+    internal Task LobbyTurn { get; private set; } = Task.CompletedTask;
+
+    private void OnLobbyChanged()
+    {
+        OnPropertyChanged(nameof(InputPrompt));
+        PublishToLobby();
+        SendLobbyMessages();
+    }
+
+    /// <summary>
+    /// Sends what the participants queued once the DM is free. A failed turn waits for the host's retry instead,
+    /// so the failed message is not dropped by the next one.
+    /// </summary>
+    private void SendLobbyMessages()
+    {
+        if (IsBusy || CanRetry || !Campaign.HasStarted || Lobby.Host is not { HasQueued: true } host)
+            return;
+        if (host.TakeBatch() is { } batch)
+            LobbyTurn = RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, batch, SheetsNote()), echo: batch);
+    }
+
+    private void PublishToLobby() => Lobby?.Host?.Publish(LobbySnapshot.From(this));
+
+    partial void OnStatusChanged(string? value) => PublishToLobby();
 
     /// <summary>The DM tracks hit points on the board, so a party token's hit points update its sheet.</summary>
     private void SyncHitPoints()
@@ -200,7 +239,9 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         get
         {
-            var mine = Party.Where(p => !p.IsCompanion).ToList();
+            // Characters other players took in the lobby are theirs to answer for.
+            var taken = Lobby?.Host?.TakenSeats ?? [];
+            var mine = Party.Where(p => !p.IsCompanion && !taken.Contains(p.Name, StringComparer.OrdinalIgnoreCase)).ToList();
             if (Board.State?.Turn is { } turn && mine.FirstOrDefault(p => BoardBlock.Slug(p.Name) == turn
                 || Board.State.Tokens.Any(t => t.Id == turn && string.Equals(t.Name, p.Name, StringComparison.OrdinalIgnoreCase))) is { } current)
                 return $"Turno de {current.Name}: ¿qué hace?";
@@ -231,7 +272,11 @@ public sealed partial class ChatViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
     private bool _isBusy;
 
-    partial void OnIsBusyChanged(bool value) => Board.IsLocked = value;
+    partial void OnIsBusyChanged(bool value)
+    {
+        Board.IsLocked = value;
+        PublishToLobby();
+    }
 
     /// <summary>Shown under the chat: errors, or what the DM is doing.</summary>
     [ObservableProperty]
@@ -253,7 +298,8 @@ public sealed partial class ChatViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
-        var text = Input.Trim();
+        // With others at the table, the host's line says who speaks and carries the messages they queued.
+        var text = Lobby.Host?.TakeBatch(Input) ?? Input.Trim();
         Input = "";
         await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: text);
     }
@@ -295,6 +341,7 @@ public sealed partial class ChatViewModel : ObservableObject
             Entries.Add(new ChatEntry(ChatAuthor.Player, echo));
         IsBusy = true;
         CanRetry = false;
+        var succeeded = false;
         Status = "El DM está pensando...";
         try
         {
@@ -308,6 +355,7 @@ public sealed partial class ChatViewModel : ObservableObject
             }
             Status = result.StopReason == DmStopReason.Refusal ? null : result.Notice;
             _pendingInput = null;
+            succeeded = true;
         }
         catch (DmModelException ex)
         {
@@ -325,5 +373,8 @@ public sealed partial class ChatViewModel : ObservableObject
         {
             IsBusy = false;
         }
+        // Messages the participants sent while the DM was thinking go out in the next turn.
+        if (succeeded)
+            SendLobbyMessages();
     }
 }

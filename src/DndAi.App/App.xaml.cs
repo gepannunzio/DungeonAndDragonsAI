@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
+using DndAi.Core.Lobby;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
@@ -42,8 +43,9 @@ public partial class App : Application
         var imageEngine = new ImageEngineInstaller(StableDiffusion.DefaultDirectory, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
         var images = new StableDiffusionGenerator(imageEngine, new ClaudeCliRunner());
 
+        // Playing from afar: the room server the host deployed (relay/), set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
-            images: images);
+            images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

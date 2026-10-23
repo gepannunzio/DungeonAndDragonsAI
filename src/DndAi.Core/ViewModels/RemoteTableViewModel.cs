@@ -1,0 +1,306 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Characters;
+using DndAi.Core.Lobby;
+
+namespace DndAi.Core.ViewModels;
+
+/// <summary>
+/// Someone else's table, joined from this app through the room server: the host's chat, this player's sheet, and the
+/// input. The DM runs on the host's PC; messages and rolls go to the host, who sends them to the DM with the next turn.
+/// </summary>
+public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable
+{
+    /// <summary>How long to wait between tries when the connection drops, before giving up.</summary>
+    internal static readonly TimeSpan[] Backoff =
+        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
+
+    private readonly string _token;
+    private readonly Func<CancellationToken, Task<IRemoteLobby>> _reconnect;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly CancellationTokenSource _stop = new();
+    private IRemoteLobby _lobby;
+    private long _revision;
+
+    /// <param name="first">The table as it was when the player joined.</param>
+    /// <param name="reconnect">Opens a new connection to the same table when the old one drops.</param>
+    public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
+        NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    {
+        _lobby = lobby;
+        _token = token;
+        _reconnect = reconnect;
+        _delay = delay ?? Task.Delay;
+        Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
+        Apply(first, speak: false);
+    }
+
+    public NarratorViewModel Narrator { get; }
+
+    /// <summary>Raised when the player leaves or the table is gone and they go back home.</summary>
+    public event Action? Left;
+
+    [ObservableProperty]
+    private string _title = "";
+
+    /// <summary>The name this player joined with.</summary>
+    [ObservableProperty]
+    private string _you = "";
+
+    /// <summary>The character this player plays, if the table has characters to pick.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputPrompt))]
+    private string? _seat;
+
+    public ObservableCollection<ChatEntry> Entries { get; } = [];
+
+    /// <summary>Messages from everyone at the table that wait for the DM's next turn ("Lira (Ana): abro la puerta").</summary>
+    [ObservableProperty]
+    private IReadOnlyList<string> _queued = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSheet))]
+    private CharacterSheetViewModel? _sheet;
+
+    public bool HasSheet => Sheet is not null;
+
+    /// <summary>Who is at the table, such as "Anfitrión (Bram) · Ana (Lira)".</summary>
+    [ObservableProperty]
+    private string _players = "";
+
+    [ObservableProperty]
+    private bool _dmBusy;
+
+    /// <summary>The host's chat status: what the DM is doing, or an error on the host's side.</summary>
+    [ObservableProperty]
+    private string? _hostStatus;
+
+    /// <summary>A problem on this side: the connection, a message the host refused.</summary>
+    [ObservableProperty]
+    private string? _notice;
+
+    /// <summary>The table is gone for this player (kicked, closed, or no connection); only going back is left.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RollFromSheetCommand), nameof(RollDieCommand))]
+    private bool _isEnded;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private string _input = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private bool _isSending;
+
+    [ObservableProperty]
+    private bool _isSheetOpen;
+
+    public string InputPrompt => Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
+
+    public IReadOnlyList<int> Dice => Core.Dice.DiceExpression.StandardDice;
+
+    /// <summary>Starts following the table. Call it once, from the thread that shows it.</summary>
+    public void Start() => _ = FollowAsync(_stop.Token);
+
+    private async Task FollowAsync(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested && !IsEnded)
+        {
+            try
+            {
+                var state = await _lobby.StateAsync(_token, _revision, stop);
+                Apply(state, speak: true);
+                Notice = null;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (LobbyException ex) when (ex.Gone)
+            {
+                End("Ya no estás en la mesa: el anfitrión te sacó o cerró el lobby.");
+            }
+            catch (LobbyException)
+            {
+                if (!await ReconnectAsync(stop) && !stop.IsCancellationRequested)
+                    End("Se perdió la conexión con la mesa. Si el anfitrión sigue jugando, volvé a unirte con la misma invitación.");
+            }
+        }
+    }
+
+    private async Task<bool> ReconnectAsync(CancellationToken stop)
+    {
+        foreach (var wait in Backoff)
+        {
+            Notice = "Se cortó la conexión con la mesa. Reconectando...";
+            try
+            {
+                await _delay(wait, stop);
+                var fresh = await _reconnect(stop);
+                var old = _lobby;
+                _lobby = fresh;
+                await old.DisposeAsync();
+                return true;
+            }
+            catch (LobbyException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private void End(string notice)
+    {
+        Notice = notice;
+        DmBusy = false;
+        IsEnded = true;
+    }
+
+    private void Apply(RemoteState state, bool speak)
+    {
+        var view = state.View;
+        _revision = view.Revision;
+        Title = view.Title;
+        You = view.You;
+        Seat = view.Seat;
+        DmBusy = view.DmBusy;
+        HostStatus = view.Status;
+        Players = string.Join(" · ", view.Players);
+        Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
+        UpdateEntries(view.Entries, speak);
+        UpdateSheet(state.Character);
+        if (!view.IsOpen)
+            End("El anfitrión cerró el lobby.");
+    }
+
+    private void UpdateEntries(IReadOnlyList<LobbyEntry> entries, bool speak)
+    {
+        var next = entries.Select(e => new ChatEntry(e.Author switch
+        {
+            "dm" => ChatAuthor.DungeonMaster,
+            "player" => ChatAuthor.Player,
+            _ => ChatAuthor.System,
+        }, e.Text)).ToList();
+        // Usually lines are only added; when the host's view moved on (older lines dropped), start over.
+        var grows = next.Count >= Entries.Count && Entries.Select((e, i) => e == next[i]).All(same => same);
+        if (!grows)
+        {
+            Entries.Clear();
+            speak = false;
+        }
+        foreach (var entry in next.Skip(Entries.Count))
+        {
+            Entries.Add(entry);
+            if (speak && entry.Author == ChatAuthor.DungeonMaster)
+                _ = Narrator.ReadNewAsync(entry.Text);
+        }
+    }
+
+    private void UpdateSheet(Character? character)
+    {
+        if (character is null)
+            Sheet = null;
+        else if (Sheet is null || Sheet.Name != character.Name)
+            Sheet = new CharacterSheetViewModel(character);
+        else
+            Sheet.Update(character);
+    }
+
+    private bool CanSend() => !IsEnded && !IsSending && !string.IsNullOrWhiteSpace(Input);
+
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    private async Task SendAsync()
+    {
+        IsSending = true;
+        Notice = null;
+        try
+        {
+            await _lobby.SayAsync(_token, Input.Trim(), _stop.Token);
+            Input = "";
+        }
+        catch (LobbyException ex)
+        {
+            Notice = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            IsSending = false;
+        }
+    }
+
+    private bool CanRoll() => !IsEnded;
+
+    /// <summary>The host rolls a number from the sheet; the result is added to the message being written.</summary>
+    [RelayCommand(CanExecute = nameof(CanRoll))]
+    private Task RollFromSheetAsync(SheetRoll? roll) =>
+        roll is null ? Task.CompletedTask : RollAsync(roll.Expression.ToString(), roll.Label);
+
+    [RelayCommand(CanExecute = nameof(CanRoll))]
+    private Task RollDieAsync(int sides) => RollAsync($"1d{sides}", null);
+
+    /// <summary>The last roll, as it was added to the message.</summary>
+    [ObservableProperty]
+    private string? _lastRoll;
+
+    private async Task RollAsync(string expression, string? label)
+    {
+        Notice = null;
+        try
+        {
+            var line = await _lobby.RollAsync(_token, expression, label, _stop.Token);
+            LastRoll = line;
+            Input = string.IsNullOrWhiteSpace(Input) ? line : Input.TrimEnd() + "\n" + line;
+        }
+        catch (LobbyException ex)
+        {
+            Notice = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    [RelayCommand]
+    private void OpenSheet() => IsSheetOpen = Sheet is not null;
+
+    [RelayCommand]
+    private void CloseSheet() => IsSheetOpen = false;
+
+    /// <summary>Leaves the table: the character goes back to the host.</summary>
+    [RelayCommand]
+    private async Task LeaveAsync()
+    {
+        if (!IsEnded)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await _lobby.LeaveAsync(_token, timeout.Token);
+            }
+            catch (Exception ex) when (ex is LobbyException or OperationCanceledException)
+            {
+                // The host frees the seat by itself once this player goes quiet.
+            }
+        }
+        await DisposeAsync();
+        Left?.Invoke();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_stop.IsCancellationRequested)
+            return;
+        _stop.Cancel();
+        IsEnded = true;
+        Narrator.StopCommand.Execute(null);
+        await _lobby.DisposeAsync();
+    }
+}

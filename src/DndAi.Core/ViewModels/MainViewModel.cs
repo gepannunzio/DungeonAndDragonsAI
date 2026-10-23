@@ -25,6 +25,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ISpeaker? _speaker;
     private readonly IImageGenerator? _images;
     private readonly string _imagesRoot;
+    private readonly Lobby.LobbyRelayFactory? _lobbyRelays;
+    private readonly Lobby.RemoteLobbyConnector _remoteLobbies;
 
     public MainViewModel(
         ICampaignStore store,
@@ -37,7 +39,9 @@ public sealed partial class MainViewModel : ObservableObject
         Action<Appearance>? applyAppearance = null,
         ISpeaker? speaker = null,
         IImageGenerator? images = null,
-        string? imagesRoot = null)
+        string? imagesRoot = null,
+        Lobby.LobbyRelayFactory? lobbyRelays = null,
+        Lobby.RemoteLobbyConnector? remoteLobbies = null)
     {
         _store = store;
         _campaignFactory = campaignFactory;
@@ -50,6 +54,8 @@ public sealed partial class MainViewModel : ObservableObject
         _speaker = speaker;
         _images = images;
         _imagesRoot = imagesRoot ?? ImageStudio.DefaultRoot;
+        _lobbyRelays = lobbyRelays;
+        _remoteLobbies = remoteLobbies ?? ((relay, code, ct) => Lobby.RelayRemoteLobby.ConnectAsync(relay, code, cancellationToken: ct));
         _isSidebarHidden = settings.Load().SidebarHidden;
     }
 
@@ -69,6 +75,46 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The page shown in the main area. Null shows the welcome page.</summary>
     [ObservableProperty]
     private object? _currentPage;
+
+    /// <summary>Leaving a campaign closes its lobby, so nobody keeps playing a game the host is no longer in.</summary>
+    /// Leaving someone else's table the same way gives the character back to its host.
+    partial void OnCurrentPageChanged(object? oldValue, object? newValue)
+    {
+        if (ReferenceEquals(oldValue, newValue))
+            return;
+        _ = Leave(oldValue);
+    }
+
+    private static Task Leave(object? page) => page switch
+    {
+        ChatViewModel chat => chat.Lobby.CloseAsync(),
+        RemoteTableViewModel table => table.LeaveCommand.ExecuteAsync(null),
+        JoinGameViewModel join => join.CloseAsync(),
+        _ => Task.CompletedTask,
+    };
+
+    /// <summary>Called when the window closes.</summary>
+    public Task ShutdownAsync() => Leave(CurrentPage);
+
+    /// <summary>"Unirse a una partida": sit at a friend's table with the invite they sent.</summary>
+    [RelayCommand]
+    private void JoinGame()
+    {
+        if (CurrentPage is JoinGameViewModel or RemoteTableViewModel)
+            return;
+        var join = new JoinGameViewModel(_remoteLobbies, _settings, () => new NarratorViewModel(_speaker, _settings.Load));
+        join.Joined += table =>
+        {
+            table.Left += () =>
+            {
+                if (CurrentPage == table)
+                    CurrentPage = null;
+            };
+            CurrentPage = table;
+            table.Start();
+        };
+        CurrentPage = join;
+    }
 
     /// <summary>What is missing to play with the engine chosen in settings, or null when it is ready.</summary>
     [ObservableProperty]
@@ -154,7 +200,8 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task OpenChatAsync(Campaign campaign)
     {
         var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
-            images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)));
+            images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
+            lobbyRelays: _lobbyRelays);
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

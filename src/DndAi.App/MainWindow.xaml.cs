@@ -10,6 +10,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Closing the window closes an open lobby, so the other players' pages say so.
+        Closing += (_, _) => _ = ViewModel.ShutdownAsync();
     }
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;

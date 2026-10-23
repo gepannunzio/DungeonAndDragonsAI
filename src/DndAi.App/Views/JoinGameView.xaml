@@ -1,0 +1,57 @@
+<UserControl x:Class="DndAi.App.Views.JoinGameView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- "Unirse a una partida": the invite, then a character and a name. DataContext is a JoinGameViewModel. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="640" Margin="40,40,40,30" HorizontalAlignment="Left">
+            <TextBlock Text="Unirse a una partida" Style="{StaticResource DisplayText}" FontSize="30" />
+            <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="15"
+                       Text="El que hostea abre su campaña, toca &quot;Abrir lobby&quot; y después &quot;Crear invitación&quot;. Pegá acá el link que te pasó. El DM corre en su PC: vos no necesitás Claude ni crear nada." />
+
+            <Label Content="Invitación" Margin="0,20,0,0" />
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Buscar la mesa" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="16,6"
+                        Command="{Binding FindCommand}" />
+                <TextBox Text="{Binding Invite, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="15" VerticalContentAlignment="Center"
+                         ToolTip="Por ejemplo https://dndai-relay.tu-amigo.workers.dev/r/K7QM2X" />
+            </DockPanel>
+
+            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,10,0,0"
+                       Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+            <TextBlock Text="Conectando..." Style="{StaticResource MutedText}" Margin="0,10,0,0"
+                       Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+
+            <!-- Once the table is found -->
+            <Border Style="{StaticResource Card}" Margin="0,20,0,0" Padding="18,14"
+                    Visibility="{Binding IsFound, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="LA MESA" Style="{StaticResource CaptionText}" />
+                    <TextBlock Text="{Binding TableTitle}" Style="{StaticResource DisplayText}" FontSize="22" Margin="0,4,0,0" />
+
+                    <StackPanel Visibility="{Binding HasSeats, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="ELEGÍ TU PERSONAJE" Style="{StaticResource CaptionText}" Margin="0,16,0,6" />
+                        <ListBox ItemsSource="{Binding Seats}" SelectedItem="{Binding SelectedSeat}" Style="{StaticResource CardList}"
+                                 ItemContainerStyle="{StaticResource CampaignItem}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" FontSize="12" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Si ya jugabas uno y se te cortó, elegilo de nuevo con el mismo nombre: lo recuperás en un minuto." />
+                    </StackPanel>
+
+                    <Label Content="Tu nombre" Margin="0,12,0,0" />
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="15" MaxLength="24" />
+
+                    <Button Content="Sentarme a la mesa" Style="{StaticResource PrimaryButton}" Margin="0,16,0,0" HorizontalAlignment="Left" Padding="20,8"
+                            Command="{Binding JoinCommand}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

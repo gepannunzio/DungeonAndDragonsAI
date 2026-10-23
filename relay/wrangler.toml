@@ -1,0 +1,12 @@
+# The room server for DndAi's online lobby. Deploy it once to your own free Cloudflare account: see README.md.
+name = "dndai-relay"
+main = "worker.js"
+compatibility_date = "2026-09-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

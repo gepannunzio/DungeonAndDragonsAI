@@ -17,6 +17,12 @@
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
             <views:SettingsView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:JoinGameViewModel}">
+            <views:JoinGameView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RemoteTableViewModel}">
+            <views:RemoteTableView />
+        </DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Key="B" Modifiers="Control" Command="{Binding ToggleSidebarCommand}" />
@@ -68,7 +74,9 @@
                 <Run Text="D&amp;D " /><Run Text="con Claude" Foreground="{DynamicResource AccentBrush}" />
             </TextBlock>
             <Button DockPanel.Dock="Top" Content="+ Nueva campaña" Style="{StaticResource PrimaryButton}"
-                    Command="{Binding NewCampaignCommand}" Margin="0,0,0,20" />
+                    Command="{Binding NewCampaignCommand}" Margin="0,0,0,8" />
+            <Button DockPanel.Dock="Top" Content="Unirse a una partida" Style="{StaticResource SecondaryButton}"
+                    Command="{Binding JoinGameCommand}" Margin="0,0,0,20" ToolTip="Jugar en la mesa de un amigo con la invitación que te pasó" />
             <Button DockPanel.Dock="Bottom" Content="Configuración" Command="{Binding ShowSettingsCommand}" Margin="0,12,0,0" />
             <TextBlock DockPanel.Dock="Bottom" Margin="4,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
                        Text="{Binding SetupProblem}"
@@ -133,7 +141,7 @@
                 <TextBlock Text="D&amp;D con Claude" Style="{StaticResource DisplayText}" FontSize="40" HorizontalAlignment="Center" />
                 <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
                            FontFamily="{DynamicResource NarrationFont}" FontSize="19"
-                           Text="Creá una campaña nueva o abrí una guardada. Claude será tu Dungeon Master." />
+                           Text="Creá una campaña nueva o abrí una guardada. Claude será tu Dungeon Master. Si un amigo te invitó, tocá &quot;Unirse a una partida&quot;." />
             </StackPanel>
             <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
         </Grid>

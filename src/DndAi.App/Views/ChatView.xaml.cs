@@ -44,6 +44,25 @@ public partial class ChatView : UserControl
         }
     }
 
+    private void OnCopyLobbyLink(object sender, RoutedEventArgs e) => Copy(_viewModel?.Lobby.Link);
+
+    private void OnCopyOnlineLink(object sender, RoutedEventArgs e) => Copy(_viewModel?.Lobby.OnlineLink);
+
+    private static void Copy(string? link)
+    {
+        if (link is { Length: > 0 })
+        {
+            try
+            {
+                Clipboard.SetText(link);
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                // Another app is holding the clipboard; the link is still there to select by hand.
+            }
+        }
+    }
+
     private void OnPictureClick(object sender, MouseButtonEventArgs e) => PictureViewer.Open(sender);
 
     // Dragging a token: it follows the mouse, then snaps to the square it was dropped on.
