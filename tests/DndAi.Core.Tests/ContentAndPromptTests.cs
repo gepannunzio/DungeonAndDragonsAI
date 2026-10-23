@@ -12,6 +12,7 @@ public class ContentAndPromptTests
         var content = GameContent.Load();
 
         Assert.Contains("Dungeon Master", content.DmPersona);
+        Assert.Contains("# Scope of this conversation", content.DmGuardrails);
         Assert.Equal(6, content.DmInstructions.Count);
         Assert.Contains(content.DmInstructions, g => g.Key == "combat-rules.md");
         Assert.Equal(17, content.SrdChapters.Count);

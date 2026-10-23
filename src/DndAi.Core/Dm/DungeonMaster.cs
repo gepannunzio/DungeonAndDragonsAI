@@ -41,6 +41,8 @@ public sealed class DungeonMaster : IDungeonMaster
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("The message is empty.", nameof(text));
+        if (Blocked(text) is { } blocked)
+            return Task.FromResult(blocked);
         return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim()), cancellationToken);
     }
 
@@ -55,7 +57,7 @@ public sealed class DungeonMaster : IDungeonMaster
 
         for (var call = 0; call < MaxModelCallsPerTurn; call++)
         {
-            var response = await _client.SendAsync(new DmModelRequest(campaign.SystemPrompt, working, DmTools.Specs), cancellationToken);
+            var response = await _client.SendAsync(new DmModelRequest(DmGuardrails.Apply(campaign.SystemPrompt), working, DmTools.Specs), cancellationToken);
             usage = Add(usage, response.Usage);
 
             if (response.StopReason == DmStopReason.Refusal)
@@ -95,6 +97,16 @@ public sealed class DungeonMaster : IDungeonMaster
         await CommitAsync(campaign, working, turnStart, cancellationToken);
         return new DmTurnResult(string.Join("\n\n", narration), DmStopReason.Other, usage,
             "El DM hizo demasiadas consultas seguidas. Escribí algo para que continúe.");
+    }
+
+    /// <summary>
+    /// A message the input guard stops never reaches the model or the transcript, so it cannot steer
+    /// later turns either. Shared by both engines.
+    /// </summary>
+    internal static DmTurnResult? Blocked(string text)
+    {
+        var verdict = PlayerInputGuard.Check(text.Trim());
+        return verdict.Allowed ? null : new DmTurnResult("", DmStopReason.Refusal, new DmUsage(0, 0, 0, 0), verdict.Notice);
     }
 
     private async Task CommitAsync(Campaign campaign, List<StoredMessage> working, int turnStart, CancellationToken cancellationToken)

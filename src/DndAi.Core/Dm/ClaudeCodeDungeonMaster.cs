@@ -14,6 +14,15 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
     /// <summary>Read-only tools for looking up the SRD; nothing that writes files or runs commands.</summary>
     public const string Tools = "Read,Grep,Glob";
 
+    /// <summary>Denied outright as well, in case a Claude Code version ignores <c>--tools</c> for one of them.</summary>
+    public const string DeniedTools = "Bash,PowerShell,Write,Edit,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand";
+
+    /// <summary>
+    /// Model calls per turn. A turn needs a few SRD lookups at most; a long tool loop means the DM is being
+    /// used for something else.
+    /// </summary>
+    public const int MaxTurns = 8;
+
     private readonly IClaudeCliRunner _runner;
     private readonly ICampaignStore _store;
     private readonly string _executable;
@@ -46,6 +55,8 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("The message is empty.", nameof(text));
+        if (DungeonMaster.Blocked(text) is { } blocked)
+            return Task.FromResult(blocked);
         return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim()), cancellationToken);
     }
 
@@ -57,8 +68,9 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         var workDir = Path.Combine(_workRoot, campaign.Id.ToString());
         Directory.CreateDirectory(workDir);
         var promptFile = Path.Combine(workDir, "system-prompt.md");
-        if (!File.Exists(promptFile) || await File.ReadAllTextAsync(promptFile, cancellationToken) != campaign.SystemPrompt)
-            await File.WriteAllTextAsync(promptFile, campaign.SystemPrompt, cancellationToken);
+        var systemPrompt = DmGuardrails.Apply(campaign.SystemPrompt);
+        if (!File.Exists(promptFile) || await File.ReadAllTextAsync(promptFile, cancellationToken) != systemPrompt)
+            await File.WriteAllTextAsync(promptFile, systemPrompt, cancellationToken);
 
         // A fresh id per attempt until one succeeds: a failed first call may still have claimed its id.
         var resuming = campaign.ClaudeSessionId is not null;
@@ -84,8 +96,13 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         "--system-prompt-file", promptFile,
         "--model", _model,
         "--tools", Tools,
-        "--allowedTools", Tools,
+        "--disallowedTools", DeniedTools,
+        // dontAsk refuses every tool call that is not pre-approved. Reads inside the working folders (this
+        // campaign's folder and the SRD) need no approval, so the DM can read the rules and nothing else
+        // on the computer. No --allowedTools on purpose: "Read" there would open every file.
+        "--permission-mode", "dontAsk",
         "--add-dir", _srdDirectory,
+        "--max-turns", MaxTurns.ToString(System.Globalization.CultureInfo.InvariantCulture),
         // Keep the player's own Claude Code setup (CLAUDE.md, MCP servers, commands) out of the game.
         "--setting-sources", "project",
         "--strict-mcp-config",
@@ -133,6 +150,8 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
             return new DmModelException("Claude Code no tiene una sesión iniciada. Abrí una terminal, ejecutá \"claude\" e iniciá sesión con tu cuenta.");
         if (lower.Contains("usage limit") || lower.Contains("rate limit") || lower.Contains("limit reached"))
             return new DmModelException("Llegaste al límite de uso de tu plan de Claude. Probá más tarde.", retryable: true);
+        if (result.Stdout.Contains("\"error_max_turns\"", StringComparison.Ordinal))
+            return new DmModelException("El DM hizo demasiadas consultas para un solo mensaje. Reintentá o escribí algo más concreto.", retryable: true);
         if (lower.Contains("no conversation found"))
             return new DmModelException("Claude Code no encontró la sesión de esta campaña (¿se borró su historial?).");
         var shown = message.Length > 300 ? message[..300] + "..." : message;

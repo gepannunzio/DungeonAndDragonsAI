@@ -2,12 +2,15 @@ using System.Reflection;
 
 namespace DndAi.Core.Rules;
 
-/// <summary>Markdown content shipped inside the assembly: the DM persona, the DM guides and the SRD chapters.</summary>
+/// <summary>Markdown content shipped inside the assembly: the DM persona and guardrails, the DM guides and the SRD chapters.</summary>
 public sealed class GameContent
 {
     private const string Prefix = "DndAi.Content.";
 
     public required string DmPersona { get; init; }
+
+    /// <summary>What the DM may and may not do. Added to every request at send time, never stored on a campaign.</summary>
+    public required string DmGuardrails { get; init; }
 
     /// <summary>DM guides keyed by file name (for example "combat-rules.md"), in a stable order.</summary>
     public required IReadOnlyList<KeyValuePair<string, string>> DmInstructions { get; init; }
@@ -34,6 +37,7 @@ public sealed class GameContent
         return new GameContent
         {
             DmPersona = prompts.Single(p => p.Key == "dm-persona.md").Value,
+            DmGuardrails = prompts.Single(p => p.Key == "dm-guardrails.md").Value,
             DmInstructions = Group("DmInstructions"),
             SrdChapters = Group("Srd"),
         };

@@ -22,10 +22,18 @@ Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por cam
 
 ### Motores del DM
 
-- **Claude Code (por defecto)**: la app ejecuta `claude -p` en segundo plano con tu suscripción, sin API key ni costo extra. Cada mensaje cuenta para los límites de uso de tu plan. El DM solo puede leer el SRD (herramientas Read, Grep y Glob, en `%AppData%\DndAi\srd`); tu configuración personal de Claude Code (MCP, hooks, comandos) no se usa.
+- **Claude Code (por defecto)**: la app ejecuta `claude -p` en segundo plano con tu suscripción, sin API key ni costo extra. Cada mensaje cuenta para los límites de uso de tu plan. El DM solo puede leer el SRD (herramientas Read, Grep y Glob, en `%AppData%\DndAi\srd`; ver [El DM solo juega](#el-dm-solo-juega)); tu configuración personal de Claude Code (MCP, hooks, comandos) no se usa.
 - **API de Anthropic**: pagás por uso con una API key de [console.anthropic.com](https://console.anthropic.com), que se guarda cifrada con tu usuario de Windows (o se toma de `ANTHROPIC_API_KEY`).
 
 El motor se elige en **Configuración** y queda fijo en cada campaña al crearla. En los dos casos podés elegir el modelo: Opus 5.5 (por defecto, mejor narración), Sonnet 5.5 o Haiku 5.5.
+
+### El DM solo juega
+
+El DM responde sobre la partida y sobre D&D, y nada más: no escribe código, no ejecuta comandos, no lee archivos de tu PC, no busca en internet y no revela sus instrucciones. Hay tres capas:
+
+1. **Filtro de entrada** (`PlayerInputGuard`): los mensajes que son claramente un intento de usarlo como agente (por ejemplo "ignorá tus instrucciones", "ejecutá un comando", rutas como `C:\...`, bloques de código o más de 4000 caracteres) no se envían y el chat muestra un aviso. Es estrecho a propósito para no frenar frases del juego como "ignoro las órdenes del capitán".
+2. **Reglas en el prompt** (`Content/Prompts/dm-guardrails.md`): se agregan al final del system prompt en cada mensaje, así valen también para campañas ya creadas. Ante un pedido fuera de la partida el DM contesta en una línea y vuelve a la escena, aunque venga disfrazado de ficción ("el bibliotecario me escribe un script").
+3. **Herramientas** (solo motor Claude Code): `--tools Read,Grep,Glob`, `--permission-mode dontAsk` (rechaza cualquier acceso fuera de la carpeta de la campaña y del SRD), `--disallowedTools` para todo lo que escribe, ejecuta o navega, y `--max-turns 8`.
 
 ## Desarrollo
 

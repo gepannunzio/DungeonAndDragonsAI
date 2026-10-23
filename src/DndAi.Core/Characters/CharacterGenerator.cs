@@ -29,6 +29,13 @@ public static class CharacterPrompt
         "Write the name in a style that fits the setting, and the background, equipment and backstory in the language you are told. " +
         "Answer only with the JSON object.";
 
+    /// <summary>The concept is the player's own text, so it goes through the same guard as chat messages.</summary>
+    public static void EnsureAllowed(CharacterRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.Concept) && PlayerInputGuard.Check(request.Concept.Trim()) is { Allowed: false } verdict)
+            throw new DmModelException(verdict.Notice!);
+    }
+
     public static string UserPrompt(CharacterRequest request)
     {
         var s = request.Campaign;
@@ -164,6 +171,7 @@ public sealed class ClaudeCodeCharacterGenerator : ICharacterGenerator
 
     public async Task<Character> GenerateAsync(CharacterRequest request, CancellationToken cancellationToken = default)
     {
+        CharacterPrompt.EnsureAllowed(request);
         Directory.CreateDirectory(_workDirectory);
         var cli = new ClaudeCliRequest(_executable, BuildArguments(), CharacterPrompt.UserPrompt(request), _workDirectory);
         var result = await _runner.RunAsync(cli, cancellationToken);
@@ -200,6 +208,7 @@ public sealed class ClaudeCodeCharacterGenerator : ICharacterGenerator
         "--json-schema", CharacterPrompt.Schema(),
         // No tools: the answer is the JSON alone. Structured output itself takes a turn.
         "--tools", "",
+        "--disallowedTools", ClaudeCodeDungeonMaster.DeniedTools,
         "--permission-mode", "dontAsk",
         "--max-turns", "3",
         "--setting-sources", "project",
@@ -220,6 +229,7 @@ public sealed class ApiCharacterGenerator : ICharacterGenerator
 
     public async Task<Character> GenerateAsync(CharacterRequest request, CancellationToken cancellationToken = default)
     {
+        CharacterPrompt.EnsureAllowed(request);
         var prompt = CharacterPrompt.UserPrompt(request) + "\n\nReply with one JSON object that follows this schema:\n" + CharacterPrompt.Schema();
         var response = await _client.SendAsync(new DmModelRequest(CharacterPrompt.SystemPrompt, [StoredMessage.UserText(prompt)], []), cancellationToken);
         if (response.StopReason == DmStopReason.Refusal)
