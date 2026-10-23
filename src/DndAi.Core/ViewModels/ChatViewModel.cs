@@ -7,6 +7,7 @@ using DndAi.Core.Combat;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
+using DndAi.Core.Images;
 
 namespace DndAi.Core.ViewModels;
 
@@ -19,6 +20,11 @@ public enum ChatAuthor
 
 public sealed record ChatEntry(ChatAuthor Author, string Text)
 {
+    /// <summary>A picture the DM asked for with this reply.</summary>
+    public ChatImageViewModel? Image { get; init; }
+
+    public bool HasText => Text.Length > 0;
+
     public string AuthorLabel => Author switch
     {
         ChatAuthor.Player => "Vos",
@@ -33,11 +39,13 @@ public sealed partial class ChatViewModel : ObservableObject
     private string? _pendingInput;
 
     /// <param name="narrator">Reads new DM replies aloud; none keeps the chat silent.</param>
+    /// <param name="images">Draws the pictures the DM asks for; none shows only their captions.</param>
     public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
-        NarratorViewModel? narrator = null)
+        NarratorViewModel? narrator = null, ImageStudio? images = null)
     {
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
+        Images = images ?? ImageStudio.None;
         _dmFactory = dmFactory;
         Dice = new DiceTrayViewModel(roller ?? new DiceRoller(), AppendToInput, delay);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
@@ -84,8 +92,11 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public CombatBoardViewModel Board { get; }
 
-    /// <summary>Shows a DM reply without its board and sheet blocks, and updates the board and the sheets from them.</summary>
-    private string AddNarration(string text)
+    /// <summary>
+    /// Shows a DM reply without its board, sheet and image blocks, updates the board and the sheets from them, and puts the
+    /// picture it asks for under it. <paramref name="live"/> is a reply that just came in, whose picture may be drawn now.
+    /// </summary>
+    private string AddNarration(string text, bool live = false)
     {
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
@@ -94,7 +105,8 @@ public sealed partial class ChatViewModel : ObservableObject
             SyncHitPoints();
             OnPropertyChanged(nameof(InputPrompt));
         }
-        var (narration, changes) = SheetBlock.Extract(withoutBoard);
+        var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
+        var (narration, pictures) = ImageBlock.Extract(withoutSheets);
         foreach (var change in changes)
         {
             if (Party.FirstOrDefault(p => SheetBlock.IsFor(change, p.Character)) is { } sheet)
@@ -103,10 +115,17 @@ public sealed partial class ChatViewModel : ObservableObject
         // Older campaigns' DMs never send awaiting_roll, so a reply that asks for a roll counts too.
         if (Board.State is not null && !(update?.State?.AwaitingRoll ?? false))
             Board.SetAwaitingRoll(RollRequest.IsAsking(narration));
-        if (narration.Length > 0)
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration));
+        var image = pictures.Count > 0 ? Images.Create(pictures[0], live) : null;
+        if (narration.Length > 0 || image is not null)
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = image });
+        // A second picture in the same reply gets its own entry, with no text.
+        foreach (var extra in pictures.Skip(1))
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = Images.Create(extra, live) });
         return narration;
     }
+
+    /// <summary>The DM's pictures.</summary>
+    public ImageStudio Images { get; }
 
     /// <summary>The DM's voice.</summary>
     public NarratorViewModel Narrator { get; }
@@ -274,7 +293,7 @@ public sealed partial class ChatViewModel : ObservableObject
         try
         {
             var result = await turn(dm);
-            var narration = AddNarration(result.Narration);
+            var narration = AddNarration(result.Narration, live: true);
             // Not awaited: the player can type while the DM talks.
             _ = Narrator.ReadNewAsync(narration);
             if (result.StopReason == DmStopReason.Refusal)

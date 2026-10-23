@@ -1,4 +1,6 @@
 using System.Collections.Specialized;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -42,6 +44,13 @@ public partial class ChatView : UserControl
             if (_viewModel?.SendCommand.CanExecute(null) == true)
                 _viewModel.SendCommand.Execute(null);
         }
+    }
+
+    /// <summary>Opens a picture in Windows' own viewer, full size.</summary>
+    private void OnPictureClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ChatImageViewModel { ImagePath: { } path } } && File.Exists(path))
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
     // Dragging a token: it follows the mouse, then snaps to the square it was dropped on.

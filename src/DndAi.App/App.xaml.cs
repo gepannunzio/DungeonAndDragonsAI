@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
+using DndAi.Core.Images;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
@@ -31,7 +32,13 @@ public partial class App : Application
         var piper = new PiperInstaller(Piper.DefaultDirectory, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
         var speaker = new PiperSpeaker(piper, new ClaudeCliRunner(), new WavPlayer(), Path.Combine(Path.GetTempPath(), "DndAi", "voz"));
 
-        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker);
+        // The DM's pictures: the engine and the model are downloaded the first time one is drawn. The model is large, so
+        // the download has no overall timeout; the installer stops one that stalls.
+        var imageEngine = new ImageEngineInstaller(StableDiffusion.DefaultDirectory, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+        var images = new StableDiffusionGenerator(imageEngine, new ClaudeCliRunner());
+
+        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
+            images: images);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

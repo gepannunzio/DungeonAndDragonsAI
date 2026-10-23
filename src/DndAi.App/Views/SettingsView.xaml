@@ -103,6 +103,24 @@
             <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
                        Text="La voz se arma en tu PC con Piper, gratis y sin internet. La primera vez se bajan el motor y la voz (entre 80 y 130 MB)." />
 
+            <TextBlock Text="LAS IMÁGENES DEL DM" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
+            <StackPanel Visibility="{Binding HasImages, Converter={StaticResource BoolToVisibility}}">
+                <CheckBox Content="Dibujar sola cada imagen que muestra el DM" IsChecked="{Binding ImagesEnabled}" FontSize="14" />
+                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="Si no, cada imagen tiene un botón para dibujarla cuando quieras." />
+                <Label Content="Placa de video" />
+                <ComboBox ItemsSource="{Binding ImageBackends}" SelectedItem="{Binding ImageBackend}" DisplayMemberPath="Label" />
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <Button Content="Probar las imágenes" Command="{Binding TestImageCommand}" Padding="12,5" />
+                    <TextBlock Text="{Binding ImageStatus}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="480" />
+                </StackPanel>
+                <Image Source="{Binding TestImage, Converter={StaticResource ImageFile}}" MaxHeight="220" HorizontalAlignment="Left" Margin="0,10,0,0"
+                       Visibility="{Binding TestImage, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding ImageDownloadText}" />
+                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
+                           Text="Se dibujan en tu PC con stable-diffusion.cpp y Z-Image Turbo, gratis. Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos." />
+            </StackPanel>
+
             <TextBlock Text="EL DUNGEON MASTER" Style="{StaticResource SectionTitle}" Margin="0,22,0,0" />
 
             <Label Content="Cómo se conecta el DM con Claude (aplica a las campañas nuevas)" />

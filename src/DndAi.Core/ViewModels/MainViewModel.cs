@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
+using DndAi.Core.Images;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
 
@@ -22,6 +23,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Func<string?, string?> _findClaude;
     private readonly Action<Appearance> _applyAppearance;
     private readonly ISpeaker? _speaker;
+    private readonly IImageGenerator? _images;
+    private readonly string _imagesRoot;
 
     public MainViewModel(
         ICampaignStore store,
@@ -32,7 +35,9 @@ public sealed partial class MainViewModel : ObservableObject
         ICharacterGeneratorFactory generators,
         Func<string?, string?>? findClaude = null,
         Action<Appearance>? applyAppearance = null,
-        ISpeaker? speaker = null)
+        ISpeaker? speaker = null,
+        IImageGenerator? images = null,
+        string? imagesRoot = null)
     {
         _store = store;
         _campaignFactory = campaignFactory;
@@ -43,6 +48,8 @@ public sealed partial class MainViewModel : ObservableObject
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
         _applyAppearance = applyAppearance ?? (_ => { });
         _speaker = speaker;
+        _images = images;
+        _imagesRoot = imagesRoot ?? ImageStudio.DefaultRoot;
         _isSidebarHidden = settings.Load().SidebarHidden;
     }
 
@@ -118,6 +125,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (summary is null)
             return;
         await _store.DeleteAsync(summary.Id);
+        ImageStudio.DeleteFolder(ImageFolder(summary.Id));
         if (CurrentPage is ChatViewModel chat && chat.Campaign.Id == summary.Id)
             CurrentPage = null;
         await RefreshAsync();
@@ -129,7 +137,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CheckSetup();
             GoHome();
-        }, _findClaude, _applyAppearance, _speaker);
+        }, _findClaude, _applyAppearance, _speaker, _images);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;
@@ -140,9 +148,13 @@ public sealed partial class MainViewModel : ObservableObject
         await OpenChatAsync(campaign);
     }
 
+    /// <summary>Each campaign keeps its pictures in its own folder.</summary>
+    private string ImageFolder(Guid campaignId) => Path.Combine(_imagesRoot, campaignId.ToString("N"));
+
     private async Task OpenChatAsync(Campaign campaign)
     {
-        var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load));
+        var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
+            images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)));
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

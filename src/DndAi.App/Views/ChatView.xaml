@@ -273,7 +273,28 @@
                                 <RichTextBox x:Name="Body" app:ChatMarkupView.Text="{Binding Text, Mode=OneWay}" IsReadOnly="True"
                                              IsDocumentEnabled="False" Background="Transparent" BorderThickness="0" Padding="0"
                                              FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
-                                             SelectionBrush="{DynamicResource AccentBrush}" />
+                                             SelectionBrush="{DynamicResource AccentBrush}"
+                                             Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}" />
+                                <!-- The picture the DM asked for: drawn, being drawn, or a button to draw it -->
+                                <StackPanel DataContext="{Binding Image}" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                            Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                                    <Border CornerRadius="{DynamicResource CardRadius}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                            HorizontalAlignment="Left" Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}">
+                                        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="440" MaxWidth="780" Stretch="Uniform"
+                                               Cursor="Hand" ToolTip="Abrir en grande" MouseLeftButtonUp="OnPictureClick" />
+                                    </Border>
+                                    <DockPanel Margin="0,6,0,0">
+                                        <Button DockPanel.Dock="Right" Content="🖼 Dibujar" Style="{StaticResource ChipButton}" Margin="12,0,0,0"
+                                                Command="{Binding GenerateCommand}" ToolTip="Dibujar esta imagen con tu placa de video"
+                                                Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding Caption}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Foreground="{DynamicResource AccentBrush}"
+                                                 Background="Transparent" BorderThickness="0"
+                                                 Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,0" MaxWidth="780"
+                                               Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                                </StackPanel>
                                 <Button x:Name="Listen" Content="🔊 Escuchar" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
                                         Padding="8,2" FontSize="12" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="Que el DM lo lea en voz alta"
                                         Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}" />
@@ -284,6 +305,7 @@
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding Author}" Value="DungeonMaster" />
                                     <Condition Binding="{Binding DataContext.Narrator.IsAvailable, ElementName=Root}" Value="True" />
+                                    <Condition Binding="{Binding HasText}" Value="True" />
                                 </MultiDataTrigger.Conditions>
                                 <Setter TargetName="Listen" Property="Visibility" Value="Visible" />
                             </MultiDataTrigger>
