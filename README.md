@@ -4,10 +4,10 @@ Aplicación de escritorio para Windows para jugar Dungeons & Dragons 5e como jug
 
 ## Estado
 
-Paso 1 de 5 del plan:
+Paso 2 de 5 del plan:
 
-1. **Base y chat con el DM** (este paso): campañas configurables (duración, tono, dificultad, tamaño del grupo, nivel inicial), chat con el DM y guardado local.
-2. Personajes (creados por el jugador o delegados a Claude, cada uno manejado por el jugador o por Claude) y dados animados o cargados a mano.
+1. **Base y chat con el DM**: campañas configurables (duración, tono, dificultad, tamaño del grupo, nivel inicial), chat con el DM y guardado local.
+2. **Personajes y dados** (este paso): al crear la campaña armás cada personaje a mano o se lo pedís a Claude, y elegís si lo manejás vos o el DM como compañero. En el chat tenés la ficha del grupo con tiradas en un clic y una bandeja de dados animada, o podés cargar el resultado de tus dados reales.
 3. Tablero de combate.
 4. Diseño visual del front.
 5. Voz e imágenes.
@@ -16,7 +16,7 @@ Paso 1 de 5 del plan:
 
 1. Bajá el ejecutable desde la pestaña **Actions** del repo: abrí la última corrida verde del workflow **CI** y descargá el artifact `DndAi-win-x64`. Adentro está `DndAi.exe`, que no necesita instalar .NET.
 2. Instalá [Claude Code](https://claude.com/claude-code) y abrí una terminal con `claude` una vez para iniciar sesión con tu cuenta de Claude (Pro o Max). La app lo detecta sola; si no lo encuentra, en **Configuración** podés indicar la ruta de `claude.exe`.
-3. Creá una campaña y jugá. Enter envía, Shift+Enter agrega una línea.
+3. Creá una campaña, armá el grupo y jugá. Enter envía, Shift+Enter agrega una línea. Cada tirada se agrega al mensaje que estás escribiendo, para que la mandes junto con lo que hace tu personaje.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
 

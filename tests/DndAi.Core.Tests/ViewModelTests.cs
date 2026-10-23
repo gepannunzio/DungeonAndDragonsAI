@@ -1,3 +1,5 @@
+using DndAi.Core.Dice;
+using DndAi.Core.Characters;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
 using DndAi.Core.Settings;
@@ -105,34 +107,75 @@ public class ViewModelTests
     }
 
     [Fact]
-    public async Task New_campaign_validates_then_creates_with_a_frozen_prompt()
+    public async Task New_campaign_validates_settings_then_party_then_creates_with_a_frozen_prompt()
     {
         var store = new InMemoryCampaignStore();
         Campaign? created = null;
         var factory = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "C:/srd");
-        var vm = new NewCampaignViewModel(store, factory, c => { created = c; return Task.CompletedTask; }, () => { });
+        var vm = new NewCampaignViewModel(store, factory, new FakeGenerators(), new DiceRoller(_ => 4), c => { created = c; return Task.CompletedTask; }, () => { });
 
-        Assert.False(vm.CreateCommand.CanExecute(null));
+        Assert.False(vm.NextCommand.CanExecute(null));
 
         vm.Name = "Mina perdida";
         vm.StartingLevel = 30;
-        await vm.CreateCommand.ExecuteAsync(null);
+        vm.NextCommand.Execute(null);
         Assert.Single(vm.Errors);
-        Assert.Null(created);
+        Assert.False(vm.IsPartyStep);
 
         vm.StartingLevel = 3;
-        vm.PartySize = 4;
+        vm.PartySize = 2;
         vm.Tone = vm.ToneOptions[1];
+        vm.NextCommand.Execute(null);
+        Assert.True(vm.IsPartyStep);
+        Assert.Equal(2, vm.Party.Count);
+        Assert.Equal(CharacterController.Player, vm.Party[0].Controller.Value);
+        Assert.Equal(CharacterController.Claude, vm.Party[1].Controller.Value);
+
+        await vm.CreateCommand.ExecuteAsync(null);
+        Assert.Contains("El personaje necesita un nombre.", vm.Errors);
+        Assert.Null(created);
+
+        vm.Party[0].Name = "Bram";
+        vm.Party[1].Name = "bram";
+        await vm.CreateCommand.ExecuteAsync(null);
+        Assert.Contains("Hay dos personajes que se llaman Bram.", vm.Errors);
+
+        vm.Party[1].Name = "Ilse";
+        vm.Party[0].Controller = vm.Party[0].ControllerOptions[1];
+        await vm.CreateCommand.ExecuteAsync(null);
+        Assert.Contains("Al menos un personaje tiene que manejarlo vos.", vm.Errors);
+
+        vm.Party[0].Controller = vm.Party[0].ControllerOptions[0];
         await vm.CreateCommand.ExecuteAsync(null);
 
         Assert.NotNull(created);
         Assert.Empty(vm.Errors);
         Assert.Equal(CampaignTone.Heroic, created.Settings.Tone);
-        Assert.Equal(4, created.Settings.PartySize);
+        Assert.Equal(["Bram", "Ilse"], created.Party.Select(c => c.Name));
+        Assert.All(created.Party, c => Assert.Equal(3, c.Level));
         Assert.Contains("Mina perdida", created.SystemPrompt);
+        Assert.Contains("## Bram (played by the player)", created.SystemPrompt);
+        Assert.Contains("You play Ilse as a companion", created.SystemPrompt);
         Assert.Equal(DmEngine.ClaudeCode, created.Engine);
         Assert.Contains("C:/srd", created.SystemPrompt);
         Assert.True(store.Saved.ContainsKey(created.Id));
+    }
+
+    [Fact]
+    public void Going_back_and_shrinking_the_party_keeps_the_sheets_already_filled()
+    {
+        var vm = new NewCampaignViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "srd"),
+            new FakeGenerators(), new DiceRoller(), _ => Task.CompletedTask, () => { });
+        vm.Name = "X";
+        vm.PartySize = 3;
+        vm.NextCommand.Execute(null);
+        vm.Party[0].Name = "Bram";
+
+        vm.BackCommand.Execute(null);
+        vm.PartySize = 1;
+        vm.NextCommand.Execute(null);
+
+        Assert.Equal("Bram", Assert.Single(vm.Party).Name);
     }
 
     [Fact]
@@ -140,7 +183,7 @@ public class ViewModelTests
     {
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
-        var vm = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), _ => null);
+        var vm = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), new FakeGenerators(), _ => null);
 
         await vm.InitializeAsync();
 
@@ -155,7 +198,7 @@ public class ViewModelTests
         await store.SaveAsync(TestData.NewCampaign("Una"));
         var settings = new InMemorySettingsStore { Current = new AppSettings { Engine = DmEngine.Api } };
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
-        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), _ => "claude");
+        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude");
 
         await vm.InitializeAsync();
 
@@ -171,13 +214,15 @@ public class ViewModelTests
         var client = new FakeModelClient().Reply("Empieza la aventura.");
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => "sk-ant-x");
-        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => TestData.Dm(client, store)), _ => "claude");
+        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => TestData.Dm(client, store)), new FakeGenerators(), _ => "claude");
         await vm.InitializeAsync();
         Assert.Null(vm.CurrentPage);
 
         vm.NewCampaignCommand.Execute(null);
         var form = Assert.IsType<NewCampaignViewModel>(vm.CurrentPage);
         form.Name = "Torre";
+        form.NextCommand.Execute(null);
+        form.Party[0].Name = "Bram";
         await form.CreateCommand.ExecuteAsync(null);
 
         var chat = Assert.IsType<ChatViewModel>(vm.CurrentPage);

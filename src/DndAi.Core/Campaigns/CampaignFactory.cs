@@ -1,3 +1,4 @@
+using DndAi.Core.Characters;
 using DndAi.Core.Dm;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
@@ -18,14 +19,16 @@ public sealed class CampaignFactory
         _srdDirectory = srdDirectory;
     }
 
-    public Campaign Create(CampaignSettings settings)
+    public Campaign Create(CampaignSettings settings, IReadOnlyList<Character>? party = null)
     {
         var engine = _settings.Load().Engine;
+        party ??= [];
         return new Campaign
         {
             Settings = settings,
             Engine = engine,
-            SystemPrompt = SystemPromptBuilder.Build(settings, _content, engine, _srdDirectory),
+            Party = party.ToList(),
+            SystemPrompt = SystemPromptBuilder.Build(settings, _content, engine, _srdDirectory, party),
         };
     }
 }

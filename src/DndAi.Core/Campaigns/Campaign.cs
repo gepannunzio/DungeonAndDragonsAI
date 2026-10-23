@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DndAi.Core.Characters;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dm;
 
@@ -25,6 +26,9 @@ public sealed class Campaign
     /// Only used by <see cref="DmEngine.ClaudeCode"/>; the transcript then keeps only the visible text.
     /// </summary>
     public Guid? ClaudeSessionId { get; set; }
+
+    /// <summary>The characters made before the campaign started. Empty for campaigns saved before characters existed.</summary>
+    public List<Character> Party { get; init; } = [];
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 

@@ -2,29 +2,157 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32,24" MaxWidth="560" HorizontalAlignment="Left">
+        <StackPanel Margin="32,24" MaxWidth="760" HorizontalAlignment="Left">
             <TextBlock Text="Nueva campaña" FontSize="24" FontWeight="SemiBold" />
 
-            <Label Content="Nombre" />
-            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+            <!-- Step 1: campaign settings -->
+            <StackPanel MaxWidth="560" HorizontalAlignment="Left"
+                        Visibility="{Binding IsPartyStep, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                <Label Content="Nombre" />
+                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
 
-            <Label Content="Idea o premisa (opcional; si la dejás vacía, el DM inventa una)" />
-            <TextBox Text="{Binding Premise, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" />
+                <Label Content="Idea o premisa (opcional; si la dejás vacía, el DM inventa una)" />
+                <TextBox Text="{Binding Premise, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" />
 
-            <Label Content="Duración" />
-            <ComboBox ItemsSource="{Binding LengthOptions}" SelectedItem="{Binding Length}" DisplayMemberPath="Label" />
+                <Label Content="Duración" />
+                <ComboBox ItemsSource="{Binding LengthOptions}" SelectedItem="{Binding Length}" DisplayMemberPath="Label" />
 
-            <Label Content="Tono" />
-            <ComboBox ItemsSource="{Binding ToneOptions}" SelectedItem="{Binding Tone}" DisplayMemberPath="Label" />
+                <Label Content="Tono" />
+                <ComboBox ItemsSource="{Binding ToneOptions}" SelectedItem="{Binding Tone}" DisplayMemberPath="Label" />
 
-            <Label Content="Dificultad" />
-            <ComboBox ItemsSource="{Binding DifficultyOptions}" SelectedItem="{Binding Difficulty}" DisplayMemberPath="Label" />
+                <Label Content="Dificultad" />
+                <ComboBox ItemsSource="{Binding DifficultyOptions}" SelectedItem="{Binding Difficulty}" DisplayMemberPath="Label" />
 
-            <Label Content="Cantidad de personajes en el grupo" />
-            <ComboBox ItemsSource="{Binding PartySizeOptions}" SelectedItem="{Binding PartySize}" />
+                <Label Content="Cantidad de personajes en el grupo" />
+                <ComboBox ItemsSource="{Binding PartySizeOptions}" SelectedItem="{Binding PartySize}" />
 
-            <Label Content="Nivel inicial" />
-            <TextBox Text="{Binding StartingLevel, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" />
+                <Label Content="Nivel inicial" />
+                <TextBox Text="{Binding StartingLevel, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <!-- Step 2: one sheet per party member -->
+            <StackPanel Visibility="{Binding IsPartyStep, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Margin="0,8,0,16" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"
+                           Text="Armá cada personaje a mano o escribí una idea y dejá que Claude lo cree. Después podés cambiar lo que quieras. Los compañeros los juega el DM." />
+                <ItemsControl ItemsSource="{Binding Party}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <ComboBox DockPanel.Dock="Right" Width="230" ItemsSource="{Binding ControllerOptions}"
+                                                  SelectedItem="{Binding Controller}" DisplayMemberPath="Label" />
+                                        <TextBlock Text="{Binding Heading}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <!-- Delegate to Claude -->
+                                    <Label Content="Idea para Claude (opcional): &quot;un enano clérigo gruñón&quot;" />
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Que lo cree Claude" Margin="8,0,0,0"
+                                                Command="{Binding GenerateCommand}" />
+                                        <TextBox Text="{Binding Concept, UpdateSourceTrigger=PropertyChanged}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Status}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"
+                                               Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <Label Content="Nombre" />
+                                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <Label Content="Raza" />
+                                            <ComboBox ItemsSource="{Binding RaceOptions}" SelectedItem="{Binding Race}" DisplayMemberPath="Label" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <Label Content="Clase" />
+                                            <ComboBox ItemsSource="{Binding ClassOptions}" SelectedItem="{Binding Class}" DisplayMemberPath="Label" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Label Content="Trasfondo" />
+                                    <TextBox Text="{Binding Background, UpdateSourceTrigger=PropertyChanged}" />
+
+                                    <TextBlock Text="Atributos" Style="{StaticResource SectionTitle}" />
+                                    <ItemsControl ItemsSource="{Binding Abilities}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Rows="1" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="0,0,8,0" ToolTip="{Binding Name}">
+                                                    <TextBlock Text="{Binding ShortName}" HorizontalAlignment="Center" Foreground="{StaticResource MutedTextBrush}" />
+                                                    <TextBox Text="{Binding Score, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" />
+                                                    <TextBlock Text="{Binding ModifierText}" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Button Content="Arreglo estándar" Style="{StaticResource ChipButton}" Command="{Binding UseStandardArrayCommand}"
+                                                ToolTip="15, 14, 13, 12, 10 y 8, donde más los necesita la clase" />
+                                        <Button Content="Tirar 4d6 por atributo" Style="{StaticResource ChipButton}" Command="{Binding RollAbilitiesCommand}"
+                                                ToolTip="Tira 4d6 y se queda con los 3 más altos, para cada atributo en orden" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding AbilityRolls}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource MutedTextBrush}"
+                                               Visibility="{Binding AbilityRolls, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <StackPanel>
+                                            <Label Content="Puntos de vida" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBox Text="{Binding MaxHitPoints, UpdateSourceTrigger=PropertyChanged}" Width="70" TextAlignment="Center" />
+                                                <Button Content="Recalcular" Style="{StaticResource ChipButton}" Margin="6,0,0,0"
+                                                        Command="{Binding SuggestHitPointsCommand}" ToolTip="Según la clase, el nivel y la Constitución" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel Margin="24,0,0,0">
+                                            <Label Content="Clase de armadura" />
+                                            <TextBox Text="{Binding ArmorClass, UpdateSourceTrigger=PropertyChanged}" Width="70" TextAlignment="Center"
+                                                     HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <TextBlock Text="Habilidades" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="{Binding SkillHint}" FontSize="12" Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding Skills}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="3" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox x:Name="Box" Content="{Binding Label}" IsChecked="{Binding IsSelected}" />
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsClassOption}" Value="True">
+                                                        <Setter TargetName="Box" Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Label Content="Equipo" />
+                                    <TextBox Text="{Binding Equipment, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" />
+
+                                    <Label Content="Historia y personalidad" />
+                                    <TextBox Text="{Binding Backstory, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
 
             <ItemsControl ItemsSource="{Binding Errors}" Margin="0,12,0,0">
                 <ItemsControl.ItemTemplate>
@@ -34,8 +162,15 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+            <StackPanel Orientation="Horizontal" Margin="0,20,0,0"
+                        Visibility="{Binding IsPartyStep, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                <Button Content="Siguiente: personajes" Style="{StaticResource PrimaryButton}" Command="{Binding NextCommand}" />
+                <Button Content="Cancelar" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                        Visibility="{Binding IsPartyStep, Converter={StaticResource BoolToVisibility}}">
                 <Button Content="Crear y empezar" Style="{StaticResource PrimaryButton}" Command="{Binding CreateCommand}" />
+                <Button Content="Volver" Margin="8,0,0,0" Command="{Binding BackCommand}" />
                 <Button Content="Cancelar" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
             </StackPanel>
         </StackPanel>

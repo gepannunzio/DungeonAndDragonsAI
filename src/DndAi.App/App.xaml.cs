@@ -23,7 +23,7 @@ public partial class App : Application
         var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), srd, ClaudeCodeDungeonMaster.DefaultWorkRoot);
         var campaigns = new CampaignFactory(content, settings, srd);
 
-        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory);
+        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

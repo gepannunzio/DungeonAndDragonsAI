@@ -5,5 +5,6 @@
 - The Ubuntu-packaged .NET SDK lacks the WindowsDesktop SDK, so `src/DndAi.App` only builds with Microsoft's SDK build (it ships `Sdks/Microsoft.NET.Sdk.WindowsDesktop`). The app cannot run on Linux; CI on `windows-latest` is the check.
 - Conversations with the model are append-only: never rebuild `Campaign.SystemPrompt`, never edit or drop stored blocks, keep `DmTools.Specs` order and wording stable. Changing the tool list for existing campaigns needs a plan (thinking-block binding).
 - Two DM engines: `ClaudeCode` (default, runs `claude -p` with the user's subscription, session per campaign via `--session-id`/`--resume`) and `Api`. A campaign's engine is fixed at creation.
+- The party (`Campaign.Party`) is made before the campaign starts and rendered into the frozen system prompt; changes during play must be sent as messages, not by rebuilding the prompt.
 - Do not copy code or content from neuralinitiative/claude-dnd-skill (AGPL-3.0); ideas only.
 - Tests never call the API or `claude`; use `FakeModelClient` / `FakeCliRunner` in `tests/DndAi.Core.Tests/Fakes.cs`.

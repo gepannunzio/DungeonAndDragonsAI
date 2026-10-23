@@ -2,20 +2,29 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Campaigns;
+using DndAi.Core.Characters;
+using DndAi.Core.Dice;
+using DndAi.Core.Dm;
 
 namespace DndAi.Core.ViewModels;
 
+/// <summary>The new campaign form, in two steps: the campaign settings, then one sheet per party member.</summary>
 public sealed partial class NewCampaignViewModel : ObservableObject
 {
     private readonly ICampaignStore _store;
     private readonly CampaignFactory _factory;
+    private readonly ICharacterGeneratorFactory _generators;
+    private readonly DiceRoller _roller;
     private readonly Func<Campaign, Task> _onCreated;
     private readonly Action _onCancel;
 
-    public NewCampaignViewModel(ICampaignStore store, CampaignFactory factory, Func<Campaign, Task> onCreated, Action onCancel)
+    public NewCampaignViewModel(ICampaignStore store, CampaignFactory factory, ICharacterGeneratorFactory generators, DiceRoller roller,
+        Func<Campaign, Task> onCreated, Action onCancel)
     {
         _store = store;
         _factory = factory;
+        _generators = generators;
+        _roller = roller;
         _onCreated = onCreated;
         _onCancel = onCancel;
         _length = LengthOptions[1];
@@ -50,7 +59,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         Enumerable.Range(CampaignSettings.MinPartySize, CampaignSettings.MaxPartySize).ToList();
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextCommand))]
     private string _name = "";
 
     [ObservableProperty]
@@ -71,7 +80,19 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     [ObservableProperty]
     private int _startingLevel = 1;
 
+    /// <summary>False on the settings step, true on the party step.</summary>
+    [ObservableProperty]
+    private bool _isPartyStep;
+
     public ObservableCollection<string> Errors { get; } = [];
+
+    public ObservableCollection<CharacterEditorViewModel> Party { get; } = [];
+
+    partial void OnStartingLevelChanged(int value)
+    {
+        foreach (var member in Party)
+            member.OnLevelChanged();
+    }
 
     public CampaignSettings ToSettings() => new()
     {
@@ -84,19 +105,62 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         StartingLevel = StartingLevel,
     };
 
-    private bool CanCreate() => !string.IsNullOrWhiteSpace(Name);
+    private bool CanGoNext() => !string.IsNullOrWhiteSpace(Name);
 
-    [RelayCommand(CanExecute = nameof(CanCreate))]
-    private async Task CreateAsync()
+    /// <summary>Checks the settings and shows one sheet per party member, keeping sheets already filled in.</summary>
+    [RelayCommand(CanExecute = nameof(CanGoNext))]
+    private void Next()
     {
-        var settings = ToSettings();
         Errors.Clear();
-        foreach (var error in settings.Validate())
+        foreach (var error in ToSettings().Validate())
             Errors.Add(error);
         if (Errors.Count > 0)
             return;
 
-        var campaign = _factory.Create(settings);
+        while (Party.Count > PartySize)
+            Party.RemoveAt(Party.Count - 1);
+        while (Party.Count < PartySize)
+        {
+            var number = Party.Count + 1;
+            CharacterEditorViewModel? editor = null;
+            // The first character is the player's; the rest start as companions the DM plays.
+            editor = new CharacterEditorViewModel(number, _generators, _roller, ToSettings,
+                () => Party.Where(p => p != editor && !string.IsNullOrWhiteSpace(p.Name)).Select(p => p.ToCharacter()).ToList(),
+                number == 1 ? CharacterController.Player : CharacterController.Claude);
+            Party.Add(editor);
+        }
+        IsPartyStep = true;
+    }
+
+    [RelayCommand]
+    private void Back()
+    {
+        Errors.Clear();
+        IsPartyStep = false;
+    }
+
+    public IReadOnlyList<string> ValidateParty()
+    {
+        var characters = Party.Select(p => p.ToCharacter()).ToList();
+        var errors = characters.SelectMany(c => c.Validate()).ToList();
+        if (characters.Count > 0 && characters.All(c => c.Controller == CharacterController.Claude))
+            errors.Add("Al menos un personaje tiene que manejarlo vos.");
+        var repeated = characters.Where(c => c.Name.Length > 0).GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key);
+        errors.AddRange(repeated.Select(name => $"Hay dos personajes que se llaman {name}."));
+        return errors;
+    }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        var settings = ToSettings();
+        Errors.Clear();
+        foreach (var error in settings.Validate().Concat(ValidateParty()))
+            Errors.Add(error);
+        if (Errors.Count > 0 || Party.Any(p => p.IsBusy))
+            return;
+
+        var campaign = _factory.Create(settings, Party.Select(p => p.ToCharacter()).ToList());
         await _store.SaveAsync(campaign);
         await _onCreated(campaign);
     }

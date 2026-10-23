@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DndAi.Core.Campaigns;
+using DndAi.Core.Characters;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dm;
 using DndAi.Core.Rules;
@@ -146,4 +147,30 @@ internal static class TestData
 
     public static DungeonMaster Dm(FakeModelClient client, ICampaignStore store) =>
         new(client, new DmTools(new SrdIndex(Content.SrdChapters)), store);
+}
+
+/// <summary>Hands out a generator that returns the queued characters, or reports a problem when none is set.</summary>
+public sealed class FakeGenerators : ICharacterGeneratorFactory, ICharacterGenerator
+{
+    private readonly Queue<Func<CharacterRequest, Character>> _replies = new();
+
+    public string? Problem { get; set; }
+
+    public List<CharacterRequest> Requests { get; } = [];
+
+    public FakeGenerators Returns(Func<CharacterRequest, Character> reply)
+    {
+        _replies.Enqueue(reply);
+        return this;
+    }
+
+    public FakeGenerators Throws(Exception ex) => Returns(_ => throw ex);
+
+    public GeneratorAvailability CreateGenerator() => Problem is null ? new(this, null) : new(null, Problem);
+
+    public Task<Character> GenerateAsync(CharacterRequest request, CancellationToken cancellationToken = default)
+    {
+        Requests.Add(request);
+        return Task.FromResult(_replies.Dequeue()(request));
+    }
 }
