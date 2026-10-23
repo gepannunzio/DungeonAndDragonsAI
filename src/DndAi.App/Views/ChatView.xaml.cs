@@ -44,6 +44,8 @@ public partial class ChatView : UserControl
         }
     }
 
+    private void OnPictureClick(object sender, MouseButtonEventArgs e) => PictureViewer.Open(sender);
+
     // Dragging a token: it follows the mouse, then snaps to the square it was dropped on.
     private FrameworkElement? _dragged;
     private Point _dragStart;

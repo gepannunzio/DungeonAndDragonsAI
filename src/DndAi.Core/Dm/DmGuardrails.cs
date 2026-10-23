@@ -19,12 +19,15 @@ public static class DmGuardrails
     /// <summary>How the DM keeps the party's sheets (see <see cref="Characters.SheetBlock"/>).</summary>
     public static string SheetRules => GameContent.Load().DmSheetRules;
 
+    /// <summary>How the DM asks for a picture (see <see cref="Images.ImageBlock"/>).</summary>
+    public static string ImageRules => GameContent.Load().DmImageRules;
+
     /// <summary>
-    /// The system prompt actually sent: the campaign's own prompt, the language and sheet rules, then the guardrails last so they weigh most.
+    /// The system prompt actually sent: the campaign's own prompt, the language, sheet and picture rules, then the guardrails last so they weigh most.
     /// None of it is stored, so a change here reaches every campaign.
     /// </summary>
     public static string Apply(string campaignPrompt) =>
-        campaignPrompt.TrimEnd() + "\n\n" + StyleRules.Trim() + "\n\n" + SheetRules.Trim() + "\n\n" + Text.Trim() + "\n";
+        campaignPrompt.TrimEnd() + "\n\n" + StyleRules.Trim() + "\n\n" + SheetRules.Trim() + "\n\n" + ImageRules.Trim() + "\n\n" + Text.Trim() + "\n";
 }
 
 public enum PlayerInputIssue

@@ -12,6 +12,7 @@
     <local:ColorTextToBrushConverter x:Key="ColorTextToBrush" />
     <local:AllTrueToVisibilityConverter x:Key="AllTrueToVisibility" />
     <local:FontPreviewConverter x:Key="FontPreview" />
+    <local:ImageFileConverter x:Key="ImageFile" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">

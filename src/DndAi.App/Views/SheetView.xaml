@@ -36,12 +36,26 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource SheetBox}" CornerRadius="6" Padding="16,8,16,6">
+                    <DockPanel>
+                <Grid DockPanel.Dock="Right" Width="96" Height="124" Margin="10,0,0,0" DataContext="{Binding Portrait}"
+                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                    <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="1" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource SoftRuleBrush}">
+                        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="UniformToFill" Cursor="Hand"
+                               ToolTip="{Binding Caption}" MouseLeftButtonUp="OnPortraitClick" />
+                    </Border>
+                    <Button Content="🖼" Style="{StaticResource ChipButton}" Command="{Binding GenerateCommand}" ToolTip="Dibujar el retrato"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}" />
+                    <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Bottom" Foreground="{DynamicResource AccentBrush}" Background="Transparent" BorderThickness="0"
+                                 Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
                     <StackPanel VerticalAlignment="Bottom">
                         <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="32" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Padding="0,3,0,0">
                             <TextBlock Text="NOMBRE DEL PERSONAJE" Style="{StaticResource SheetMutedLabel}" />
                         </Border>
                     </StackPanel>
+                    </DockPanel>
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource SheetBox}" CornerRadius="6" Padding="16,6">
                     <UniformGrid Columns="3" Rows="2">

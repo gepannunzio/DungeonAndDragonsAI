@@ -18,6 +18,9 @@ public sealed class GameContent
     /// <summary>How the DM changes the party's sheets. Added at send time like the guardrails, so existing campaigns get it.</summary>
     public required string DmSheetRules { get; init; }
 
+    /// <summary>How the DM asks the app for a picture. Added at send time.</summary>
+    public required string DmImageRules { get; init; }
+
     /// <summary>DM guides keyed by file name (for example "combat-rules.md"), in a stable order.</summary>
     public required IReadOnlyList<KeyValuePair<string, string>> DmInstructions { get; init; }
 
@@ -46,6 +49,7 @@ public sealed class GameContent
             DmGuardrails = prompts.Single(p => p.Key == "dm-guardrails.md").Value,
             DmStyle = prompts.Single(p => p.Key == "dm-style.md").Value,
             DmSheetRules = prompts.Single(p => p.Key == "dm-sheets.md").Value,
+            DmImageRules = prompts.Single(p => p.Key == "dm-images.md").Value,
             DmInstructions = Group("DmInstructions"),
             SrdChapters = Group("Srd"),
         };
