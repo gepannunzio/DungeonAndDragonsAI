@@ -1,3 +1,4 @@
+using DndAi.Core.Characters;
 using DndAi.Core.ViewModels;
 
 namespace DndAi.Core.Lobby;
@@ -5,8 +6,16 @@ namespace DndAi.Core.Lobby;
 /// <summary>A chat line as the participants' page shows it. <see cref="Author"/> is "player", "dm" or "system".</summary>
 public sealed record LobbyEntry(string Author, string Text);
 
-/// <summary>What the host's chat shows right now, published to every participant.</summary>
-public sealed record LobbySnapshot(IReadOnlyList<LobbyEntry> Entries, IReadOnlyDictionary<string, LobbySheet> Sheets, bool DmBusy, string? Status)
+/// <summary>
+/// What the host's chat shows right now, published to every participant. <see cref="Characters"/> are the same sheets as
+/// characters, for players who joined from the app and draw the sheet the way the host's app does.
+/// </summary>
+public sealed record LobbySnapshot(
+    IReadOnlyList<LobbyEntry> Entries,
+    IReadOnlyDictionary<string, LobbySheet> Sheets,
+    bool DmBusy,
+    string? Status,
+    IReadOnlyDictionary<string, Character>? Characters = null)
 {
     /// <summary>The page shows the latest lines only; the whole story stays in the host's app.</summary>
     public const int MaxEntries = 200;
@@ -20,9 +29,13 @@ public sealed record LobbySnapshot(IReadOnlyList<LobbyEntry> Entries, IReadOnlyD
             _ => "system",
         }, e.Text)).ToList();
         var sheets = new Dictionary<string, LobbySheet>(StringComparer.OrdinalIgnoreCase);
+        var characters = new Dictionary<string, Character>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in chat.Party.Where(p => !p.IsCompanion))
+        {
             sheets[sheet.Name] = LobbySheet.From(sheet);
-        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status);
+            characters[sheet.Name] = sheet.Character;
+        }
+        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters);
     }
 }
 

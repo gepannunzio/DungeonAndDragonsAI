@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using DndAi.Core.Characters;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 
@@ -330,6 +331,15 @@ public sealed class LobbyHost
             return new LobbyView(_revision, Title, participant.Name, participant.Seat, sheet, _snapshot.Entries,
                 _queue.Select(q => new LobbyQueued(Speaker(q.From), q.Text)).ToList(),
                 _snapshot.DmBusy, _snapshot.Status, players, !_closed);
+        }
+    }
+
+    /// <summary>The character a participant plays, as the host's app has it now. Null without a seat or a known token.</summary>
+    public Character? CharacterOf(string? token)
+    {
+        lock (_gate)
+        {
+            return Find(token)?.Seat is { } seat && _snapshot.Characters?.TryGetValue(seat, out var character) == true ? character : null;
         }
     }
 

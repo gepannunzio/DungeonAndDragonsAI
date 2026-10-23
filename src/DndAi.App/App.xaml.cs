@@ -32,12 +32,9 @@ public partial class App : Application
         var piper = new PiperInstaller(Piper.DefaultDirectory, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
         var speaker = new PiperSpeaker(piper, new ClaudeCliRunner(), new WavPlayer(), Path.Combine(Path.GetTempPath(), "DndAi", "voz"));
 
-        // Playing from afar: a free Cloudflare quick tunnel, downloaded the first time the host asks for a link.
-        var cloudflared = new CloudflaredInstaller(Cloudflared.DefaultDirectory, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
-        var processes = new ProcessStarter();
-
+        // Playing from afar: the room server the host deployed (relay/), set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
-            lobbyTunnels: () => new CloudflareTunnel(cloudflared, processes));
+            lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null);
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

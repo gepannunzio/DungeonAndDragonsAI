@@ -36,6 +36,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _model = settings.Model;
         _engine = EngineOptions.First(o => o.Value == settings.Engine);
         _claudeExecutablePath = settings.ClaudeExecutablePath ?? "";
+        _relayUrl = settings.RelayUrl;
         HasApiKey = _keys.GetApiKey() is not null;
         UpdateClaudeStatus();
     }
@@ -142,6 +143,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _claudeExecutablePath;
 
+    /// <summary>The room server for playing from afar (relay/worker.js on the host's free Cloudflare account). Empty: only the local network.</summary>
+    [ObservableProperty]
+    private string _relayUrl;
+
     /// <summary>Where Claude Code was found, or what to do when it was not.</summary>
     [ObservableProperty]
     private string _claudeStatus = "";
@@ -192,6 +197,12 @@ public sealed partial class SettingsViewModel : ObservableObject
             _keys.SetApiKey(ApiKey);
             ApiKey = "";
         }
+        var relay = Lobby.RelayInvite.Normalize(RelayUrl);
+        if (!string.IsNullOrWhiteSpace(RelayUrl) && relay is null)
+        {
+            Status = "La dirección del servidor de salas no es válida. Tiene que ser como https://dndai-relay.tu-usuario.workers.dev.";
+            return;
+        }
         _store.Save(_store.Load() with
         {
             Model = Model,
@@ -203,6 +214,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             VoiceEnabled = VoiceEnabled,
             VoiceId = Voice?.Id ?? new AppSettings().VoiceId,
             VoiceRate = VoiceRate,
+            RelayUrl = relay ?? "",
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";

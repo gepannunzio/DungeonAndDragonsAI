@@ -37,6 +37,15 @@ public sealed record AppSettings
 
     /// <summary>Whether the campaign list on the left is hidden.</summary>
     public bool SidebarHidden { get; init; }
+
+    /// <summary>The room server (relay/worker.js) the host deployed to play from afar, such as "https://dndai-relay.ana.workers.dev". Empty: only the local network.</summary>
+    public string RelayUrl { get; init; } = "";
+
+    /// <summary>The name this player gave the last time they joined someone else's table.</summary>
+    public string PlayerName { get; init; } = "";
+
+    /// <summary>The last invite this player used, so coming back to the same table is one click.</summary>
+    public string LastInvite { get; init; } = "";
 }
 
 /// <summary>Encrypts secrets at rest. On Windows the app uses DPAPI, which ties them to the user's account.</summary>

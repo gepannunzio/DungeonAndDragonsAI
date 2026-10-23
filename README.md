@@ -12,7 +12,7 @@ Paso 3 de 5 del plan:
 4. **Diseño visual** (este paso): cinco estilos para elegir en **Configuración** (Pergamino, Taberna, Sobrio, Mazmorra y Neón). La hoja de personaje es como la de papel: atributos, salvaciones, habilidades, ataques con sus tiradas, puntos de vida y equipo que lleva el DM durante la partida, dados de golpe, salvaciones de muerte, inspiración, personalidad, rasgos y equipo con monedas. El personaje se arma en nueve pasos, con la hoja llenándose al costado.
 5. **Voz e imágenes** (en curso): el DM lee cada respuesta en voz alta con [Piper](https://github.com/rhasspy/piper), que corre en tu PC, gratis y sin internet. Las imágenes vienen después.
 
-Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos entran desde el navegador del celular o la PC, sin instalar nada, en tu misma red o desde sus casas con un link público. Cada uno elige uno de tus personajes, ve su hoja, tira dados y le habla al DM.
+Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos se suman. En tu misma red entran desde el navegador del celular o la PC, sin instalar nada. Desde sus casas, cada uno instala la app, toca **Unirse a una partida** y pega tu invitación, como en cualquier juego online. Cada uno elige uno de tus personajes, ve su hoja, tira dados y le habla al DM.
 
 ## Cómo probarla
 
@@ -29,7 +29,17 @@ Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tu
 3. Cada participante ve el chat, su hoja (con tiradas en un clic) y una fila de dados; las tiradas las hace tu PC. Lo que escriben va al DM apenas está libre, con el nombre de quien habla ("Lira (Ana): abro la puerta"). Si el DM está pensando, el mensaje espera y sale en el turno siguiente junto con los demás. Tus mensajes salen con el nombre de tus personajes.
 4. En el panel del lobby ves quién está conectado y podés **Sacar** a alguien. El lobby se cierra con **Cerrar lobby**, al salir de la campaña o al cerrar la app. Si alguien cierra la página, vuelve a entrar con el mismo nombre y recupera su personaje.
 
-**A distancia:** en el panel del lobby tocá **Crear link**. La app abre un túnel gratuito de Cloudflare (no hace falta cuenta ni tocar el router) y te da un link como `https://palabras-al-azar.trycloudflare.com/?c=K7QM2X` para pasarles a tus amigos, que entran desde cualquier navegador, estén donde estén. La primera vez baja `cloudflared` (unos 55 MB, licencia Apache 2.0) a `%AppData%\DndAi\cloudflared`. El link cambia cada vez que lo creás y deja de andar cuando cerrás el link, el lobby o la app. Sin el código no se entra, y tras diez códigos equivocados en un minuto el lobby deja de aceptar intentos por un minuto. Son túneles de prueba de Cloudflare, sin garantía de que estén siempre disponibles: si se corta, la app avisa y creás uno nuevo.
+#### A distancia (cada uno con la app)
+
+Para que se unan desde cualquier lugar, la mesa pasa por un **servidor de salas** chico y gratis en tu cuenta de Cloudflare (`relay/`). Lo armás una sola vez, en unos cinco minutos: los pasos están en [relay/README.md](relay/README.md). Después:
+
+1. En **Configuración**, en "Jugar a distancia", pegá la dirección de tu servidor (por ejemplo `https://dndai-relay.tu-usuario.workers.dev`) y guardá.
+2. En el chat de la campaña tocá **Abrir lobby** y después **Crear invitación**. Te da un link como `https://dndai-relay.tu-usuario.workers.dev/r/K7QM2X`; pasáselo a tus amigos.
+3. Cada amigo baja el mismo `DndAi.exe`, toca **Unirse a una partida** (abajo de "+ Nueva campaña"), pega el link, elige su personaje y pone su nombre. No necesitan Claude, ni cuenta, ni configurar nada.
+4. Cada uno ve el chat, su hoja de papel con tiradas en un clic y una fila de dados; las tiradas las hace tu PC, para que nadie haga trampa. Si en su app está activada la voz, el DM les habla en su PC.
+5. Si a alguien se le corta, la app reconecta sola; si cierra la app, vuelve a unirse con la misma invitación y el mismo nombre y recupera su personaje. **Cortar** desconecta a los que están lejos y **Cerrar lobby** termina la mesa para todos. Cada invitación es nueva: al volver a abrir el lobby cambia el código.
+
+El servidor no guarda la partida ni ve tu Claude: solo pasa mensajes entre tu app y las de tus amigos. El plan gratis de Cloudflare alcanza de sobra para una mesa.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
 

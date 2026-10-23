@@ -22,7 +22,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Func<string?, string?> _findClaude;
     private readonly Action<Appearance> _applyAppearance;
     private readonly ISpeaker? _speaker;
-    private readonly Lobby.LobbyTunnelFactory? _lobbyTunnels;
+    private readonly Lobby.LobbyRelayFactory? _lobbyRelays;
+    private readonly Lobby.RemoteLobbyConnector _remoteLobbies;
 
     public MainViewModel(
         ICampaignStore store,
@@ -34,7 +35,8 @@ public sealed partial class MainViewModel : ObservableObject
         Func<string?, string?>? findClaude = null,
         Action<Appearance>? applyAppearance = null,
         ISpeaker? speaker = null,
-        Lobby.LobbyTunnelFactory? lobbyTunnels = null)
+        Lobby.LobbyRelayFactory? lobbyRelays = null,
+        Lobby.RemoteLobbyConnector? remoteLobbies = null)
     {
         _store = store;
         _campaignFactory = campaignFactory;
@@ -45,7 +47,8 @@ public sealed partial class MainViewModel : ObservableObject
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
         _applyAppearance = applyAppearance ?? (_ => { });
         _speaker = speaker;
-        _lobbyTunnels = lobbyTunnels;
+        _lobbyRelays = lobbyRelays;
+        _remoteLobbies = remoteLobbies ?? ((relay, code, ct) => Lobby.RelayRemoteLobby.ConnectAsync(relay, code, cancellationToken: ct));
         _isSidebarHidden = settings.Load().SidebarHidden;
     }
 
@@ -67,14 +70,44 @@ public sealed partial class MainViewModel : ObservableObject
     private object? _currentPage;
 
     /// <summary>Leaving a campaign closes its lobby, so nobody keeps playing a game the host is no longer in.</summary>
+    /// Leaving someone else's table the same way gives the character back to its host.
     partial void OnCurrentPageChanged(object? oldValue, object? newValue)
     {
-        if (oldValue is ChatViewModel chat && !ReferenceEquals(oldValue, newValue))
-            _ = chat.Lobby.CloseAsync();
+        if (ReferenceEquals(oldValue, newValue))
+            return;
+        _ = Leave(oldValue);
     }
 
+    private static Task Leave(object? page) => page switch
+    {
+        ChatViewModel chat => chat.Lobby.CloseAsync(),
+        RemoteTableViewModel table => table.LeaveCommand.ExecuteAsync(null),
+        JoinGameViewModel join => join.CloseAsync(),
+        _ => Task.CompletedTask,
+    };
+
     /// <summary>Called when the window closes.</summary>
-    public Task ShutdownAsync() => CurrentPage is ChatViewModel chat ? chat.Lobby.CloseAsync() : Task.CompletedTask;
+    public Task ShutdownAsync() => Leave(CurrentPage);
+
+    /// <summary>"Unirse a una partida": sit at a friend's table with the invite they sent.</summary>
+    [RelayCommand]
+    private void JoinGame()
+    {
+        if (CurrentPage is JoinGameViewModel or RemoteTableViewModel)
+            return;
+        var join = new JoinGameViewModel(_remoteLobbies, _settings, () => new NarratorViewModel(_speaker, _settings.Load));
+        join.Joined += table =>
+        {
+            table.Left += () =>
+            {
+                if (CurrentPage == table)
+                    CurrentPage = null;
+            };
+            CurrentPage = table;
+            table.Start();
+        };
+        CurrentPage = join;
+    }
 
     /// <summary>What is missing to play with the engine chosen in settings, or null when it is ready.</summary>
     [ObservableProperty]
@@ -156,7 +189,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task OpenChatAsync(Campaign campaign)
     {
         var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
-            lobbyTunnels: _lobbyTunnels);
+            lobbyRelays: _lobbyRelays);
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

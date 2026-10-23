@@ -13,7 +13,7 @@
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,16">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="{Binding Lobby.ButtonText}" Command="{Binding Lobby.TogglePanelCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores entren desde su navegador" />
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
                            VerticalAlignment="Bottom" Margin="16,0,0,4" />
                 <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
@@ -48,19 +48,20 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- Playing from afar: a public link through a free tunnel -->
+                    <!-- Playing from afar: the table goes on the room server, and friends join from their own app -->
                     <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                             Visibility="{Binding CanShareOnline, Converter={StaticResource BoolToVisibility}}">
                         <StackPanel>
                             <TextBlock Text="A DISTANCIA" Style="{StaticResource CaptionText}" />
                             <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
-                                <Button DockPanel.Dock="Right" Content="Crear link" Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="12,0,0,0"
+                                <Button DockPanel.Dock="Right" Content="Crear invitación" Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="12,0,0,0"
                                         Command="{Binding GoOnlineCommand}" />
-                                <TextBlock Text="Para los que no están en tu red: un link público y gratis que abren desde cualquier navegador, estén donde estén."
+                                <TextBlock Text="Para jugar con amigos estén donde estén: cada uno instala la app y se une con una invitación."
                                            TextWrapping="Wrap" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
                             </DockPanel>
                             <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
-                                <Button DockPanel.Dock="Right" Content="Cerrar link" Margin="8,0,0,0" Padding="12,6" Command="{Binding StopOnlineCommand}" />
+                                <Button DockPanel.Dock="Right" Content="Cortar" Margin="8,0,0,0" Padding="12,6" Command="{Binding StopOnlineCommand}"
+                                        ToolTip="Desconecta a los que se unieron desde lejos" />
                                 <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyOnlineLink" />
                                 <TextBox Text="{Binding OnlineLink, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
                             </DockPanel>

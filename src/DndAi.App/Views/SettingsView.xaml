@@ -103,6 +103,12 @@
             <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
                        Text="La voz se arma en tu PC con Piper, gratis y sin internet. La primera vez se bajan el motor y la voz (entre 80 y 130 MB)." />
 
+            <TextBlock Text="JUGAR A DISTANCIA" Style="{StaticResource SectionTitle}" Margin="0,22,0,0" />
+            <Label Content="Servidor de salas (solo lo necesita el que hostea)" />
+            <TextBox Text="{Binding RelayUrl, UpdateSourceTrigger=PropertyChanged}" ToolTip="Por ejemplo https://dndai-relay.tu-usuario.workers.dev" />
+            <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                       Text="Para que tus amigos se unan desde cualquier lugar, la mesa pasa por un servidor chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez: los pasos están en la carpeta relay del proyecto. Los que se unen no tienen que configurar nada." />
+
             <TextBlock Text="EL DUNGEON MASTER" Style="{StaticResource SectionTitle}" Margin="0,22,0,0" />
 
             <Label Content="Cómo se conecta el DM con Claude (aplica a las campañas nuevas)" />

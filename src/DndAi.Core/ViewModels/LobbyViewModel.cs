@@ -24,16 +24,16 @@ public sealed partial class LobbyViewModel : ObservableObject
     private SynchronizationContext? _context;
     private ILobbyServer? _server;
     private CancellationTokenSource? _refresh;
-    private readonly LobbyTunnelFactory? _tunnels;
-    private ILobbyTunnel? _tunnel;
+    private readonly LobbyRelayFactory? _relays;
+    private ILobbyRelay? _relay;
     private CancellationTokenSource? _goingOnline;
 
-    /// <param name="tunnels">Opens the lobby to the internet; none leaves only the local network.</param>
+    /// <param name="relays">Puts the table on the room server for players far away; none leaves only the local network.</param>
     public LobbyViewModel(Func<LobbyHost> newHost, LobbyServerFactory? servers = null, int port = LobbyServer.DefaultPort,
-        Func<int, IReadOnlyList<string>>? urls = null, LobbyTunnelFactory? tunnels = null)
+        Func<int, IReadOnlyList<string>>? urls = null, LobbyRelayFactory? relays = null)
     {
         _newHost = newHost;
-        _tunnels = tunnels;
+        _relays = relays;
         _servers = servers ?? ((host, p) => new LobbyServer(host, p));
         _port = port;
         _urls = urls ?? LobbyServer.LocalUrls;
@@ -72,10 +72,10 @@ public sealed partial class LobbyViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<string> _otherLinks = [];
 
-    /// <summary>Whether this app can give the lobby a public address.</summary>
-    public bool CanShareOnline => _tunnels is not null;
+    /// <summary>Whether this app can put the table on the room server for players far away.</summary>
+    public bool CanShareOnline => _relays is not null;
 
-    /// <summary>The address for players outside the host's network, with the code in, such as "https://….trycloudflare.com/?c=K7QM2X".</summary>
+    /// <summary>The invite for players outside the host's network, such as "https://dndai-relay.ana.workers.dev/r/K7QM2X".</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOnline))]
     private string? _onlineLink;
@@ -86,7 +86,7 @@ public sealed partial class LobbyViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(GoOnlineCommand))]
     private bool _isGoingOnline;
 
-    /// <summary>What the link to play from afar is doing: downloading, opening, or why it failed.</summary>
+    /// <summary>What the invite for players far away is doing: connecting, or why it failed.</summary>
     [ObservableProperty]
     private string? _onlineStatus;
 
@@ -105,39 +105,42 @@ public sealed partial class LobbyViewModel : ObservableObject
 
     partial void OnOnlineLinkChanged(string? value) => GoOnlineCommand.NotifyCanExecuteChanged();
 
-    private bool CanGoOnline() => _tunnels is not null && IsOpen && !IsOnline && !IsGoingOnline;
+    private bool CanGoOnline() => _relays is not null && IsOpen && !IsOnline && !IsGoingOnline;
 
     /// <summary>
-    /// Gives the open lobby a public link, so friends anywhere can join from their browser. The first time it downloads
-    /// cloudflared. The local address keeps working too.
+    /// Puts the open table on the room server set in Ajustes and gives the invite: friends anywhere open the app, tap
+    /// "Unirse a una partida" and paste it. The local address keeps working too.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanGoOnline))]
     private async Task GoOnlineAsync()
     {
-        if (_tunnels is null || _server is not { } server || Host is not { } host)
+        if (_relays is null || Host is not { } host)
             return;
+        if (_relays() is not { } relay)
+        {
+            OnlineStatus = "Falta el servidor de salas. Ponelo en Ajustes, en \"Jugar a distancia\" (se arma una sola vez, gratis).";
+            return;
+        }
         IsGoingOnline = true;
-        OnlineStatus = "Preparando el link a distancia...";
-        var tunnel = _tunnels();
+        OnlineStatus = "Conectando la mesa con el servidor de salas...";
         var cancel = new CancellationTokenSource();
         _goingOnline = cancel;
         try
         {
-            var progress = new Progress<string>(text => { if (IsGoingOnline) OnlineStatus = text; });
-            var url = await tunnel.OpenAsync(server.Port, progress, cancel.Token);
+            var invite = await relay.OpenAsync(host, cancel.Token);
             if (cancel.IsCancellationRequested || Host != host)
             {
-                await tunnel.DisposeAsync();
+                await relay.DisposeAsync();
                 return;
             }
-            _tunnel = tunnel;
-            tunnel.Dropped += OnTunnelDropped;
-            OnlineLink = $"{url}/?c={host.Code}";
-            OnlineStatus = "Pasales este link a tus amigos. Funciona mientras tengas el lobby abierto.";
+            _relay = relay;
+            relay.Dropped += OnRelayDropped;
+            OnlineLink = invite;
+            OnlineStatus = "Pasales esta invitación. Cada uno abre la app, toca \"Unirse a una partida\" y la pega. Funciona mientras tengas el lobby abierto.";
         }
         catch (Exception ex) when (ex is LobbyException or OperationCanceledException)
         {
-            await tunnel.DisposeAsync();
+            await relay.DisposeAsync();
             OnlineStatus = ex is LobbyException ? ex.Message : null;
         }
         finally
@@ -148,35 +151,35 @@ public sealed partial class LobbyViewModel : ObservableObject
         }
     }
 
-    /// <summary>Closes the public link; whoever joined through it loses the connection, the local network keeps playing.</summary>
+    /// <summary>Takes the table off the room server; whoever joined from afar loses the connection, the local network keeps playing.</summary>
     [RelayCommand]
     private async Task StopOnlineAsync()
     {
         _goingOnline?.Cancel();
-        await CloseTunnelAsync();
+        await CloseRelayAsync();
         OnlineStatus = null;
     }
 
-    private async Task CloseTunnelAsync()
+    private async Task CloseRelayAsync()
     {
-        var tunnel = _tunnel;
-        _tunnel = null;
+        var relay = _relay;
+        _relay = null;
         OnlineLink = null;
-        if (tunnel is not null)
+        if (relay is not null)
         {
-            tunnel.Dropped -= OnTunnelDropped;
-            await tunnel.DisposeAsync();
+            relay.Dropped -= OnRelayDropped;
+            await relay.DisposeAsync();
         }
     }
 
-    private void OnTunnelDropped()
+    private void OnRelayDropped()
     {
         void Drop()
         {
-            if (_tunnel is null)
+            if (_relay is null)
                 return;
-            _ = CloseTunnelAsync();
-            OnlineStatus = "El link a distancia se cortó. Tocá \"Crear link\" para abrir uno nuevo y volvé a pasarlo.";
+            _ = CloseRelayAsync();
+            OnlineStatus = "Se cortó la conexión con el servidor de salas. Tocá \"Crear invitación\" para volver a conectar; el link nuevo es distinto.";
         }
         if (_context is { } context && SynchronizationContext.Current != context)
             context.Post(_ => Drop(), null);
@@ -247,7 +250,7 @@ public sealed partial class LobbyViewModel : ObservableObject
         host.Changed -= OnHostChanged;
         host.Close();
         _goingOnline?.Cancel();
-        await CloseTunnelAsync();
+        await CloseRelayAsync();
         OnlineStatus = null;
         _refresh?.Cancel();
         _refresh = null;
