@@ -1,0 +1,48 @@
+using System.Reflection;
+
+namespace DndAi.Core.Rules;
+
+/// <summary>Markdown content shipped inside the assembly: the DM persona, the DM guides and the SRD chapters.</summary>
+public sealed class GameContent
+{
+    private const string Prefix = "DndAi.Content.";
+
+    public required string DmPersona { get; init; }
+
+    /// <summary>DM guides keyed by file name (for example "combat-rules.md"), in a stable order.</summary>
+    public required IReadOnlyList<KeyValuePair<string, string>> DmInstructions { get; init; }
+
+    /// <summary>SRD chapters keyed by file name (for example "07 combat.md"), in chapter order.</summary>
+    public required IReadOnlyList<KeyValuePair<string, string>> SrdChapters { get; init; }
+
+    private static readonly Lazy<GameContent> Embedded = new(LoadEmbedded);
+
+    public static GameContent Load() => Embedded.Value;
+
+    private static GameContent LoadEmbedded()
+    {
+        var assembly = typeof(GameContent).Assembly;
+        var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith(Prefix, StringComparison.Ordinal)).ToList();
+
+        List<KeyValuePair<string, string>> Group(string folder) =>
+            names.Where(n => n.StartsWith(Prefix + folder + ".", StringComparison.Ordinal))
+                 .OrderBy(n => n, StringComparer.Ordinal)
+                 .Select(n => KeyValuePair.Create(n[(Prefix.Length + folder.Length + 1)..], Read(assembly, n)))
+                 .ToList();
+
+        var prompts = Group("Prompts");
+        return new GameContent
+        {
+            DmPersona = prompts.Single(p => p.Key == "dm-persona.md").Value,
+            DmInstructions = Group("DmInstructions"),
+            SrdChapters = Group("Srd"),
+        };
+    }
+
+    private static string Read(Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name)!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+}

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-test-publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore DndAi.sln
+
+      - name: Build
+        run: dotnet build DndAi.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test DndAi.sln --configuration Release --no-build --logger "trx;LogFileName=results.trx"
+
+      - name: Publish Windows app
+        run: >
+          dotnet publish src/DndAi.App/DndAi.App.csproj --configuration Release --runtime win-x64
+          --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          --output publish
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: DndAi-win-x64
+          path: publish/
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: tests/**/TestResults/*.trx

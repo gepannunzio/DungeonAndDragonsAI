@@ -1,0 +1,103 @@
+using System.Text.Json;
+using DndAi.Core.Campaigns;
+using DndAi.Core.Dm;
+
+namespace DndAi.Core.Settings;
+
+public sealed record AppSettings
+{
+    /// <summary>The API key, encrypted by an <see cref="ISecretProtector"/>. Never stored in plain text.</summary>
+    public string? ProtectedApiKey { get; init; }
+
+    public string Model { get; init; } = AnthropicDmModelClient.DefaultModel;
+}
+
+/// <summary>Encrypts secrets at rest. On Windows the app uses DPAPI, which ties them to the user's account.</summary>
+public interface ISecretProtector
+{
+    string Protect(string plainText);
+
+    string Unprotect(string protectedText);
+}
+
+public interface ISettingsStore
+{
+    AppSettings Load();
+
+    void Save(AppSettings settings);
+}
+
+public sealed class JsonSettingsStore : ISettingsStore
+{
+    private readonly string _path;
+
+    public JsonSettingsStore(string path)
+    {
+        _path = path;
+    }
+
+    public static string DefaultPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DndAi", "settings.json");
+
+    public AppSettings Load()
+    {
+        if (!File.Exists(_path))
+            return new AppSettings();
+        try
+        {
+            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), JsonCampaignStore.JsonOptions) ?? new AppSettings();
+        }
+        catch (JsonException)
+        {
+            return new AppSettings();
+        }
+    }
+
+    public void Save(AppSettings settings)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path, JsonSerializer.Serialize(settings, JsonCampaignStore.JsonOptions));
+    }
+}
+
+/// <summary>Reads and writes the API key through the protector, with the ANTHROPIC_API_KEY variable as a fallback.</summary>
+public sealed class ApiKeyProvider
+{
+    private readonly ISettingsStore _store;
+    private readonly ISecretProtector _protector;
+    private readonly Func<string?> _environment;
+
+    public ApiKeyProvider(ISettingsStore store, ISecretProtector protector, Func<string?>? environment = null)
+    {
+        _store = store;
+        _protector = protector;
+        _environment = environment ?? (() => Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
+    }
+
+    public string? GetApiKey()
+    {
+        var saved = _store.Load().ProtectedApiKey;
+        if (!string.IsNullOrEmpty(saved))
+        {
+            try
+            {
+                return _protector.Unprotect(saved);
+            }
+            catch (Exception)
+            {
+                // A key encrypted for another Windows user cannot be read; fall through.
+            }
+        }
+        var env = _environment();
+        return string.IsNullOrWhiteSpace(env) ? null : env.Trim();
+    }
+
+    public void SetApiKey(string? apiKey)
+    {
+        var settings = _store.Load();
+        _store.Save(settings with
+        {
+            ProtectedApiKey = string.IsNullOrWhiteSpace(apiKey) ? null : _protector.Protect(apiKey.Trim()),
+        });
+    }
+}
