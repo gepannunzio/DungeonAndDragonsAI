@@ -28,9 +28,14 @@ public partial class App : Application
         var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), srd, ClaudeCodeDungeonMaster.DefaultWorkRoot);
         var campaigns = new CampaignFactory(content, settings, srd);
 
-        // The DM's voice: Piper and the voice are downloaded the first time they are needed.
-        var piper = new PiperInstaller(Piper.DefaultDirectory, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
-        var speaker = new PiperSpeaker(piper, new ClaudeCliRunner(), new WavPlayer(), Path.Combine(Path.GetTempPath(), "DndAi", "voz"));
+        // The DM's voice: natural voices (Supertonic) first, then the basic ones (Piper). Each engine's files are downloaded
+        // the first time one of its voices speaks.
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        var voiceTemp = Path.Combine(Path.GetTempPath(), "DndAi", "voz");
+        var player = new WavPlayer();
+        var speaker = new VoiceRouter(
+            new SupertonicSpeaker(new SupertonicInstaller(Supertonic.DefaultDirectory, http), dir => new SherpaSupertonic(dir), player, voiceTemp),
+            new PiperSpeaker(new PiperInstaller(Piper.DefaultDirectory, http), new ClaudeCliRunner(), player, voiceTemp));
 
         // Playing from afar: the room server the host deployed (relay/), set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
