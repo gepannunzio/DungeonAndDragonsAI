@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DndAi.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.1.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Content\Srd\*.md" LogicalName="DndAi.Content.Srd.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Content\DmInstructions\*.md" LogicalName="DndAi.Content.DmInstructions.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Content\Prompts\*.md" LogicalName="DndAi.Content.Prompts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DndAi.Core.Tests" />
+  </ItemGroup>
+
+</Project>

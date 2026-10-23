@@ -1,0 +1,194 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using DndAi.Core.Characters;
+using DndAi.Core.Dice;
+
+namespace DndAi.Core.ViewModels;
+
+/// <summary>A roll the sheet offers with one click, such as "Sigilo +5".</summary>
+/// <param name="Detail">A hint next to the name, such as the skill's ability ("Des").</param>
+public sealed record SheetRoll(string Name, string Label, DiceExpression Expression, bool Proficient = false, string Detail = "")
+{
+    public string ModifierText => AbilityScoreViewModel.Signed(Expression.Modifier);
+
+    /// <summary>The dice as written on paper: "1d8+3".</summary>
+    public string DiceText => CharacterSheetViewModel.Written(Expression);
+}
+
+/// <summary>An ability box: the big modifier, the score in the oval, and the check it rolls.</summary>
+public sealed record SheetAbility(string Name, string Short, int Score, SheetRoll Check)
+{
+    public string ModifierText => Check.ModifierText;
+}
+
+/// <summary>A row of the attacks table, with its attack and damage rolls.</summary>
+public sealed record SheetAttack(string Name, string Notes, SheetRoll Hit, SheetRoll Damage, string DamageType)
+{
+    public string DamageText => $"{Damage.DiceText} {DamageType}";
+}
+
+public sealed record SheetValue(string Label, string Value);
+
+/// <summary>
+/// A party member's sheet, laid out like the paper one, with a roll on every number. Players only read and roll from it;
+/// what changes in play (hit points, coins, items...) comes from the DM through <see cref="Update"/>.
+/// </summary>
+public sealed partial class CharacterSheetViewModel : ObservableObject
+{
+    public CharacterSheetViewModel(Character character)
+    {
+        _character = character;
+        Build();
+    }
+
+    private Character _character;
+
+    public Character Character => _character;
+
+    /// <summary>Shows the character as the DM left it. Every number on the sheet refreshes.</summary>
+    public void Update(Character character)
+    {
+        if (character == _character)
+            return;
+        _character = character;
+        Build();
+        OnPropertyChanged(string.Empty);
+    }
+
+    private void Build()
+    {
+        var character = _character;
+        var name = character.Name;
+        Abilities = Srd5e.AbilityNames
+            .Select(a => new SheetAbility(a.Name, a.Short, character.Abilities[a.Ability],
+                new SheetRoll(a.Name, $"{name}, prueba de {a.Name}", D20(character.Abilities.ModifierOf(a.Ability)))))
+            .ToList();
+        SavingThrows = Srd5e.AbilityNames
+            .Select(a => new SheetRoll(a.Name, $"{name}, salvación de {a.Name}", D20(character.SavingThrowModifier(a.Ability)),
+                Srd5e.ClassById(character.Class)?.SavingThrows.Contains(a.Ability) == true))
+            .ToList();
+        Skills = Srd5e.Skills
+            .OrderBy(s => s.Name, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("es"), ignoreCase: true))
+            .Select(s => new SheetRoll(s.Name, $"{name}, {s.Name}", D20(character.SkillModifier(s)), character.SkillProficiencies.Contains(s.Id),
+                Srd5e.AbilityNames.First(a => a.Ability == s.Ability).Short))
+            .ToList();
+        Initiative = new SheetRoll("Iniciativa", $"{name}, iniciativa", D20(character.Initiative));
+        var hitDie = Srd5e.ClassById(character.Class)?.HitDie ?? 8;
+        HitDie = new SheetRoll("Dado de golpe", $"{name}, dado de golpe", new DiceExpression(1, hitDie, character.Abilities.ModifierOf(Ability.Constitution)));
+        Attacks = character.Attacks()
+            .Select(a => new SheetAttack(a.Name, a.Notes,
+                new SheetRoll(a.Name, $"{name}, ataque con {a.Name.ToLowerInvariant()}", D20(a.AttackBonus)),
+                new SheetRoll(a.Name, $"{name}, daño de {a.Name.ToLowerInvariant()}", a.Damage),
+                a.DamageType))
+            .ToList();
+    }
+
+    public string Name => Character.Name;
+
+    public string RaceName => Srd5e.RaceName(Character.Race);
+
+    public string ClassAndLevel => $"{Srd5e.ClassName(Character.Class)} {Character.Level}";
+
+    public string Subtitle => $"{RaceName} · {ClassAndLevel}";
+
+    public string Background => Character.Background;
+
+    public string AlignmentName => Srd5e.AlignmentName(Character.Alignment);
+
+    public string ExperienceText => Srd5e.ExperienceForNextLevel(Character.Level) is { } next
+        ? $"{Character.Experience} / {next}"
+        : Character.Experience.ToString();
+
+    public bool IsCompanion => Character.Controller == CharacterController.Claude;
+
+    public string ControllerLabel => IsCompanion ? "Lo maneja el DM" : "Lo manejás vos";
+
+    /// <summary>Who plays the character, as written in the sheet's header.</summary>
+    public string PlayerName => IsCompanion ? "El DM" : "Vos";
+
+    public IReadOnlyList<SheetAbility> Abilities { get; private set; } = [];
+
+    public IReadOnlyList<SheetRoll> SavingThrows { get; private set; } = [];
+
+    public IReadOnlyList<SheetRoll> Skills { get; private set; } = [];
+
+    public IReadOnlyList<SheetAttack> Attacks { get; private set; } = [];
+
+    public bool HasAttacks => Attacks.Count > 0;
+
+    public SheetRoll Initiative { get; private set; } = null!;
+
+    public SheetRoll HitDie { get; private set; } = null!;
+
+    public string ProficiencyText => AbilityScoreViewModel.Signed(Character.ProficiencyBonus);
+
+    public int ArmorClass => Character.ArmorClass;
+
+    public int Speed => Character.Speed;
+
+    public int PassivePerception => Character.PassivePerception;
+
+    public int MaxHitPoints => Character.MaxHitPoints;
+
+    public int HitPoints => Character.HitPoints;
+
+    public int TemporaryHitPoints => Character.TemporaryHitPoints;
+
+    public string HitPointsText => $"{HitPoints} / {MaxHitPoints}";
+
+    public double HitPointsFraction => MaxHitPoints == 0 ? 0 : (double)HitPoints / MaxHitPoints;
+
+    public bool IsDown => HitPoints == 0;
+
+    public string HitDiceText => $"{Character.Level - Character.HitDiceUsed} de {Character.Level}d{HitDie.Expression.Sides}";
+
+    public bool Inspiration => Character.Inspiration;
+
+    public int DeathSaveSuccesses => Character.DeathSaveSuccesses;
+
+    public int DeathSaveFailures => Character.DeathSaveFailures;
+
+    public string Equipment => Character.Equipment;
+
+    public IReadOnlyList<SheetValue> Coins =>
+    [
+        new("PC", Character.Coins.Copper.ToString()),
+        new("PP", Character.Coins.Silver.ToString()),
+        new("PE", Character.Coins.Electrum.ToString()),
+        new("PO", Character.Coins.Gold.ToString()),
+        new("PPT", Character.Coins.Platinum.ToString()),
+    ];
+
+    public IReadOnlyList<string> Features => Character.Features
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public string PersonalityTraits => Character.PersonalityTraits;
+
+    public string Ideals => Character.Ideals;
+
+    public string Bonds => Character.Bonds;
+
+    public string Flaws => Character.Flaws;
+
+    public string Backstory => Character.Backstory;
+
+    /// <summary>Sets hit points from a party token on the combat board, which the DM keeps.</summary>
+    public void SetHitPoints(int hitPoints)
+    {
+        var value = Math.Clamp(hitPoints, 0, MaxHitPoints);
+        if (value != HitPoints)
+            Update(new SheetChange(Name) { HitPoints = value }.ApplyTo(Character));
+    }
+
+    internal static string Written(DiceExpression e)
+    {
+        var dice = $"{e.Count}d{e.Sides}";
+        return e.Modifier switch
+        {
+            > 0 => $"{dice}+{e.Modifier}",
+            < 0 => $"{dice}{e.Modifier}",
+            _ => dice,
+        };
+    }
+
+    private static DiceExpression D20(int modifier) => new(1, 20, modifier);
+}

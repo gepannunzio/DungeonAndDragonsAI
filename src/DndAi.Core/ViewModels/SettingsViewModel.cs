@@ -1,0 +1,228 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Dm;
+using DndAi.Core.Settings;
+using DndAi.Core.Speech;
+
+namespace DndAi.Core.ViewModels;
+
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    private readonly ISettingsStore _store;
+    private readonly ApiKeyProvider _keys;
+    private readonly Action _onClose;
+    private readonly Func<string?, string?> _findClaude;
+    private readonly Action<Appearance> _applyAppearance;
+    private readonly Appearance _savedAppearance;
+
+    /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
+    public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
+        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null)
+    {
+        _store = store;
+        _keys = keys;
+        _onClose = onClose;
+        _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
+        _applyAppearance = applyAppearance ?? (_ => { });
+        var settings = _store.Load();
+        _savedAppearance = Appearance.From(settings);
+        _theme = UiThemes.ById(settings.Theme);
+        _sheetFont = UiFonts.ById(settings.SheetFont);
+        _speaker = speaker;
+        _voiceEnabled = settings.VoiceEnabled;
+        _voice = Voices.FirstOrDefault(v => v.Id == settings.VoiceId) ?? Voices.FirstOrDefault();
+        _voiceRate = Math.Clamp(settings.VoiceRate, 0.5, 2.0);
+        _chatFont = UiFonts.ById(settings.ChatFont);
+        _model = settings.Model;
+        _engine = EngineOptions.First(o => o.Value == settings.Engine);
+        _claudeExecutablePath = settings.ClaudeExecutablePath ?? "";
+        HasApiKey = _keys.GetApiKey() is not null;
+        UpdateClaudeStatus();
+    }
+
+    public IReadOnlyList<Option<DmEngine>> EngineOptions { get; } =
+    [
+        new(DmEngine.ClaudeCode, "Claude Code (usa tu suscripción de Claude, sin API key)"),
+        new(DmEngine.Api, "API de Anthropic (API key, se paga por uso)"),
+    ];
+
+    public IReadOnlyList<Option<string>> ModelOptions { get; } =
+    [
+        new("claude-opus-5-5", "Claude Opus 5.5 (mejor narración)"),
+        new("claude-sonnet-5-5", "Claude Sonnet 5.5 (más rápido y económico)"),
+        new("claude-haiku-5-5", "Claude Haiku 5.5 (el más rápido)"),
+    ];
+
+    public IReadOnlyList<UiTheme> Themes => UiThemes.All;
+
+    [ObservableProperty]
+    private UiTheme _theme;
+
+    public IReadOnlyList<UiFont> Fonts => UiFonts.All;
+
+    private readonly ISpeaker? _speaker;
+
+    public bool HasVoice => _speaker is not null;
+
+    public IReadOnlyList<VoiceInfo> Voices => _speaker?.Voices ?? [];
+
+    [ObservableProperty]
+    private bool _voiceEnabled;
+
+    [ObservableProperty]
+    private VoiceInfo? _voice;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VoiceRateText))]
+    private double _voiceRate;
+
+    public string VoiceRateText => $"{VoiceRate:0.0}x";
+
+    /// <summary>A download in progress, or what went wrong with the voice test.</summary>
+    [ObservableProperty]
+    private string? _voiceStatus;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestVoiceCommand))]
+    private bool _isTestingVoice;
+
+    private bool CanTestVoice() => HasVoice && !IsTestingVoice;
+
+    /// <summary>Reads a line with the chosen voice and speed, before saving. The first time it downloads the voice.</summary>
+    [RelayCommand(CanExecute = nameof(CanTestVoice))]
+    private async Task TestVoiceAsync()
+    {
+        IsTestingVoice = true;
+        VoiceStatus = "Preparando la voz...";
+        if (_speaker is PiperSpeaker piper)
+            piper.Progress = new Progress<string>(message => VoiceStatus = message);
+        try
+        {
+            VoiceStatus = "Hablando...";
+            await _speaker!.SpeakAsync("La puerta de la taberna se abre con un crujido. Adentro, el fuego ilumina caras que se dan vuelta para mirarte.",
+                Voice?.Id, VoiceRate);
+            VoiceStatus = null;
+        }
+        catch (SpeechException ex)
+        {
+            VoiceStatus = ex.Message;
+        }
+        finally
+        {
+            IsTestingVoice = false;
+        }
+    }
+
+    /// <summary>The font for what is written on the character sheet.</summary>
+    [ObservableProperty]
+    private UiFont _sheetFont;
+
+    /// <summary>The font for the DM's narration and the player's lines.</summary>
+    [ObservableProperty]
+    private UiFont _chatFont;
+
+    private Appearance CurrentAppearance => new(Theme.Id, SheetFont.Id, ChatFont.Id);
+
+    partial void OnThemeChanged(UiTheme value) => _applyAppearance(CurrentAppearance);
+
+    partial void OnSheetFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
+
+    partial void OnChatFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesClaudeCode))]
+    [NotifyPropertyChangedFor(nameof(UsesApi))]
+    private Option<DmEngine> _engine;
+
+    public bool UsesClaudeCode => Engine.Value == DmEngine.ClaudeCode;
+
+    public bool UsesApi => Engine.Value == DmEngine.Api;
+
+    /// <summary>Optional path to claude.exe. Empty searches PATH and the usual install folders.</summary>
+    [ObservableProperty]
+    private string _claudeExecutablePath;
+
+    /// <summary>Where Claude Code was found, or what to do when it was not.</summary>
+    [ObservableProperty]
+    private string _claudeStatus = "";
+
+    [ObservableProperty]
+    private bool _claudeFound;
+
+    /// <summary>A new key typed by the player. Empty keeps the saved one.</summary>
+    [ObservableProperty]
+    private string _apiKey = "";
+
+    [ObservableProperty]
+    private string _model;
+
+    [ObservableProperty]
+    private bool _hasApiKey;
+
+    [ObservableProperty]
+    private string? _status;
+
+    partial void OnClaudeExecutablePathChanged(string value) => UpdateClaudeStatus();
+
+    private void UpdateClaudeStatus()
+    {
+        var path = string.IsNullOrWhiteSpace(ClaudeExecutablePath) ? null : ClaudeExecutablePath.Trim();
+        var found = _findClaude(path);
+        ClaudeFound = found is not null;
+        ClaudeStatus = found is not null
+            ? $"Claude Code encontrado: {found}"
+            : path is not null
+                ? "No existe un archivo en esa ruta."
+                : "No encontré Claude Code. Instalalo desde claude.ai/code, abrí una terminal, ejecutá \"claude\" e iniciá sesión. Si ya lo tenés, indicá la ruta a claude.exe.";
+    }
+
+    [RelayCommand]
+    private void CheckClaude() => UpdateClaudeStatus();
+
+    [RelayCommand]
+    private void Save()
+    {
+        if (!string.IsNullOrWhiteSpace(ApiKey))
+        {
+            if (!ApiKey.Trim().StartsWith("sk-ant-", StringComparison.Ordinal))
+            {
+                Status = "Esa no parece una API key de Anthropic (empiezan con \"sk-ant-\").";
+                return;
+            }
+            _keys.SetApiKey(ApiKey);
+            ApiKey = "";
+        }
+        _store.Save(_store.Load() with
+        {
+            Model = Model,
+            Engine = Engine.Value,
+            ClaudeExecutablePath = string.IsNullOrWhiteSpace(ClaudeExecutablePath) ? null : ClaudeExecutablePath.Trim(),
+            Theme = Theme.Id,
+            SheetFont = SheetFont.Id,
+            ChatFont = ChatFont.Id,
+            VoiceEnabled = VoiceEnabled,
+            VoiceId = Voice?.Id ?? new AppSettings().VoiceId,
+            VoiceRate = VoiceRate,
+        });
+        HasApiKey = _keys.GetApiKey() is not null;
+        Status = "Guardado.";
+        _onClose();
+    }
+
+    [RelayCommand]
+    private void ForgetApiKey()
+    {
+        _keys.SetApiKey(null);
+        HasApiKey = _keys.GetApiKey() is not null;
+        Status = HasApiKey ? "Se borró la key guardada; se usa la variable ANTHROPIC_API_KEY." : "Se borró la API key.";
+    }
+
+    /// <summary>Leaves without saving, and puts back the look that was saved.</summary>
+    [RelayCommand]
+    private void Cancel()
+    {
+        if (CurrentAppearance != _savedAppearance)
+            _applyAppearance(_savedAppearance);
+        _onClose();
+    }
+}

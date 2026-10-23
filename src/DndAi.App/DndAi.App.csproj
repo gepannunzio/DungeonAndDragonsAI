@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Lets the app compile on Linux/macOS build machines; it still only runs on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>DndAi.App</RootNamespace>
+    <AssemblyName>DndAi</AssemblyName>
+    <Product>D&amp;D con Claude</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Free fonts (SIL Open Font License) for the five themes; their licenses ship next to the app. -->
+    <Resource Include="Fonts\*.ttf" />
+    <None Include="Fonts\licenses\*.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DndAi.Core\DndAi.Core.csproj" />
+  </ItemGroup>
+
+</Project>

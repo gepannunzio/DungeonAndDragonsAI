@@ -1,0 +1,16 @@
+<Application x:Class="DndAi.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Replaced at startup by the saved theme (see ThemeManager). -->
+                <ResourceDictionary Source="pack://application:,,,/Themes/Palettes/Taberna.xaml" />
+                <ResourceDictionary Source="Themes/Base.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- The player's fonts for the sheet and the chat. ThemeManager sets them at startup and when a theme or font changes. -->
+            <FontFamily x:Key="SheetFont">Segoe Print</FontFamily>
+            <FontFamily x:Key="ChatFont">Georgia</FontFamily>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

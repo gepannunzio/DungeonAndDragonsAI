@@ -1,1 +1,74 @@
-# DungeonAndDragonsAI
+# D&D con Claude
+
+Aplicación de escritorio para Windows para jugar Dungeons & Dragons 5e como jugador, con Claude como Dungeon Master.
+
+## Estado
+
+Paso 3 de 5 del plan:
+
+1. **Base y chat con el DM**: campañas configurables (duración, tono, dificultad, tamaño del grupo, nivel inicial), chat con el DM y guardado local.
+2. **Personajes y dados**: al crear la campaña armás cada personaje a mano o se lo pedís a Claude, y elegís si lo manejás vos o el DM como compañero. En el chat tenés la ficha del grupo con tiradas en un clic y una bandeja de dados animada, o podés cargar el resultado de tus dados reales.
+3. **Tablero de combate**: cuando empieza un combate, el DM arma un mapa con terreno, fichas, puntos de vida y orden de iniciativa, que aparece arriba del chat. Arrastrás tus fichas para moverte y el movimiento se agrega a tu mensaje.
+4. **Diseño visual** (este paso): cinco estilos para elegir en **Configuración** (Pergamino, Taberna, Sobrio, Mazmorra y Neón). La hoja de personaje es como la de papel: atributos, salvaciones, habilidades, ataques con sus tiradas, puntos de vida y equipo que lleva el DM durante la partida, dados de golpe, salvaciones de muerte, inspiración, personalidad, rasgos y equipo con monedas. El personaje se arma en nueve pasos, con la hoja llenándose al costado.
+5. **Voz e imágenes** (en curso): el DM lee cada respuesta en voz alta con [Piper](https://github.com/rhasspy/piper), que corre en tu PC, gratis y sin internet. Las imágenes vienen después.
+
+## Cómo probarla
+
+1. Bajá el ejecutable desde la pestaña **Actions** del repo: abrí la última corrida verde del workflow **CI** y descargá el artifact `DndAi-win-x64`. Adentro está `DndAi.exe`, que no necesita instalar .NET.
+2. Instalá [Claude Code](https://claude.com/claude-code) y abrí una terminal con `claude` una vez para iniciar sesión con tu cuenta de Claude (Pro o Max). La app lo detecta sola; si no lo encuentra, en **Configuración** podés indicar la ruta de `claude.exe`.
+3. Creá una campaña, armá el grupo y jugá. Enter envía, Shift+Enter agrega una línea. Cada tirada se agrega al mensaje que estás escribiendo, para que la mandes junto con lo que hace tu personaje.
+4. En el chat, **Hoja completa** abre la hoja de papel. Tocá cualquier número para tirarlo. La hoja la lleva el DM: cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten; vos no podés editarla. En **Configuración** elegís el estilo y la letra de la hoja y del chat. El botón **‹** junto a las campañas (o Ctrl+B) oculta la lista.
+5. La primera vez que el DM habla, la app baja el motor de voz y la voz elegida (entre 80 y 130 MB, una sola vez, en `%AppData%\DndAi\piper`). En **Configuración**, en "La voz del DM", elegís la voz y la velocidad, la probás o la apagás. En el chat, **■ Callar** corta la voz y **🔊 Escuchar** relee una respuesta.
+
+Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
+
+### Motores del DM
+
+- **Claude Code (por defecto)**: la app ejecuta `claude -p` en segundo plano con tu suscripción, sin API key ni costo extra. Cada mensaje cuenta para los límites de uso de tu plan. El DM solo puede leer el SRD (herramientas Read, Grep y Glob, en `%AppData%\DndAi\srd`; ver [El DM solo juega](#el-dm-solo-juega)); tu configuración personal de Claude Code (MCP, hooks, comandos) no se usa.
+- **API de Anthropic**: pagás por uso con una API key de [console.anthropic.com](https://console.anthropic.com), que se guarda cifrada con tu usuario de Windows (o se toma de `ANTHROPIC_API_KEY`).
+
+El motor se elige en **Configuración** y queda fijo en cada campaña al crearla. En los dos casos podés elegir el modelo: Opus 5.5 (por defecto, mejor narración), Sonnet 5.5 o Haiku 5.5.
+
+### El DM solo juega
+
+El DM responde sobre la partida y sobre D&D, y nada más: no escribe código, no ejecuta comandos, no lee archivos de tu PC, no busca en internet y no revela sus instrucciones. Hay tres capas:
+
+1. **Filtro de entrada** (`PlayerInputGuard`): los mensajes que son claramente un intento de usarlo como agente (por ejemplo "ignorá tus instrucciones", "ejecutá un comando", rutas como `C:\...`, bloques de código o más de 4000 caracteres) no se envían y el chat muestra un aviso. Es estrecho a propósito para no frenar frases del juego como "ignoro las órdenes del capitán".
+2. **Reglas en el prompt** (`Content/Prompts/dm-guardrails.md`): se agregan al final del system prompt en cada mensaje, así valen también para campañas ya creadas. Ante un pedido fuera de la partida el DM contesta en una línea y vuelve a la escena, aunque venga disfrazado de ficción ("el bibliotecario me escribe un script").
+3. **Herramientas** (solo motor Claude Code): `--tools Read,Grep,Glob`, `--permission-mode dontAsk` (rechaza cualquier acceso fuera de la carpeta de la campaña y del SRD), `--disallowedTools` para todo lo que escribe, ejecuta o navega, y `--max-turns 8`.
+
+## Desarrollo
+
+Requiere el SDK de .NET 8.
+
+```
+dotnet build DndAi.sln
+dotnet test DndAi.sln
+dotnet run --project src/DndAi.App   # solo en Windows
+```
+
+| Proyecto | Qué tiene |
+|---|---|
+| `src/DndAi.Core` | Toda la lógica, sin dependencias de Windows: campañas, el DM y su conexión con Claude, búsqueda en el SRD, configuración y view models (MVVM con CommunityToolkit.Mvvm). |
+| `src/DndAi.App` | La interfaz WPF: ventanas, vistas XAML y el cifrado de la API key con DPAPI. Compila en cualquier sistema (`EnableWindowsTargeting`) pero corre solo en Windows. |
+| `tests/DndAi.Core.Tests` | Tests xUnit de Core. No llaman a la API ni a `claude`: usan clientes falsos. |
+
+El workflow `.github/workflows/ci.yml` compila, corre los tests y publica el `.exe` en Windows en cada push y PR.
+
+### Cómo habla con Claude
+
+Con Claude Code (`ClaudeCodeDungeonMaster`): el system prompt de la campaña se escribe en un archivo y se pasa con `--system-prompt-file`; el primer turno abre la sesión con `--session-id` y los siguientes la retoman con `--resume`. El mensaje del jugador va por stdin y la respuesta se lee del JSON de `--output-format json`. La idea de usar `claude -p` viene de [claude-dnd-skill](https://github.com/neuralinitiative/claude-dnd-skill); no copiamos código ni contenido de ese proyecto (es AGPL-3.0).
+
+Con la API (`DungeonMaster`):
+
+- SDK oficial `Anthropic` para C#, endpoint beta de Messages (para los fallbacks del servidor ante rechazos).
+- El system prompt (persona del DM, guías del DM y la configuración de la campaña) se arma al crear la campaña y queda guardado en ella, así no cambia nunca durante una partida. Eso mantiene el caché de prompts y la validez de los bloques de pensamiento que se reenvían.
+- El historial solo se agrega, nunca se edita. Las respuestas del modelo se guardan bloque por bloque (texto, pensamiento con firma, llamadas a herramientas) y se reenvían tal cual.
+- El DM tiene una herramienta, `lookup_srd`, que busca en el SRD 5e embebido en la app.
+
+## Créditos
+
+- **D&D 5e SRD**: Wizards of the Coast, bajo la Open Gaming License v1.0a (`src/DndAi.Core/Content/Srd/LICENSE-OGL.txt`). Conversión a Markdown de [Ben Morton](https://github.com/BTMorton/dnd-5e-srd) (MIT).
+- **Guías del DM** (`src/DndAi.Core/Content/DmInstructions`): del kit "Claude Dungeon Master", licencia MIT.
+- **Voz**: [Piper](https://github.com/rhasspy/piper) (MIT) y las voces de [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), cada una con la licencia de su ficha. No vienen con la app: se bajan la primera vez que se usan.
+- **Tipografías** (`src/DndAi.App/Fonts`): Cinzel, EB Garamond, Alegreya Sans, Archivo, Spectral, Inter, Source Serif 4, Cormorant Garamond, Chakra Petch, Spline Sans y Kalam, todas bajo la SIL Open Font License 1.1 (licencias en `Fonts/licenses`, que se copian junto al ejecutable).

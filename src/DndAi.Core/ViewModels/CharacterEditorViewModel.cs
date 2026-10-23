@@ -1,0 +1,741 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Campaigns;
+using DndAi.Core.Characters;
+using DndAi.Core.Dice;
+using DndAi.Core.Dm;
+
+namespace DndAi.Core.ViewModels;
+
+/// <summary>An ability on the creation sheet: the score the player assigns plus what the race adds.</summary>
+public sealed partial class AbilityScoreViewModel : ObservableObject
+{
+    public AbilityScoreViewModel(Ability ability, string name, string shortName, int baseScore)
+    {
+        Ability = ability;
+        Name = name;
+        ShortName = shortName;
+        _baseScore = baseScore;
+    }
+
+    public Ability Ability { get; }
+
+    public string Name { get; }
+
+    public string ShortName { get; }
+
+    /// <summary>The number from the array, the dice or the player's own choice.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Score), nameof(ModifierText))]
+    private int _baseScore;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Score), nameof(ModifierText), nameof(BonusText))]
+    private int _racialBonus;
+
+    /// <summary>One the class leans on, marked with a star.</summary>
+    [ObservableProperty]
+    private bool _isKey;
+
+    /// <summary>Picked as the first half of a swap.</summary>
+    [ObservableProperty]
+    private bool _isSwapSource;
+
+    public int Score => BaseScore + RacialBonus;
+
+    public string ModifierText => Signed(AbilityScores.Modifier(Score));
+
+    public string BonusText => RacialBonus == 0 ? "" : $"{Signed(RacialBonus)} raza = {Score}";
+
+    internal static string Signed(int value) => value >= 0 ? $"+{value}" : value.ToString();
+}
+
+public sealed partial class SkillChoiceViewModel : ObservableObject
+{
+    public SkillChoiceViewModel(Srd5e.SkillInfo skill)
+    {
+        Skill = skill;
+    }
+
+    public Srd5e.SkillInfo Skill { get; }
+
+    public string Label => $"{Skill.Name} ({Srd5e.AbilityNames.First(a => a.Ability == Skill.Ability).Short})";
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    /// <summary>One of the skills the class can choose from at level 1.</summary>
+    [ObservableProperty]
+    private bool _isClassOption;
+}
+
+/// <summary>A race card on the race step.</summary>
+public sealed record RaceChoice(string Value, string Label, int Speed, string Bonuses, IReadOnlyList<string> Traits);
+
+/// <summary>A class card on the class step.</summary>
+public sealed record ClassChoice(string Value, string Label, string HitDie, string KeyAbility, string Summary, string SavingThrows, IReadOnlyList<string> Features);
+
+/// <summary>One set of 4d6, best three kept.</summary>
+public sealed record AbilityRollResult(int Total, IReadOnlyList<int> Kept, int Dropped, string AssignedTo)
+{
+    public string KeptText => string.Join(" ", Kept);
+}
+
+public enum CreationStepKind
+{
+    Idea,
+    Race,
+    Class,
+    Abilities,
+    Background,
+    Skills,
+    Equipment,
+    Personality,
+    Review,
+}
+
+/// <summary>A step in the creation rail, with what was chosen so far.</summary>
+public sealed partial class CreationStepViewModel : ObservableObject
+{
+    public CreationStepViewModel(CreationStepKind kind, int number, string title, string heading, string intro)
+    {
+        Kind = kind;
+        Number = number;
+        Title = title;
+        Heading = heading;
+        Intro = intro;
+    }
+
+    /// <summary>The page title, such as "Elegí tu clase".</summary>
+    public string Heading { get; }
+
+    /// <summary>One or two sentences that explain the step to someone new to the game.</summary>
+    public string Intro { get; }
+
+    public string NumberText => $"PASO {Number} DE 9";
+
+    public CreationStepKind Kind { get; }
+
+    public int Number { get; }
+
+    public string Title { get; }
+
+    [ObservableProperty]
+    private bool _isCurrent;
+
+    [ObservableProperty]
+    private bool _isDone;
+
+    [ObservableProperty]
+    private string _summary = "";
+}
+
+/// <summary>One party slot in the new campaign form, filled in step by step like a paper sheet, by hand or by Claude.</summary>
+public sealed partial class CharacterEditorViewModel : ObservableObject
+{
+    /// <summary>Where each class puts its best scores, best first.</summary>
+    private static readonly Dictionary<string, Ability[]> AbilityPriority = new()
+    {
+        ["barbarian"] = [Ability.Strength, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Charisma, Ability.Intelligence],
+        ["bard"] = [Ability.Charisma, Ability.Dexterity, Ability.Constitution, Ability.Wisdom, Ability.Intelligence, Ability.Strength],
+        ["cleric"] = [Ability.Wisdom, Ability.Constitution, Ability.Strength, Ability.Charisma, Ability.Dexterity, Ability.Intelligence],
+        ["druid"] = [Ability.Wisdom, Ability.Constitution, Ability.Dexterity, Ability.Intelligence, Ability.Charisma, Ability.Strength],
+        ["fighter"] = [Ability.Strength, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Charisma, Ability.Intelligence],
+        ["monk"] = [Ability.Dexterity, Ability.Wisdom, Ability.Constitution, Ability.Strength, Ability.Intelligence, Ability.Charisma],
+        ["paladin"] = [Ability.Strength, Ability.Charisma, Ability.Constitution, Ability.Wisdom, Ability.Dexterity, Ability.Intelligence],
+        ["ranger"] = [Ability.Dexterity, Ability.Wisdom, Ability.Constitution, Ability.Strength, Ability.Intelligence, Ability.Charisma],
+        ["rogue"] = [Ability.Dexterity, Ability.Constitution, Ability.Intelligence, Ability.Wisdom, Ability.Charisma, Ability.Strength],
+        ["sorcerer"] = [Ability.Charisma, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Intelligence, Ability.Strength],
+        ["warlock"] = [Ability.Charisma, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Intelligence, Ability.Strength],
+        ["wizard"] = [Ability.Intelligence, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Charisma, Ability.Strength],
+    };
+
+    /// <summary>Common backgrounds, offered as quick picks; any text works.</summary>
+    public IReadOnlyList<string> BackgroundIdeas { get; } =
+        ["Acólito", "Soldado", "Criminal", "Sabio", "Noble", "Forastero", "Artesano", "Artista", "Ermitaño", "Héroe del pueblo", "Huérfano", "Marinero"];
+
+    private readonly ICharacterGeneratorFactory _generators;
+    private readonly DiceRoller _roller;
+    private readonly Func<CampaignSettings> _campaign;
+    private readonly Func<IReadOnlyList<Character>> _otherMembers;
+    private bool _hitPointsEdited;
+    private bool _featuresEdited;
+    private bool _settingDerived;
+    private bool _loading;
+
+    /// <param name="campaign">The campaign settings as currently filled in.</param>
+    /// <param name="otherMembers">The rest of the party, so Claude can complement it.</param>
+    public CharacterEditorViewModel(int number, ICharacterGeneratorFactory generators, DiceRoller roller,
+        Func<CampaignSettings> campaign, Func<IReadOnlyList<Character>> otherMembers, CharacterController controller)
+    {
+        Number = number;
+        _generators = generators;
+        _roller = roller;
+        _campaign = campaign;
+        _otherMembers = otherMembers;
+
+        RaceOptions = Srd5e.Races
+            .Select(r => new RaceChoice(r.Id, r.Name, r.Speed, Srd5e.RacialBonusText(r.Id), Srd5e.RaceTraits.GetValueOrDefault(r.Id) ?? []))
+            .ToList();
+        ClassOptions = Srd5e.Classes
+            .Select(c => new ClassChoice(c.Id, c.Name, $"d{c.HitDie}",
+                Srd5e.AbilityNames.First(a => a.Ability == Srd5e.ClassBlurbs[c.Id].KeyAbility).Short,
+                Srd5e.ClassBlurbs[c.Id].Summary,
+                string.Join(" y ", c.SavingThrows.Select(Srd5e.AbilityName)),
+                Srd5e.ClassFeatures.GetValueOrDefault(c.Id) ?? []))
+            .ToList();
+        Abilities = new(Srd5e.AbilityNames.Select(a => new AbilityScoreViewModel(a.Ability, a.Name, a.Short, 10)));
+        Skills = new(Srd5e.Skills.Select(s => new SkillChoiceViewModel(s)));
+        Steps =
+        [
+            new(CreationStepKind.Idea, 1, "Idea", "¿Quién es?",
+                "Ponele nombre y contá la idea en una frase. Podés dejar que Claude arme todo con eso, o seguir paso a paso."),
+            new(CreationStepKind.Race, 2, "Raza", "Elegí tu raza",
+                "La raza suma puntos a tus atributos, marca tu velocidad y te da algunos rasgos."),
+            new(CreationStepKind.Class, 3, "Clase", "Elegí tu clase",
+                "La clase define cómo peleás, cuánta vida tenés y qué sabés hacer."),
+            new(CreationStepKind.Abilities, 4, "Atributos", "Tus atributos",
+                "Seis números que dicen qué tan fuerte, ágil o sabio sos. Tirá los dados como en la mesa o usá el arreglo estándar."),
+            new(CreationStepKind.Background, 5, "Trasfondo", "De dónde venís",
+                "Qué hacías antes de la aventura y cómo ves el mundo."),
+            new(CreationStepKind.Skills, 6, "Habilidades", "Tus habilidades",
+                "En lo que sos competente: sumás tu bonificador de competencia a esas tiradas."),
+            new(CreationStepKind.Equipment, 7, "Equipo", "Tu equipo",
+                "Lo que llevás encima. Las armas que escribas aparecen solas en la tabla de ataques."),
+            new(CreationStepKind.Personality, 8, "Personalidad", "Tu personalidad",
+                "Rasgos, ideales, vínculos y defectos: lo que el DM usa para meterte en problemas."),
+            new(CreationStepKind.Review, 9, "Revisar", "Revisá la hoja",
+                "Así queda tu personaje. Corregí lo que quieras antes de empezar."),
+        ];
+        _currentStep = Steps[0];
+
+        foreach (var ability in Abilities)
+            ability.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(AbilityScoreViewModel.BaseScore))
+                    UpdateRacialBonuses();
+                else if (e.PropertyName == nameof(AbilityScoreViewModel.Score))
+                    OnSheetChanged();
+            };
+        foreach (var skill in Skills)
+            skill.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SkillChoiceViewModel.IsSelected))
+                {
+                    OnPropertyChanged(nameof(SkillCountText));
+                    OnSheetChanged();
+                }
+            };
+
+        _race = RaceOptions.First(r => r.Value == "human");
+        _class = ClassOptions.First(c => c.Value == "fighter");
+        _controller = ControllerOptions.First(o => o.Value == controller);
+        _preview = new CharacterSheetViewModel(ToCharacter());
+        UseStandardArray();
+        UpdateClassOptions();
+        UpdateDerived();
+        UpdateSteps();
+        PropertyChanged += OnOwnPropertyChanged;
+    }
+
+    public int Number { get; }
+
+    public string Heading => $"Personaje {Number}";
+
+    /// <summary>The tab label in the party bar: "1 · Bram".</summary>
+    public string TabLabel => string.IsNullOrWhiteSpace(Name) ? $"{Number} · Sin nombre" : $"{Number} · {Name.Trim()}";
+
+    public IReadOnlyList<RaceChoice> RaceOptions { get; }
+
+    public IReadOnlyList<ClassChoice> ClassOptions { get; }
+
+    public IReadOnlyList<Srd5e.AlignmentInfo> AlignmentOptions => Srd5e.Alignments;
+
+    public IReadOnlyList<Option<CharacterController>> ControllerOptions { get; } =
+    [
+        new(CharacterController.Player, "Lo manejo yo"),
+        new(CharacterController.Claude, "Compañero del DM"),
+    ];
+
+    public ObservableCollection<AbilityScoreViewModel> Abilities { get; }
+
+    public ObservableCollection<SkillChoiceViewModel> Skills { get; }
+
+    public IReadOnlyList<CreationStepViewModel> Steps { get; }
+
+    /// <summary>The last 4d6 rolls, highest first, so the player sees the dice.</summary>
+    public ObservableCollection<AbilityRollResult> RollResults { get; } = [];
+
+    [ObservableProperty]
+    private CreationStepViewModel _currentStep;
+
+    /// <summary>The sheet as it would look now, shown next to the steps.</summary>
+    [ObservableProperty]
+    private CharacterSheetViewModel _preview;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TabLabel))]
+    private string _name = "";
+
+    [ObservableProperty]
+    private RaceChoice _race;
+
+    [ObservableProperty]
+    private ClassChoice _class;
+
+    [ObservableProperty]
+    private Option<CharacterController> _controller;
+
+    [ObservableProperty]
+    private string _background = "";
+
+    [ObservableProperty]
+    private Srd5e.AlignmentInfo? _alignment;
+
+    [ObservableProperty]
+    private int _maxHitPoints;
+
+    [ObservableProperty]
+    private int _armorClass = 10;
+
+    [ObservableProperty]
+    private string _equipment = "";
+
+    [ObservableProperty]
+    private int _gold;
+
+    [ObservableProperty]
+    private string _backstory = "";
+
+    [ObservableProperty]
+    private string _personalityTraits = "";
+
+    [ObservableProperty]
+    private string _ideals = "";
+
+    [ObservableProperty]
+    private string _bonds = "";
+
+    [ObservableProperty]
+    private string _flaws = "";
+
+    /// <summary>Racial traits and class features, one per line. Follows the race and class until the player edits it.</summary>
+    [ObservableProperty]
+    private string _features = "";
+
+    /// <summary>The idea passed to Claude when it creates the character.</summary>
+    [ObservableProperty]
+    private string _concept = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(RollAbilitiesCommand), nameof(UseStandardArrayCommand))]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string? _status;
+
+    [ObservableProperty]
+    private bool _hasRolls;
+
+    public ObservableCollection<string> Problems { get; } = [];
+
+    public bool IsLastStep => CurrentStep.Kind == CreationStepKind.Review;
+
+    public bool IsFirstStep => CurrentStep.Number == 1;
+
+    public string NextStepLabel => IsLastStep ? "" : $"Siguiente: {Steps[CurrentStep.Number].Title}";
+
+    public string SkillHint
+    {
+        get
+        {
+            var cls = Srd5e.ClassById(Class.Value);
+            return cls is null ? "" : $"{cls.Name}: elegí {cls.SkillChoices} de las marcadas, más 2 de tu trasfondo.";
+        }
+    }
+
+    public string SkillCountText
+    {
+        get
+        {
+            var expected = (Srd5e.ClassById(Class.Value)?.SkillChoices ?? 2) + 2;
+            return $"Elegiste {Skills.Count(s => s.IsSelected)} de {expected}.";
+        }
+    }
+
+    public string RaceBonusHint => Race.Value == "human" ? "Humano: +1 a todos los atributos, ya sumado."
+        : $"{Race.Label}: {Srd5e.RacialBonusText(Race.Value)}, ya sumado.";
+
+    /// <summary>The weapons found in the equipment, as attacks.</summary>
+    public IReadOnlyList<SheetAttack> DetectedAttacks => Preview.Attacks;
+
+    partial void OnCurrentStepChanged(CreationStepViewModel value)
+    {
+        UpdateSteps();
+        OnPropertyChanged(nameof(IsLastStep));
+        OnPropertyChanged(nameof(IsFirstStep));
+        OnPropertyChanged(nameof(NextStepLabel));
+        if (value.Kind == CreationStepKind.Review)
+            UpdateProblems();
+    }
+
+    partial void OnRaceChanged(RaceChoice value)
+    {
+        UpdateRacialBonuses();
+        UpdateDerived();
+        OnPropertyChanged(nameof(RaceBonusHint));
+    }
+
+    partial void OnClassChanged(ClassChoice value)
+    {
+        UpdateClassOptions();
+        UpdateDerived();
+        OnPropertyChanged(nameof(SkillHint));
+        OnPropertyChanged(nameof(SkillCountText));
+    }
+
+    partial void OnMaxHitPointsChanged(int value)
+    {
+        if (!_settingDerived)
+            _hitPointsEdited = true;
+    }
+
+    partial void OnFeaturesChanged(string value)
+    {
+        if (!_settingDerived)
+            _featuresEdited = true;
+    }
+
+    private static readonly HashSet<string> NotSheetProperties =
+        [nameof(Preview), nameof(DetectedAttacks), nameof(Status), nameof(IsBusy), nameof(CurrentStep), nameof(IsLastStep), nameof(IsFirstStep),
+         nameof(NextStepLabel), nameof(Concept), nameof(HasRolls), nameof(TabLabel), nameof(SkillHint), nameof(SkillCountText), nameof(RaceBonusHint)];
+
+    private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is { } name && !NotSheetProperties.Contains(name))
+            OnSheetChanged();
+    }
+
+    /// <summary>Redraws the preview and the rail after any change to the sheet.</summary>
+    private void OnSheetChanged()
+    {
+        if (_loading || Steps is null)
+            return;
+        Preview = new CharacterSheetViewModel(ToCharacter());
+        OnPropertyChanged(nameof(DetectedAttacks));
+        UpdateSteps();
+        if (CurrentStep.Kind == CreationStepKind.Review)
+            UpdateProblems();
+    }
+
+    private void UpdateSteps()
+    {
+        foreach (var step in Steps)
+        {
+            step.IsCurrent = step == CurrentStep;
+            step.IsDone = step.Number < CurrentStep.Number;
+            step.Summary = step.Kind switch
+            {
+                CreationStepKind.Idea => Name.Trim(),
+                CreationStepKind.Race => Race.Label,
+                CreationStepKind.Class => Class.Label,
+                CreationStepKind.Abilities => string.Join(" · ", Abilities.OrderByDescending(a => a.Score).Take(2).Select(a => $"{a.ShortName} {a.Score}")),
+                CreationStepKind.Background => Background.Trim(),
+                CreationStepKind.Skills => $"{Skills.Count(s => s.IsSelected)} elegidas",
+                CreationStepKind.Equipment => $"CA {ArmorClass}",
+                CreationStepKind.Personality => string.IsNullOrWhiteSpace(PersonalityTraits + Ideals + Bonds + Flaws + Backstory) ? "" : "Escrita",
+                _ => "",
+            };
+        }
+    }
+
+    private void UpdateProblems()
+    {
+        Problems.Clear();
+        foreach (var problem in ToCharacter().Validate())
+            Problems.Add(problem);
+        var expected = (Srd5e.ClassById(Class.Value)?.SkillChoices ?? 2) + 2;
+        var chosen = Skills.Count(s => s.IsSelected);
+        if (chosen != expected)
+            Problems.Add($"Tenés {chosen} habilidades y lo normal son {expected}. Podés seguir igual.");
+    }
+
+    private void UpdateClassOptions()
+    {
+        var options = Srd5e.ClassById(Class.Value)?.SkillOptions ?? [];
+        foreach (var skill in Skills)
+            skill.IsClassOption = options.Contains(skill.Skill.Id);
+        var key = AbilityPriority.GetValueOrDefault(Class.Value)?.Take(2).ToHashSet() ?? [];
+        foreach (var ability in Abilities)
+            ability.IsKey = key.Contains(ability.Ability);
+    }
+
+    private void UpdateRacialBonuses()
+    {
+        var bonuses = Srd5e.RacialBonuses(Race.Value, BaseScores());
+        foreach (var ability in Abilities)
+            ability.RacialBonus = bonuses[ability.Ability];
+        UpdateDerived();
+    }
+
+    /// <summary>Hit points and features follow the class, race, level and Constitution until the player types their own.</summary>
+    private void UpdateDerived()
+    {
+        _settingDerived = true;
+        if (!_hitPointsEdited)
+            MaxHitPoints = Srd5e.SuggestedHitPoints(Class.Value, Level, Score(Ability.Constitution));
+        if (!_featuresEdited)
+            Features = Srd5e.DefaultFeatures(Race.Value, Class.Value);
+        _settingDerived = false;
+    }
+
+    private AbilityScores BaseScores()
+    {
+        var scores = AbilityScores.Average;
+        foreach (var ability in Abilities)
+            scores = scores.With(ability.Ability, ability.BaseScore);
+        return scores;
+    }
+
+    /// <summary>Recomputes hit points from the class, level and Constitution.</summary>
+    [RelayCommand]
+    private void SuggestHitPoints()
+    {
+        _hitPointsEdited = false;
+        UpdateDerived();
+    }
+
+    /// <summary>Puts back the race's traits and the class's features.</summary>
+    [RelayCommand]
+    private void ResetFeatures()
+    {
+        _featuresEdited = false;
+        UpdateDerived();
+    }
+
+    private int Level => Math.Clamp(_campaign().StartingLevel, 1, 20);
+
+    private int Score(Ability ability) => Abilities.First(a => a.Ability == ability).Score;
+
+    private bool CanChangeScores() => !IsBusy;
+
+    /// <summary>Places 15, 14, 13, 12, 10 and 8 where the class needs them most.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeScores))]
+    private void UseStandardArray()
+    {
+        Assign(Srd5e.StandardArray);
+        RollResults.Clear();
+        HasRolls = false;
+    }
+
+    /// <summary>Rolls 4d6 six times, keeps the best three of each, and puts the totals where the class needs them most.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeScores))]
+    private void RollAbilities()
+    {
+        var rolls = Enumerable.Range(0, 6).Select(_ => _roller.Roll(DiceExpression.Parse("4d6kh3"))).OrderByDescending(r => r.Total).ToList();
+        var order = Priority();
+        RollResults.Clear();
+        for (var i = 0; i < rolls.Count; i++)
+        {
+            var dropped = rolls[i].Rolls.Min();
+            var kept = rolls[i].Rolls.OrderByDescending(r => r).Take(3).ToList();
+            RollResults.Add(new AbilityRollResult(rolls[i].Total, kept, dropped, Srd5e.AbilityNames.First(a => a.Ability == order[i]).Short));
+        }
+        Assign(rolls.Select(r => r.Total).ToList());
+        HasRolls = true;
+    }
+
+    private Ability[] Priority() => AbilityPriority.GetValueOrDefault(Class.Value) ?? Enum.GetValues<Ability>();
+
+    /// <summary>Gives the scores, highest first, to the abilities the class needs most.</summary>
+    private void Assign(IReadOnlyList<int> scores)
+    {
+        var order = Priority();
+        var sorted = scores.OrderByDescending(s => s).ToList();
+        _loading = true;
+        for (var i = 0; i < order.Length; i++)
+            Abilities.First(a => a.Ability == order[i]).BaseScore = sorted[i];
+        _loading = false;
+        UpdateRacialBonuses();
+        OnSheetChanged();
+    }
+
+    /// <summary>Click one ability, then another, to swap their scores, like moving numbers around on paper.</summary>
+    [RelayCommand]
+    private void Swap(AbilityScoreViewModel? ability)
+    {
+        if (ability is null)
+            return;
+        var source = Abilities.FirstOrDefault(a => a.IsSwapSource);
+        if (source is null)
+        {
+            ability.IsSwapSource = true;
+            return;
+        }
+        source.IsSwapSource = false;
+        if (source == ability)
+            return;
+        _loading = true;
+        (source.BaseScore, ability.BaseScore) = (ability.BaseScore, source.BaseScore);
+        _loading = false;
+        UpdateRacialBonuses();
+        OnSheetChanged();
+    }
+
+    [RelayCommand]
+    private void PickBackground(string? background)
+    {
+        if (!string.IsNullOrWhiteSpace(background))
+            Background = background;
+    }
+
+    [RelayCommand]
+    private void PickRace(RaceChoice? race)
+    {
+        if (race is not null)
+            Race = race;
+    }
+
+    [RelayCommand]
+    private void PickClass(ClassChoice? cls)
+    {
+        if (cls is not null)
+            Class = cls;
+    }
+
+    [RelayCommand]
+    private void GoToStep(CreationStepViewModel? step)
+    {
+        if (step is not null)
+            CurrentStep = step;
+    }
+
+    [RelayCommand]
+    private void NextStep()
+    {
+        if (!IsLastStep)
+            CurrentStep = Steps[CurrentStep.Number];
+    }
+
+    [RelayCommand]
+    private void PreviousStep()
+    {
+        if (!IsFirstStep)
+            CurrentStep = Steps[CurrentStep.Number - 2];
+    }
+
+    private bool CanGenerate() => !IsBusy;
+
+    /// <summary>Asks Claude to fill in the whole sheet from the concept, then shows the review step.</summary>
+    [RelayCommand(CanExecute = nameof(CanGenerate))]
+    private async Task GenerateAsync()
+    {
+        var (generator, problem) = _generators.CreateGenerator();
+        if (generator is null)
+        {
+            Status = problem;
+            return;
+        }
+
+        IsBusy = true;
+        Status = "Claude está creando el personaje...";
+        try
+        {
+            var character = await generator.GenerateAsync(new CharacterRequest(_campaign(), Concept, Controller.Value, _otherMembers()));
+            Load(character);
+            Status = "Listo. Revisá la hoja y cambiá lo que quieras.";
+            CurrentStep = Steps[^1];
+        }
+        catch (DmModelException ex)
+        {
+            Status = ex.Message;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Status = $"Algo falló: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void Load(Character character)
+    {
+        _loading = true;
+        Name = character.Name;
+        Race = RaceOptions.FirstOrDefault(o => o.Value == character.Race) ?? Race;
+        Class = ClassOptions.FirstOrDefault(o => o.Value == character.Class) ?? Class;
+        Controller = ControllerOptions.First(o => o.Value == character.Controller);
+        Background = character.Background;
+        Alignment = Srd5e.Alignments.FirstOrDefault(a => a.Id == character.Alignment);
+        // Stored scores include the racial increases; the sheet shows them apart.
+        var bonuses = Srd5e.RacialBonuses(character.Race, character.Abilities);
+        foreach (var ability in Abilities)
+            ability.BaseScore = Math.Max(1, character.Abilities[ability.Ability] - bonuses[ability.Ability]);
+        foreach (var skill in Skills)
+            skill.IsSelected = character.SkillProficiencies.Contains(skill.Skill.Id);
+        _settingDerived = true;
+        MaxHitPoints = character.MaxHitPoints;
+        if (!string.IsNullOrWhiteSpace(character.Features))
+            Features = character.Features;
+        _settingDerived = false;
+        _hitPointsEdited = true;
+        _featuresEdited = !string.IsNullOrWhiteSpace(character.Features);
+        ArmorClass = character.ArmorClass;
+        Equipment = character.Equipment;
+        Gold = character.Coins.Gold;
+        Backstory = character.Backstory;
+        PersonalityTraits = character.PersonalityTraits;
+        Ideals = character.Ideals;
+        Bonds = character.Bonds;
+        Flaws = character.Flaws;
+        RollResults.Clear();
+        HasRolls = false;
+        _loading = false;
+        UpdateRacialBonuses();
+        // The racial bonus is recomputed from the base scores; keep the stored totals exactly.
+        foreach (var ability in Abilities.Where(a => a.Score != character.Abilities[a.Ability]))
+            ability.BaseScore = character.Abilities[ability.Ability] - ability.RacialBonus;
+        OnSheetChanged();
+    }
+
+    public Character ToCharacter()
+    {
+        var abilities = AbilityScores.Average;
+        foreach (var ability in Abilities)
+            abilities = abilities.With(ability.Ability, ability.Score);
+        return new Character
+        {
+            Name = Name.Trim(),
+            Race = Race.Value,
+            Class = Class.Value,
+            Level = Level,
+            Background = Background.Trim(),
+            Abilities = abilities,
+            MaxHitPoints = MaxHitPoints,
+            ArmorClass = ArmorClass,
+            Speed = Srd5e.RaceById(Race.Value)?.Speed ?? 30,
+            SkillProficiencies = Skills.Where(s => s.IsSelected).Select(s => s.Skill.Id).ToList(),
+            Equipment = Equipment.Trim(),
+            Backstory = Backstory.Trim(),
+            Controller = Controller.Value,
+            Alignment = Alignment?.Id ?? "",
+            PersonalityTraits = PersonalityTraits.Trim(),
+            Ideals = Ideals.Trim(),
+            Bonds = Bonds.Trim(),
+            Flaws = Flaws.Trim(),
+            Features = Features.Trim(),
+            Coins = Coins.None with { Gold = Math.Max(0, Gold) },
+        };
+    }
+
+    /// <summary>Called when the starting level changes in the campaign form.</summary>
+    public void OnLevelChanged()
+    {
+        UpdateDerived();
+        OnSheetChanged();
+    }
+}

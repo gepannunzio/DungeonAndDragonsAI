@@ -1,0 +1,141 @@
+<Window x:Class="DndAi.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:DndAi.Core.ViewModels;assembly=DndAi.Core"
+        xmlns:views="clr-namespace:DndAi.App.Views"
+        Title="D&amp;D con Claude" Width="1360" Height="860" MinWidth="1000" MinHeight="600"
+        Background="{DynamicResource WindowBackground}" FontFamily="{DynamicResource UiFont}"
+        Foreground="{DynamicResource TextBrush}"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:ChatViewModel}">
+            <views:ChatView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:NewCampaignViewModel}">
+            <views:NewCampaignView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+            <views:SettingsView />
+        </DataTemplate>
+    </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Key="B" Modifiers="Control" Command="{Binding ToggleSidebarCommand}" />
+    </Window.InputBindings>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar: campaigns. It slides shut to the left; the content keeps its width so nothing rewraps while it moves. -->
+        <Border ClipToBounds="True" Background="{DynamicResource SidebarBackground}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Width" Value="248" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSidebarHidden}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="0" Duration="0:0:0.22">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="248" Duration="0:0:0.22">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        <DockPanel Width="248" HorizontalAlignment="Right" Margin="0">
+        <DockPanel Margin="16,22,16,16">
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource DisplayText}" FontSize="17" Margin="4,0,0,18">
+                <Run Text="D&amp;D " /><Run Text="con Claude" Foreground="{DynamicResource AccentBrush}" />
+            </TextBlock>
+            <Button DockPanel.Dock="Top" Content="+ Nueva campaña" Style="{StaticResource PrimaryButton}"
+                    Command="{Binding NewCampaignCommand}" Margin="0,0,0,20" />
+            <Button DockPanel.Dock="Bottom" Content="Configuración" Command="{Binding ShowSettingsCommand}" Margin="0,12,0,0" />
+            <TextBlock DockPanel.Dock="Bottom" Margin="4,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
+                       Text="{Binding SetupProblem}"
+                       Visibility="{Binding SetupProblem, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+            <TextBlock DockPanel.Dock="Top" Text="TUS CAMPAÑAS" Style="{StaticResource CaptionText}" Margin="6,0,0,8" />
+            <ListBox x:Name="CampaignList" ItemsSource="{Binding Campaigns}" Background="Transparent" BorderThickness="0"
+                     HorizontalContentAlignment="Stretch" ItemContainerStyle="{StaticResource CampaignItem}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     MouseDoubleClick="OnCampaignDoubleClick" KeyDown="OnCampaignKeyDown">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding UpdatedAt, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Abrir" Padding="8,3" FontSize="12" VerticalAlignment="Center"
+                                    Command="{Binding DataContext.OpenCampaignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+                <ListBox.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Abrir" Click="OnOpenMenu" />
+                        <MenuItem Header="Borrar campaña" Click="OnDeleteMenu" />
+                    </ContextMenu>
+                </ListBox.ContextMenu>
+            </ListBox>
+        </DockPanel>
+        </DockPanel>
+        </Border>
+
+        <!-- The handle that hides and shows the sidebar (also Ctrl+B) -->
+        <Border Grid.Column="1" Width="20" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+            <Button Command="{Binding ToggleSidebarCommand}" VerticalAlignment="Top" Margin="0,22,0,0" Padding="0,10" BorderThickness="0"
+                    FontSize="15" Foreground="{DynamicResource MutedTextBrush}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="Content" Value="‹" />
+                        <Setter Property="ToolTip" Value="Ocultar las campañas (Ctrl+B)" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSidebarHidden}" Value="True">
+                                <Setter Property="Content" Value="›" />
+                                <Setter Property="ToolTip" Value="Mostrar las campañas (Ctrl+B)" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </Border>
+
+        <!-- Main area -->
+        <Grid Grid.Column="2">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"
+                        Visibility="{Binding CurrentPage, Converter={StaticResource NullToVisibility}}">
+                <TextBlock Text="D&amp;D con Claude" Style="{StaticResource DisplayText}" FontSize="40" HorizontalAlignment="Center" />
+                <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
+                           FontFamily="{DynamicResource NarrationFont}" FontSize="19"
+                           Text="Creá una campaña nueva o abrí una guardada. Claude será tu Dungeon Master." />
+            </StackPanel>
+            <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+        </Grid>
+    </Grid>
+</Window>
