@@ -12,7 +12,7 @@ Paso 3 de 5 del plan:
 4. **Diseño visual** (este paso): cinco estilos para elegir en **Configuración** (Pergamino, Taberna, Sobrio, Mazmorra y Neón). La hoja de personaje es como la de papel: atributos, salvaciones, habilidades, ataques con sus tiradas, puntos de vida y equipo que lleva el DM durante la partida, dados de golpe, salvaciones de muerte, inspiración, personalidad, rasgos y equipo con monedas. El personaje se arma en nueve pasos, con la hoja llenándose al costado.
 5. **Voz e imágenes** (en curso): el DM lee cada respuesta en voz alta con [Piper](https://github.com/rhasspy/piper), que corre en tu PC, gratis y sin internet. Las imágenes vienen después.
 
-Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos entran desde el navegador del celular o la PC, sin instalar nada. Cada uno elige uno de tus personajes, ve su hoja, tira dados y le habla al DM.
+Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos entran desde el navegador del celular o la PC, sin instalar nada, en tu misma red o desde sus casas con un link público. Cada uno elige uno de tus personajes, ve su hoja, tira dados y le habla al DM.
 
 ## Cómo probarla
 
@@ -24,12 +24,12 @@ Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tu
 
 ### Jugar con otros (lobby)
 
-1. En el chat de una campaña tocá **Abrir lobby**. La app muestra una dirección (por ejemplo `http://192.168.0.12:5180/?c=K7QM`) y un código de cuatro letras. La primera vez, Windows puede preguntar si la app puede usar la red: aceptá para **redes privadas**.
+1. En el chat de una campaña tocá **Abrir lobby**. La app muestra una dirección (por ejemplo `http://192.168.0.12:5180/?c=K7QM2X`) y un código de seis letras. La primera vez, Windows puede preguntar si la app puede usar la red: aceptá para **redes privadas**.
 2. Los demás, conectados a la misma red Wi-Fi que vos, abren esa dirección en el navegador, ponen su nombre y eligen a qué personaje juegan. Los personajes que maneja el DM no se pueden elegir, y los que nadie tome los seguís jugando vos.
 3. Cada participante ve el chat, su hoja (con tiradas en un clic) y una fila de dados; las tiradas las hace tu PC. Lo que escriben va al DM apenas está libre, con el nombre de quien habla ("Lira (Ana): abro la puerta"). Si el DM está pensando, el mensaje espera y sale en el turno siguiente junto con los demás. Tus mensajes salen con el nombre de tus personajes.
 4. En el panel del lobby ves quién está conectado y podés **Sacar** a alguien. El lobby se cierra con **Cerrar lobby**, al salir de la campaña o al cerrar la app. Si alguien cierra la página, vuelve a entrar con el mismo nombre y recupera su personaje.
 
-Para jugar con alguien fuera de tu casa, la forma más simple es una red privada virtual gratuita como Tailscale o ZeroTier; abrir el puerto en el router también funciona, pero expone la app a internet.
+**A distancia:** en el panel del lobby tocá **Crear link**. La app abre un túnel gratuito de Cloudflare (no hace falta cuenta ni tocar el router) y te da un link como `https://palabras-al-azar.trycloudflare.com/?c=K7QM2X` para pasarles a tus amigos, que entran desde cualquier navegador, estén donde estén. La primera vez baja `cloudflared` (unos 55 MB, licencia Apache 2.0) a `%AppData%\DndAi\cloudflared`. El link cambia cada vez que lo creás y deja de andar cuando cerrás el link, el lobby o la app. Sin el código no se entra, y tras diez códigos equivocados en un minuto el lobby deja de aceptar intentos por un minuto. Son túneles de prueba de Cloudflare, sin garantía de que estén siempre disponibles: si se corta, la app avisa y creás uno nuevo.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.
 

@@ -48,6 +48,27 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
+                    <!-- Playing from afar: a public link through a free tunnel -->
+                    <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                            Visibility="{Binding CanShareOnline, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="A DISTANCIA" Style="{StaticResource CaptionText}" />
+                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                                <Button DockPanel.Dock="Right" Content="Crear link" Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="12,0,0,0"
+                                        Command="{Binding GoOnlineCommand}" />
+                                <TextBlock Text="Para los que no están en tu red: un link público y gratis que abren desde cualquier navegador, estén donde estén."
+                                           TextWrapping="Wrap" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+                                <Button DockPanel.Dock="Right" Content="Cerrar link" Margin="8,0,0,0" Padding="12,6" Command="{Binding StopOnlineCommand}" />
+                                <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyOnlineLink" />
+                                <TextBox Text="{Binding OnlineLink, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding OnlineStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}"
+                                       Visibility="{Binding OnlineStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock Text="EN LA MESA" Style="{StaticResource CaptionText}" Margin="0,12,0,4" />
                     <TextBlock Text="Nadie entró todavía. Cada uno elige uno de tus personajes; los que nadie tome los seguís jugando vos."
                                TextWrapping="Wrap" Style="{StaticResource MutedText}"

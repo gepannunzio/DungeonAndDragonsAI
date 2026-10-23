@@ -258,11 +258,11 @@ public class LobbyHostTests
     }
 
     [Fact]
-    public void Codes_are_four_easy_characters()
+    public void Codes_are_six_easy_characters()
     {
         var code = new LobbyHost("x", []).Code;
 
-        Assert.Equal(4, code.Length);
+        Assert.Equal(6, code.Length);
         Assert.DoesNotContain(code, c => "0O1I".Contains(c));
     }
 }
@@ -421,7 +421,7 @@ public class LobbyChatTests
         Assert.True(server.Started);
         Assert.True(chat.Lobby.IsOpen);
         Assert.True(chat.Lobby.IsPanelOpen);
-        Assert.Equal(4, chat.Lobby.Code.Length);
+        Assert.Equal(6, chat.Lobby.Code.Length);
         Assert.EndsWith($":5180/?c={chat.Lobby.Code}", chat.Lobby.Link);
         Assert.Equal(["Bram", "Lira"], chat.Lobby.Host!.Info().Seats.Select(s => s.Name));
         Assert.Equal("Lobby abierto", chat.Lobby.ButtonText);
@@ -576,5 +576,219 @@ public class LobbyChatTests
     private sealed class ApiKeyProviderStub
     {
         public Settings.ApiKeyProvider Provider { get; } = new(new InMemorySettingsStore(), new ReverseProtector(), () => null);
+    }
+}
+
+/// <summary>Stands in for cloudflared: the test writes its log lines and ends it.</summary>
+internal sealed class FakeProcess : IBackgroundProcess
+{
+    private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public event Action<string>? Line;
+
+    public Task Exited => _exited.Task;
+
+    public bool Killed { get; private set; }
+
+    public void Write(string line) => Line?.Invoke(line);
+
+    public void End() => _exited.TrySetResult();
+
+    public void Kill()
+    {
+        Killed = true;
+        End();
+    }
+
+    public void Dispose() => Kill();
+}
+
+internal sealed class FakeProcessStarter : IProcessStarter
+{
+    public List<(string Executable, IReadOnlyList<string> Arguments)> Started { get; } = [];
+
+    public FakeProcess Process { get; } = new();
+
+    public IBackgroundProcess Start(string executable, IReadOnlyList<string> arguments)
+    {
+        Started.Add((executable, arguments));
+        return Process;
+    }
+}
+
+internal sealed class FakeTunnel : ILobbyTunnel
+{
+    public event Action? Dropped;
+
+    public string Url { get; set; } = "https://tres-palabras-raras.trycloudflare.com";
+
+    public Exception? FailWith { get; set; }
+
+    public int? OpenedPort { get; private set; }
+
+    public bool Disposed { get; private set; }
+
+    public Task<string> OpenAsync(int port, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        OpenedPort = port;
+        return FailWith is null ? Task.FromResult(Url) : Task.FromException<string>(FailWith);
+    }
+
+    public void Drop() => Dropped?.Invoke();
+
+    public ValueTask DisposeAsync()
+    {
+        Disposed = true;
+        return ValueTask.CompletedTask;
+    }
+}
+
+public class LobbyTunnelTests
+{
+    // How cloudflared announces a quick tunnel.
+    private const string Banner = "2026-10-23T18:42:41Z INF |  https://tres-palabras-raras.trycloudflare.com                                            |";
+
+    [Fact]
+    public void The_address_is_read_from_cloudflareds_log()
+    {
+        Assert.Equal("https://tres-palabras-raras.trycloudflare.com", Cloudflared.FindUrl(Banner));
+        Assert.Null(Cloudflared.FindUrl("INF Requesting new quick Tunnel on trycloudflare.com..."));
+        Assert.Null(Cloudflared.FindUrl("failed to request quick Tunnel: Post \"https://api.trycloudflare.com/tunnel\""));
+        Assert.Equal(["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:5180"], Cloudflared.Arguments(5180));
+        Assert.Contains($"/download/{Cloudflared.Version}/cloudflared-windows-amd64.exe", Cloudflared.DownloadUrl);
+    }
+
+    [Fact]
+    public async Task The_tunnel_opens_when_cloudflared_gives_the_address()
+    {
+        var starter = new FakeProcessStarter();
+        var tunnel = new CloudflareTunnel((_, _) => Task.FromResult("cloudflared.exe"), starter);
+
+        var open = tunnel.OpenAsync(5180);
+        starter.Process.Write("INF Requesting new quick Tunnel on trycloudflare.com...");
+        Assert.False(open.IsCompleted);
+        starter.Process.Write(Banner);
+
+        Assert.Equal("https://tres-palabras-raras.trycloudflare.com", await open.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal("cloudflared.exe", starter.Started.Single().Executable);
+    }
+
+    [Fact]
+    public async Task Cloudflared_ending_after_the_link_drops_it_and_closing_does_not()
+    {
+        var starter = new FakeProcessStarter();
+        var tunnel = new CloudflareTunnel((_, _) => Task.FromResult("cloudflared.exe"), starter);
+        var open = tunnel.OpenAsync(5180);
+        starter.Process.Write(Banner);
+        await open;
+        var dropped = new TaskCompletionSource();
+        tunnel.Dropped += () => dropped.TrySetResult();
+
+        starter.Process.End();
+
+        await dropped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var quiet = new FakeProcessStarter();
+        var other = new CloudflareTunnel((_, _) => Task.FromResult("cloudflared.exe"), quiet);
+        var opening = other.OpenAsync(5180);
+        quiet.Process.Write(Banner);
+        await opening;
+        var droppedAgain = false;
+        other.Dropped += () => droppedAgain = true;
+        await other.DisposeAsync();
+        await Task.Delay(50);
+        Assert.True(quiet.Process.Killed);
+        Assert.False(droppedAgain);
+    }
+
+    [Fact]
+    public async Task Cloudflared_ending_without_a_link_is_explained()
+    {
+        var starter = new FakeProcessStarter();
+        var tunnel = new CloudflareTunnel((_, _) => Task.FromResult("cloudflared.exe"), starter);
+
+        var open = tunnel.OpenAsync(5180);
+        starter.Process.Write("failed to request quick Tunnel: no such host");
+        starter.Process.End();
+
+        var ex = await Assert.ThrowsAsync<LobbyException>(() => open);
+        Assert.StartsWith("cloudflared se cerró sin dar un link", ex.Message);
+    }
+
+    [Fact]
+    public async Task A_link_that_never_comes_times_out()
+    {
+        var starter = new FakeProcessStarter();
+        var tunnel = new CloudflareTunnel((_, _) => Task.FromResult("cloudflared.exe"), starter, TimeSpan.FromMilliseconds(50));
+
+        var ex = await Assert.ThrowsAsync<LobbyException>(() => tunnel.OpenAsync(5180));
+
+        Assert.StartsWith("Cloudflare tardó demasiado", ex.Message);
+        Assert.True(starter.Process.Killed);
+    }
+
+    private static LobbyViewModel Lobby(FakeTunnel? tunnel) =>
+        new(() => new LobbyHost("La cripta", [new LobbySeat("Lira", "Elfa")], code: "K7QM2X"), (_, _) => new FakeLobbyServer(),
+            urls: _ => ["http://192.168.0.12:5180"], tunnels: tunnel is null ? null : () => tunnel);
+
+    [Fact]
+    public async Task The_host_gets_a_public_link_with_the_code_in()
+    {
+        var tunnel = new FakeTunnel();
+        var lobby = Lobby(tunnel);
+        Assert.True(lobby.CanShareOnline);
+        Assert.False(lobby.GoOnlineCommand.CanExecute(null));
+
+        await lobby.OpenCommand.ExecuteAsync(null);
+        await lobby.GoOnlineCommand.ExecuteAsync(null);
+
+        Assert.Equal(5180, tunnel.OpenedPort);
+        Assert.True(lobby.IsOnline);
+        Assert.Equal("https://tres-palabras-raras.trycloudflare.com/?c=K7QM2X", lobby.OnlineLink);
+        Assert.Equal("http://192.168.0.12:5180/?c=K7QM2X", lobby.Link);
+        Assert.False(lobby.GoOnlineCommand.CanExecute(null));
+
+        await lobby.StopOnlineCommand.ExecuteAsync(null);
+        Assert.True(tunnel.Disposed);
+        Assert.False(lobby.IsOnline);
+        Assert.True(lobby.IsOpen);
+    }
+
+    [Fact]
+    public async Task Closing_the_lobby_closes_the_link_and_a_dropped_link_is_explained()
+    {
+        var tunnel = new FakeTunnel();
+        var lobby = Lobby(tunnel);
+        await lobby.OpenCommand.ExecuteAsync(null);
+        await lobby.GoOnlineCommand.ExecuteAsync(null);
+
+        tunnel.Drop();
+        Assert.False(lobby.IsOnline);
+        Assert.StartsWith("El link a distancia se cortó", lobby.OnlineStatus);
+        Assert.True(lobby.GoOnlineCommand.CanExecute(null));
+
+        var second = new FakeTunnel();
+        var again = Lobby(second);
+        await again.OpenCommand.ExecuteAsync(null);
+        await again.GoOnlineCommand.ExecuteAsync(null);
+        await again.CloseCommand.ExecuteAsync(null);
+        Assert.True(second.Disposed);
+        Assert.Null(again.OnlineLink);
+    }
+
+    [Fact]
+    public async Task A_failed_link_says_why_and_the_lobby_stays_open()
+    {
+        var tunnel = new FakeTunnel { FailWith = new LobbyException("No pude bajar cloudflared.") };
+        var lobby = Lobby(tunnel);
+        await lobby.OpenCommand.ExecuteAsync(null);
+
+        await lobby.GoOnlineCommand.ExecuteAsync(null);
+
+        Assert.Equal("No pude bajar cloudflared.", lobby.OnlineStatus);
+        Assert.False(lobby.IsOnline);
+        Assert.True(lobby.IsOpen);
+        Assert.True(tunnel.Disposed);
+        Assert.False(Lobby(null).CanShareOnline);
     }
 }

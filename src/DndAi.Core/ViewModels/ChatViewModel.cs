@@ -35,7 +35,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
     /// <param name="narrator">Reads new DM replies aloud; none keeps the chat silent.</param>
     public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
-        NarratorViewModel? narrator = null, LobbyServerFactory? lobbyServers = null)
+        NarratorViewModel? narrator = null, LobbyServerFactory? lobbyServers = null, LobbyTunnelFactory? lobbyTunnels = null)
     {
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
@@ -62,7 +62,7 @@ public sealed partial class ChatViewModel : ObservableObject
         // The other players can take the characters the player controls; the DM's companions stay with the DM.
         Lobby = new LobbyViewModel(
             () => new LobbyHost(Title, Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList(), roller: roller),
-            lobbyServers);
+            lobbyServers, tunnels: lobbyTunnels);
         Lobby.Changed += OnLobbyChanged;
         Entries.CollectionChanged += (_, _) => PublishToLobby();
     }

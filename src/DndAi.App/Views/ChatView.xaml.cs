@@ -44,9 +44,13 @@ public partial class ChatView : UserControl
         }
     }
 
-    private void OnCopyLobbyLink(object sender, RoutedEventArgs e)
+    private void OnCopyLobbyLink(object sender, RoutedEventArgs e) => Copy(_viewModel?.Lobby.Link);
+
+    private void OnCopyOnlineLink(object sender, RoutedEventArgs e) => Copy(_viewModel?.Lobby.OnlineLink);
+
+    private static void Copy(string? link)
     {
-        if (_viewModel?.Lobby.Link is { Length: > 0 } link)
+        if (link is { Length: > 0 })
         {
             try
             {

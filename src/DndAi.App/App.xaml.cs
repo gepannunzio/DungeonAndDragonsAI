@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
+using DndAi.Core.Lobby;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
@@ -31,7 +32,12 @@ public partial class App : Application
         var piper = new PiperInstaller(Piper.DefaultDirectory, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
         var speaker = new PiperSpeaker(piper, new ClaudeCliRunner(), new WavPlayer(), Path.Combine(Path.GetTempPath(), "DndAi", "voz"));
 
-        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker);
+        // Playing from afar: a free Cloudflare quick tunnel, downloaded the first time the host asks for a link.
+        var cloudflared = new CloudflaredInstaller(Cloudflared.DefaultDirectory, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
+        var processes = new ProcessStarter();
+
+        var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
+            lobbyTunnels: () => new CloudflareTunnel(cloudflared, processes));
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

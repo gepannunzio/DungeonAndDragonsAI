@@ -22,6 +22,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Func<string?, string?> _findClaude;
     private readonly Action<Appearance> _applyAppearance;
     private readonly ISpeaker? _speaker;
+    private readonly Lobby.LobbyTunnelFactory? _lobbyTunnels;
 
     public MainViewModel(
         ICampaignStore store,
@@ -32,7 +33,8 @@ public sealed partial class MainViewModel : ObservableObject
         ICharacterGeneratorFactory generators,
         Func<string?, string?>? findClaude = null,
         Action<Appearance>? applyAppearance = null,
-        ISpeaker? speaker = null)
+        ISpeaker? speaker = null,
+        Lobby.LobbyTunnelFactory? lobbyTunnels = null)
     {
         _store = store;
         _campaignFactory = campaignFactory;
@@ -43,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
         _applyAppearance = applyAppearance ?? (_ => { });
         _speaker = speaker;
+        _lobbyTunnels = lobbyTunnels;
         _isSidebarHidden = settings.Load().SidebarHidden;
     }
 
@@ -152,7 +155,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenChatAsync(Campaign campaign)
     {
-        var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load));
+        var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
+            lobbyTunnels: _lobbyTunnels);
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

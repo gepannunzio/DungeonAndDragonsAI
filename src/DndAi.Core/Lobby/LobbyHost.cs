@@ -42,6 +42,12 @@ public sealed class LobbyHost
     public const int MaxNameLength = 24;
     public const int MaxFailedJoinsPerMinute = 10;
 
+    /// <summary>
+    /// Six characters from a 32-letter alphabet, about a billion codes: with ten wrong tries a minute allowed, guessing one
+    /// through a public link would take far longer than any game lasts.
+    /// </summary>
+    public const int CodeLength = 6;
+
     /// <summary>A participant whose page has not asked for news in this long shows as disconnected.</summary>
     public static readonly TimeSpan ConnectedWindow = TimeSpan.FromSeconds(45);
 
@@ -78,7 +84,7 @@ public sealed class LobbyHost
 
     public string Title { get; }
 
-    /// <summary>What a participant types to join, such as "K7QM".</summary>
+    /// <summary>What a participant types to join, such as "K7QM2X".</summary>
     public string Code { get; }
 
     /// <summary>
@@ -431,7 +437,7 @@ public sealed class LobbyHost
     }
 
     private static string NewCode() =>
-        new(Enumerable.Range(0, 4).Select(_ => CodeAlphabet[RandomNumberGenerator.GetInt32(CodeAlphabet.Length)]).ToArray());
+        new(Enumerable.Range(0, CodeLength).Select(_ => CodeAlphabet[RandomNumberGenerator.GetInt32(CodeAlphabet.Length)]).ToArray());
 
     private static string NewId(int bytes) => Convert.ToHexString(RandomNumberGenerator.GetBytes(bytes / 2)).ToLowerInvariant();
 
