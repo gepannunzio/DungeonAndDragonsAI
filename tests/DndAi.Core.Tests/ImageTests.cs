@@ -33,7 +33,9 @@ public sealed class ImageTests : IDisposable
     public void The_example_in_the_DM_rules_is_a_picture_the_app_reads()
     {
         var rules = DmGuardrails.ImageRules;
-        var example = Regex.Match(rules, "```image\n(?<json>.*?)\n```", RegexOptions.Singleline).Groups["json"].Value;
+        // Windows checks the prompt files out with CRLF.
+        var example = Regex.Match(rules, "```image\r?\n(?<json>.*?)\r?\n```", RegexOptions.Singleline).Groups["json"].Value;
+        Assert.Single(ImageBlock.Extract(rules.Replace("\n", "\r\n")).Requests);
         var request = Assert.Single(ImageBlock.Parse(example));
         Assert.Equal(ImageKind.Scene, request.Kind);
         Assert.Equal("El puente de cuerdas", request.Caption);
