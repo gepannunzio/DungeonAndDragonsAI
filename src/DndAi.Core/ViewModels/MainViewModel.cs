@@ -19,7 +19,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ICharacterGeneratorFactory _generators;
     private readonly DiceRoller _roller = new();
     private readonly Func<string?, string?> _findClaude;
-    private readonly Action<string> _applyTheme;
+    private readonly Action<Appearance> _applyAppearance;
 
     public MainViewModel(
         ICampaignStore store,
@@ -29,7 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
         IDungeonMasterFactory dmFactory,
         ICharacterGeneratorFactory generators,
         Func<string?, string?>? findClaude = null,
-        Action<string>? applyTheme = null)
+        Action<Appearance>? applyAppearance = null)
     {
         _store = store;
         _campaignFactory = campaignFactory;
@@ -38,7 +38,19 @@ public sealed partial class MainViewModel : ObservableObject
         _dmFactory = dmFactory;
         _generators = generators;
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
-        _applyTheme = applyTheme ?? (_ => { });
+        _applyAppearance = applyAppearance ?? (_ => { });
+        _isSidebarHidden = settings.Load().SidebarHidden;
+    }
+
+    /// <summary>Whether the campaign list slides away to leave the whole window to the game. Remembered between sessions.</summary>
+    [ObservableProperty]
+    private bool _isSidebarHidden;
+
+    [RelayCommand]
+    private void ToggleSidebar()
+    {
+        IsSidebarHidden = !IsSidebarHidden;
+        _settings.Save(_settings.Load() with { SidebarHidden = IsSidebarHidden });
     }
 
     public ObservableCollection<CampaignSummary> Campaigns { get; } = [];
@@ -113,7 +125,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CheckSetup();
             GoHome();
-        }, _findClaude, _applyTheme);
+        }, _findClaude, _applyAppearance);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;
@@ -126,7 +138,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenChatAsync(Campaign campaign)
     {
-        var chat = new ChatViewModel(campaign, _dmFactory, _roller, save: c => _store.SaveAsync(c));
+        var chat = new ChatViewModel(campaign, _dmFactory, _roller);
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

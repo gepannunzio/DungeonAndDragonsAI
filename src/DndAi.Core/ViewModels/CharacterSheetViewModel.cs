@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Characters;
 using DndAi.Core.Dice;
 
@@ -29,16 +28,35 @@ public sealed record SheetAttack(string Name, string Notes, SheetRoll Hit, Sheet
 
 public sealed record SheetValue(string Label, string Value);
 
-/// <summary>A party member's sheet, laid out like the paper one: rolls on every number, and hit points kept up to date in play.</summary>
+/// <summary>
+/// A party member's sheet, laid out like the paper one, with a roll on every number. Players only read and roll from it;
+/// what changes in play (hit points, coins, items...) comes from the DM through <see cref="Update"/>.
+/// </summary>
 public sealed partial class CharacterSheetViewModel : ObservableObject
 {
-    private readonly Action<Character> _onChanged;
-
-    /// <param name="onChanged">Called with the updated character when something changes in play (hit points, death saves...).</param>
-    public CharacterSheetViewModel(Character character, Action<Character>? onChanged = null)
+    public CharacterSheetViewModel(Character character)
     {
         _character = character;
-        _onChanged = onChanged ?? (_ => { });
+        Build();
+    }
+
+    private Character _character;
+
+    public Character Character => _character;
+
+    /// <summary>Shows the character as the DM left it. Every number on the sheet refreshes.</summary>
+    public void Update(Character character)
+    {
+        if (character == _character)
+            return;
+        _character = character;
+        Build();
+        OnPropertyChanged(string.Empty);
+    }
+
+    private void Build()
+    {
+        var character = _character;
         var name = character.Name;
         Abilities = Srd5e.AbilityNames
             .Select(a => new SheetAbility(a.Name, a.Short, character.Abilities[a.Ability],
@@ -64,15 +82,6 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
             .ToList();
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HitPoints), nameof(HitPointsText), nameof(HitPointsFraction), nameof(TemporaryHitPoints),
-        nameof(HitDiceText), nameof(Inspiration), nameof(DeathSaveSuccesses), nameof(DeathSaveFailures), nameof(IsDown))]
-    private Character _character;
-
-    /// <summary>How many points the damage and heal buttons apply.</summary>
-    [ObservableProperty]
-    private int _amount = 1;
-
     public string Name => Character.Name;
 
     public string RaceName => Srd5e.RaceName(Character.Race);
@@ -96,19 +105,19 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
     /// <summary>Who plays the character, as written in the sheet's header.</summary>
     public string PlayerName => IsCompanion ? "El DM" : "Vos";
 
-    public IReadOnlyList<SheetAbility> Abilities { get; }
+    public IReadOnlyList<SheetAbility> Abilities { get; private set; } = [];
 
-    public IReadOnlyList<SheetRoll> SavingThrows { get; }
+    public IReadOnlyList<SheetRoll> SavingThrows { get; private set; } = [];
 
-    public IReadOnlyList<SheetRoll> Skills { get; }
+    public IReadOnlyList<SheetRoll> Skills { get; private set; } = [];
 
-    public IReadOnlyList<SheetAttack> Attacks { get; }
+    public IReadOnlyList<SheetAttack> Attacks { get; private set; } = [];
 
     public bool HasAttacks => Attacks.Count > 0;
 
-    public SheetRoll Initiative { get; }
+    public SheetRoll Initiative { get; private set; } = null!;
 
-    public SheetRoll HitDie { get; }
+    public SheetRoll HitDie { get; private set; } = null!;
 
     public string ProficiencyText => AbilityScoreViewModel.Signed(Character.ProficiencyBonus);
 
@@ -162,82 +171,12 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public string Backstory => Character.Backstory;
 
-    /// <summary>Sets hit points from outside, such as a token on the combat board. Does nothing when they already match.</summary>
+    /// <summary>Sets hit points from a party token on the combat board, which the DM keeps.</summary>
     public void SetHitPoints(int hitPoints)
     {
         var value = Math.Clamp(hitPoints, 0, MaxHitPoints);
         if (value != HitPoints)
-            Change(Character with { CurrentHitPoints = value });
-    }
-
-    /// <summary>Takes damage from temporary hit points first, as the rules say.</summary>
-    [RelayCommand]
-    private void Damage()
-    {
-        var damage = Math.Max(0, Amount);
-        var fromTemporary = Math.Min(damage, TemporaryHitPoints);
-        Change(Character with
-        {
-            TemporaryHitPoints = TemporaryHitPoints - fromTemporary,
-            CurrentHitPoints = Math.Max(0, HitPoints - (damage - fromTemporary)),
-        });
-    }
-
-    /// <summary>Heals up to the maximum. Any healing brings a dying character back, so the death saves reset.</summary>
-    [RelayCommand]
-    private void Heal()
-    {
-        var healed = Math.Min(MaxHitPoints, HitPoints + Math.Max(0, Amount));
-        Change(Character with
-        {
-            CurrentHitPoints = healed,
-            DeathSaveSuccesses = healed > 0 ? 0 : DeathSaveSuccesses,
-            DeathSaveFailures = healed > 0 ? 0 : DeathSaveFailures,
-        });
-    }
-
-    /// <summary>Temporary hit points do not stack: the new amount replaces the old one if it is higher.</summary>
-    [RelayCommand]
-    private void AddTemporaryHitPoints() =>
-        Change(Character with { TemporaryHitPoints = Math.Max(TemporaryHitPoints, Math.Max(0, Amount)) });
-
-    [RelayCommand]
-    private void ToggleInspiration() => Change(Character with { Inspiration = !Inspiration });
-
-    /// <summary>Each click marks one more success; after the third it clears them.</summary>
-    [RelayCommand]
-    private void MarkDeathSuccess() => Change(Character with { DeathSaveSuccesses = (DeathSaveSuccesses + 1) % 4 });
-
-    [RelayCommand]
-    private void MarkDeathFailure() => Change(Character with { DeathSaveFailures = (DeathSaveFailures + 1) % 4 });
-
-    /// <summary>Marks one hit die as spent, after rolling it.</summary>
-    [RelayCommand]
-    private void SpendHitDie()
-    {
-        if (Character.HitDiceUsed < Character.Level)
-            Change(Character with { HitDiceUsed = Character.HitDiceUsed + 1 });
-    }
-
-    /// <summary>A long rest: full hit points, half the hit dice back (at least one), no temporary points or death saves.</summary>
-    [RelayCommand]
-    private void LongRest() => Change(Character with
-    {
-        CurrentHitPoints = null,
-        TemporaryHitPoints = 0,
-        HitDiceUsed = Math.Max(0, Character.HitDiceUsed - Math.Max(1, Character.Level / 2)),
-        DeathSaveSuccesses = 0,
-        DeathSaveFailures = 0,
-    });
-
-    private void Change(Character updated)
-    {
-        if (updated.CurrentHitPoints == updated.MaxHitPoints)
-            updated = updated with { CurrentHitPoints = null };
-        if (updated == Character)
-            return;
-        Character = updated;
-        _onChanged(updated);
+            Update(new SheetChange(Name) { HitPoints = value }.ApplyTo(Character));
     }
 
     internal static string Written(DiceExpression e)

@@ -8,6 +8,9 @@
                 <ResourceDictionary Source="pack://application:,,,/Themes/Palettes/Taberna.xaml" />
                 <ResourceDictionary Source="Themes/Base.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- The player's fonts for the sheet and the chat. ThemeManager sets them at startup and when a theme or font changes. -->
+            <FontFamily x:Key="SheetFont">Segoe Print</FontFamily>
+            <FontFamily x:Key="ChatFont">Georgia</FontFamily>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

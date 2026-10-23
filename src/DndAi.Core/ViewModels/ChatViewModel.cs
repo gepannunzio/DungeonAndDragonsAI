@@ -30,20 +30,15 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
 public sealed partial class ChatViewModel : ObservableObject
 {
     private readonly IDungeonMasterFactory _dmFactory;
-    private readonly Func<Campaign, Task> _save;
     private string? _pendingInput;
-    private bool _partyChanged;
-    private bool _loading = true;
 
-    /// <param name="save">Stores the campaign when a sheet changes in play, such as hit points.</param>
-    public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
-        Func<Campaign, Task>? save = null)
+    public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null)
     {
         Campaign = campaign;
         _dmFactory = dmFactory;
-        _save = save ?? (_ => Task.CompletedTask);
         Dice = new DiceTrayViewModel(roller ?? new DiceRoller(), AppendToInput, delay);
-        Party = campaign.Party.Select((c, i) => new CharacterSheetViewModel(c, updated => OnSheetChanged(i, updated))).ToList();
+        // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
+        Party = campaign.Party.Select(c => new CharacterSheetViewModel(c)).ToList();
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
         Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
         foreach (var message in campaign.Transcript.Where(m => !m.Hidden))
@@ -57,34 +52,6 @@ public sealed partial class ChatViewModel : ObservableObject
             {
                 AddNarration(message.DisplayText);
             }
-        }
-        _loading = false;
-    }
-
-    /// <summary>Keeps the campaign's party in step with the sheets and saves it, unless the DM is mid-turn (its own save includes it).</summary>
-    private void OnSheetChanged(int index, Character updated)
-    {
-        Campaign.Party[index] = updated;
-        if (_loading)
-            return;
-        if (IsBusy)
-        {
-            _partyChanged = true;
-            return;
-        }
-        _ = SavePartyAsync();
-    }
-
-    private async Task SavePartyAsync()
-    {
-        _partyChanged = false;
-        try
-        {
-            await _save(Campaign);
-        }
-        catch (IOException ex)
-        {
-            Status = $"No pude guardar la hoja: {ex.Message}";
         }
     }
 
@@ -114,14 +81,21 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public CombatBoardViewModel Board { get; }
 
-    /// <summary>Shows a DM reply without its board block, and updates the board from the block.</summary>
+    /// <summary>Shows a DM reply without its board and sheet blocks, and updates the board and the sheets from them.</summary>
     private void AddNarration(string text)
     {
-        var (narration, update) = BoardBlock.Extract(text, Board.State);
+        var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
         {
             Board.Apply(update);
             SyncHitPoints();
+            OnPropertyChanged(nameof(InputPrompt));
+        }
+        var (narration, changes) = SheetBlock.Extract(withoutBoard);
+        foreach (var change in changes)
+        {
+            if (Party.FirstOrDefault(p => SheetBlock.IsFor(change, p.Character)) is { } sheet)
+                sheet.Update(change.ApplyTo(sheet.Character));
         }
         // Older campaigns' DMs never send awaiting_roll, so a reply that asks for a roll counts too.
         if (Board.State is not null && !(update?.State?.AwaitingRoll ?? false))
@@ -185,11 +159,28 @@ public sealed partial class ChatViewModel : ObservableObject
     public bool HasParty => Party.Count > 0;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InputPrompt))]
     private CharacterSheetViewModel? _selectedMember;
 
-    /// <summary>The caption over the message box: "¿Qué hace Bram?".</summary>
-    public string InputPrompt => SelectedMember is { IsCompanion: false } member ? $"¿Qué hace {member.Name}?" : "¿Qué hacés?";
+    /// <summary>
+    /// The caption over the message box. In combat it names whose turn it is; otherwise it asks about every character
+    /// the player controls, since the DM waits for all of them: "¿Qué hacen Bram y Lira?".
+    /// </summary>
+    public string InputPrompt
+    {
+        get
+        {
+            var mine = Party.Where(p => !p.IsCompanion).ToList();
+            if (Board.State?.Turn is { } turn && mine.FirstOrDefault(p => BoardBlock.Slug(p.Name) == turn
+                || Board.State.Tokens.Any(t => t.Id == turn && string.Equals(t.Name, p.Name, StringComparison.OrdinalIgnoreCase))) is { } current)
+                return $"Turno de {current.Name}: ¿qué hace?";
+            return mine.Count switch
+            {
+                0 => "¿Qué hacés?",
+                1 => $"¿Qué hace {mine[0].Name}?",
+                _ => $"¿Qué hacen {string.Join(", ", mine.SkipLast(1).Select(p => p.Name))} y {mine[^1].Name}?",
+            };
+        }
+    }
 
     /// <summary>Rolls a check or save from the selected character's sheet.</summary>
     [RelayCommand]
@@ -296,9 +287,6 @@ public sealed partial class ChatViewModel : ObservableObject
         finally
         {
             IsBusy = false;
-            // The DM saved the campaign at the end of its turn; a change made after that still needs a save.
-            if (_partyChanged)
-                await SavePartyAsync();
         }
     }
 }

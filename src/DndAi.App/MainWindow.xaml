@@ -18,15 +18,51 @@
             <views:SettingsView />
         </DataTemplate>
     </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Key="B" Modifiers="Control" Command="{Binding ToggleSidebarCommand}" />
+    </Window.InputBindings>
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="248" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Sidebar: campaigns -->
-        <Border Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+        <!-- Sidebar: campaigns. It slides shut to the left; the content keeps its width so nothing rewraps while it moves. -->
+        <Border ClipToBounds="True" Background="{DynamicResource SidebarBackground}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Width" Value="248" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSidebarHidden}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="0" Duration="0:0:0.22">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="248" Duration="0:0:0.22">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        <DockPanel Width="248" HorizontalAlignment="Right" Margin="0">
         <DockPanel Margin="16,22,16,16">
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource DisplayText}" FontSize="17" Margin="4,0,0,18">
                 <Run Text="D&amp;D " /><Run Text="con Claude" Foreground="{DynamicResource AccentBrush}" />
@@ -68,10 +104,30 @@
                 </ListBox.ContextMenu>
             </ListBox>
         </DockPanel>
+        </DockPanel>
+        </Border>
+
+        <!-- The handle that hides and shows the sidebar (also Ctrl+B) -->
+        <Border Grid.Column="1" Width="20" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+            <Button Command="{Binding ToggleSidebarCommand}" VerticalAlignment="Top" Margin="0,22,0,0" Padding="0,10" BorderThickness="0"
+                    FontSize="15" Foreground="{DynamicResource MutedTextBrush}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="Content" Value="‹" />
+                        <Setter Property="ToolTip" Value="Ocultar las campañas (Ctrl+B)" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSidebarHidden}" Value="True">
+                                <Setter Property="Content" Value="›" />
+                                <Setter Property="ToolTip" Value="Mostrar las campañas (Ctrl+B)" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
         </Border>
 
         <!-- Main area -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Column="2">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"
                         Visibility="{Binding CurrentPage, Converter={StaticResource NullToVisibility}}">
                 <TextBlock Text="D&amp;D con Claude" Style="{StaticResource DisplayText}" FontSize="40" HorizontalAlignment="Center" />

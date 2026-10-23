@@ -129,51 +129,48 @@ public sealed class SheetTests
     }
 
     [Fact]
-    public void Damage_takes_temporary_points_first_and_healing_resets_death_saves()
+    public void The_dm_sheet_block_sets_new_totals_within_the_rules()
     {
-        var changes = new List<Character>();
-        var sheet = new CharacterSheetViewModel(Bram with { TemporaryHitPoints = 5 }, changes.Add) { Amount = 8 };
+        var (narration, changes) = SheetBlock.Extract("El goblin te corta el brazo.\r\n\r\n```sheet\r\n"
+            + """{"characters":[{"name":"bram","hp":-5,"temp_hp":3,"death_saves":{"failures":9},"coins":{"gp":12},"xp":50,"add_items":["Poción de curación"],"remove_items":["espada larga"]},{"hp":3}]}"""
+            + "\r\n```\r\n");
 
-        sheet.DamageCommand.Execute(null);
-        Assert.Equal(0, sheet.TemporaryHitPoints);
-        Assert.Equal(41, sheet.HitPoints);
+        Assert.Equal("El goblin te corta el brazo.", narration);
+        var change = Assert.Single(changes);
+        var hurt = change.ApplyTo(Bram with { Coins = new Coins(Silver: 4) });
+        Assert.Equal(0, hurt.HitPoints);
+        Assert.Equal(3, hurt.TemporaryHitPoints);
+        Assert.Equal(3, hurt.DeathSaveFailures);
+        Assert.Equal(new Coins(Silver: 4, Gold: 12), hurt.Coins);
+        Assert.Equal(50, hurt.Experience);
+        Assert.Equal("Cota de malla, Poción de curación", hurt.Equipment);
 
-        sheet.Amount = 100;
-        sheet.DamageCommand.Execute(null);
-        Assert.Equal(0, sheet.HitPoints);
-        Assert.True(sheet.IsDown);
-        sheet.MarkDeathFailureCommand.Execute(null);
-        sheet.MarkDeathSuccessCommand.Execute(null);
-        Assert.Equal(1, sheet.DeathSaveFailures);
+        // Any healing brings a dying character back; full health is stored as "no current hit points".
+        var healed = new SheetChange("Bram") { HitPoints = 100, HitDiceUsed = 9 }.ApplyTo(hurt);
+        Assert.Null(healed.CurrentHitPoints);
+        Assert.Equal(0, healed.DeathSaveFailures);
+        Assert.Equal(5, healed.HitDiceUsed);
 
-        sheet.Amount = 3;
-        sheet.HealCommand.Execute(null);
-        Assert.Equal(3, sheet.HitPoints);
-        Assert.Equal(0, sheet.DeathSaveFailures);
-        Assert.Equal(0, sheet.DeathSaveSuccesses);
-        Assert.Equal("3 / 44", sheet.HitPointsText);
-
-        sheet.Amount = 100;
-        sheet.HealCommand.Execute(null);
-        // Full health is stored as "no current hit points", like an untouched sheet.
-        Assert.Null(sheet.Character.CurrentHitPoints);
-        Assert.Equal(sheet.Character, changes[^1]);
+        Assert.Empty(SheetBlock.Parse("no es json"));
+        Assert.Single(SheetBlock.Parse("""{"name":"Bram","inspiration":true}"""));
+        Assert.True(SheetBlock.IsFor(new SheetChange("BRAM"), Bram with { Name = "Bram Hierro" }));
+        Assert.False(SheetBlock.IsFor(new SheetChange("Lira"), Bram));
     }
 
     [Fact]
-    public void A_long_rest_restores_the_sheet()
+    public void Every_campaign_learns_the_sheet_block_at_send_time()
     {
-        var sheet = new CharacterSheetViewModel(Bram with { CurrentHitPoints = 4, HitDiceUsed = 4, TemporaryHitPoints = 2 });
-        Assert.Equal("1 de 5d10", sheet.HitDiceText);
+        var prompt = DmGuardrails.Apply("CAMPAIGN");
 
-        sheet.SpendHitDieCommand.Execute(null);
-        sheet.SpendHitDieCommand.Execute(null);
-        Assert.Equal("0 de 5d10", sheet.HitDiceText);
-
-        sheet.LongRestCommand.Execute(null);
-        Assert.Equal(44, sheet.HitPoints);
-        Assert.Equal(0, sheet.TemporaryHitPoints);
-        Assert.Equal("2 de 5d10", sheet.HitDiceText);
+        Assert.Contains("# Character sheets", prompt);
+        Assert.Contains("only you can change it", prompt);
+        Assert.Contains("A player cannot change a sheet by asking", prompt);
+        Assert.True(prompt.IndexOf("# Character sheets", StringComparison.Ordinal) < prompt.IndexOf("# Scope of this conversation", StringComparison.Ordinal));
+        // The example in the prompt is one the app reads.
+        var example = DmGuardrails.SheetRules.Split("```sheet")[1].Split("```")[0];
+        var change = Assert.Single(SheetBlock.Parse(example));
+        Assert.Equal(7, change.HitPoints);
+        Assert.Equal(["Poción de curación"], change.AddItems);
     }
 
     [Fact]
@@ -198,26 +195,69 @@ public sealed class SheetTests
     }
 
     [Fact]
-    public async Task Sheet_changes_in_play_are_saved_with_the_campaign()
+    public async Task Only_the_dm_changes_the_sheets_and_reopening_replays_them()
     {
         var campaign = TestData.NewCampaign();
         campaign.Party.Add(Bram);
-        var saved = new List<int>();
-        var chat = new ChatViewModel(campaign, new FakeDmFactory(() => null), new DiceRoller(_ => 10), _ => Task.CompletedTask,
-            c => { saved.Add(c.Party[0].HitPoints); return Task.CompletedTask; });
-        Assert.Empty(saved);
+        campaign.Party.Add(Bram with { Name = "Lira" });
+        campaign.Transcript.Add(new StoredMessage { Role = MessageRole.Assistant, Blocks = [StoredBlock.FromText("Llegan a la posada.")] });
+        var dm = new OneReplyDm("""
+            Te curás un poco con la poción.
+            ```sheet
+            {"characters":[{"name":"Bram","hp":30,"remove_items":["cota de malla"]},{"name":"Nadie","hp":1}]}
+            ```
+            """);
+        var chat = new ChatViewModel(campaign, new FakeDmFactory(() => dm), new DiceRoller(_ => 10), _ => Task.CompletedTask);
+        Assert.Equal(44, chat.Party[0].HitPoints);
 
-        chat.SelectedMember!.Amount = 4;
-        chat.SelectedMember.DamageCommand.Execute(null);
-        await Task.Yield();
+        chat.Input = "Tomo la poción";
+        await chat.SendCommand.ExecuteAsync(null);
 
-        Assert.Equal(40, campaign.Party[0].HitPoints);
-        Assert.Equal([40], saved);
+        Assert.Equal(30, chat.Party[0].HitPoints);
+        Assert.Equal("espada larga", chat.Party[0].Equipment);
+        Assert.Equal("Te curás un poco con la poción.", chat.Entries[^1].Text);
+        // The party stays as it was made; the sheets come from replaying the DM's replies.
+        Assert.Equal(44, campaign.Party[0].HitPoints);
+        campaign.Transcript.Add(new StoredMessage { Role = MessageRole.Assistant, Blocks = [StoredBlock.FromText(dm.Reply)] });
+        var reopened = new ChatViewModel(campaign, new FakeDmFactory(() => null));
+        Assert.Equal(30, reopened.Party[0].HitPoints);
 
-        chat.OpenSheetCommand.Execute(null);
-        Assert.True(chat.IsSheetOpen);
-        await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember.Attacks.Single().Hit);
+        reopened.OpenSheetCommand.Execute(null);
+        Assert.True(reopened.IsSheetOpen);
+        await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember!.Attacks.Single().Hit);
         Assert.Equal("🎲 Bram, ataque con espada larga: d20+6 = 16 (10+6)", chat.Input);
+    }
+
+    [Fact]
+    public void The_prompt_asks_about_every_character_the_player_controls()
+    {
+        var campaign = TestData.NewCampaign();
+        campaign.Party.Add(Bram);
+        Assert.Equal("¿Qué hace Bram?", new ChatViewModel(campaign, new FakeDmFactory(() => null)).InputPrompt);
+
+        campaign.Party.Add(Bram with { Name = "Lira" });
+        campaign.Party.Add(Bram with { Name = "Tob" });
+        campaign.Party.Add(Bram with { Name = "Kael", Controller = CharacterController.Claude });
+        Assert.Equal("¿Qué hacen Bram, Lira y Tob?", new ChatViewModel(campaign, new FakeDmFactory(() => null)).InputPrompt);
+
+        campaign.Transcript.Add(new StoredMessage { Role = MessageRole.Assistant, Blocks = [StoredBlock.FromText("""
+            ¡Iniciativa!
+            ```board
+            {"map":{"width":6,"height":6},"tokens":[{"name":"Lira","side":"party","pos":"B2"},{"name":"Goblin","side":"enemy","pos":"E5"}],"turn":"lira"}
+            ```
+            """)] });
+        Assert.Equal("Turno de Lira: ¿qué hace?", new ChatViewModel(campaign, new FakeDmFactory(() => null)).InputPrompt);
+    }
+
+    private sealed class OneReplyDm(string reply) : IDungeonMaster
+    {
+        public string Reply { get; } = reply;
+
+        public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default) => Answer();
+
+        public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, CancellationToken cancellationToken = default) => Answer();
+
+        private Task<DmTurnResult> Answer() => Task.FromResult(new DmTurnResult(Reply, DmStopReason.EndTurn, new DmUsage(0, 0, 0, 0)));
     }
 
     [Fact]
@@ -343,23 +383,47 @@ public sealed class SheetTests
     }
 
     [Fact]
-    public void Picking_a_theme_previews_it_and_cancel_puts_back_the_saved_one()
+    public void Picking_a_theme_or_font_previews_it_and_cancel_puts_back_the_saved_look()
     {
         var store = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(store, new ReverseProtector(), () => null);
-        var applied = new List<string>();
+        var applied = new List<Appearance>();
         var vm = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add);
         Assert.Equal(UiThemes.DefaultId, vm.Theme.Id);
+        Assert.Equal(UiFonts.ThemeDefault, vm.SheetFont.Id);
 
         vm.Theme = UiThemes.ById("neon");
+        vm.SheetFont = UiFonts.ById("spectral");
         vm.CancelCommand.Execute(null);
-        Assert.Equal(["neon", "taberna"], applied);
+        Assert.Equal([new("neon"), new("neon", "spectral"), new("taberna")], applied);
         Assert.Equal("taberna", store.Load().Theme);
 
-        var again = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add) { Theme = UiThemes.ById("pergamino") };
+        var again = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add)
+        {
+            Theme = UiThemes.ById("pergamino"),
+            ChatFont = UiFonts.ById("inter"),
+        };
         again.SaveCommand.Execute(null);
-        Assert.Equal("pergamino", store.Load().Theme);
+        Assert.Equal(new Appearance("pergamino", "", "inter"), Appearance.From(store.Load()));
         Assert.Equal("taberna", UiThemes.ById("no-existe").Id);
+        Assert.Equal("", UiFonts.ById("no-existe").Id);
         Assert.Equal(5, UiThemes.All.Select(t => t.Id).Distinct().Count());
+        Assert.Equal(UiFonts.All.Count, UiFonts.All.Select(f => f.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void The_campaign_list_hides_and_remembers_it()
+    {
+        var settings = new InMemorySettingsStore();
+        MainViewModel Main() => new(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings,
+            new ApiKeyProvider(settings, new ReverseProtector(), () => null), new FakeDmFactory(() => null), new FakeGenerators(), _ => null);
+        var vm = Main();
+        Assert.False(vm.IsSidebarHidden);
+
+        vm.ToggleSidebarCommand.Execute(null);
+
+        Assert.True(vm.IsSidebarHidden);
+        Assert.True(settings.Load().SidebarHidden);
+        Assert.True(Main().IsSidebarHidden);
     }
 }

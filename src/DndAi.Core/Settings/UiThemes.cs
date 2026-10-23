@@ -30,3 +30,41 @@ public static class UiThemes
     /// <summary>The theme with that id, or the default for an unknown or missing one.</summary>
     public static UiTheme ById(string? id) => All.FirstOrDefault(t => t.Id == id) ?? All.First(t => t.Id == DefaultId);
 }
+
+/// <summary>A font the player can pick for the sheet or the chat.</summary>
+/// <param name="Source">Where WPF finds it: "./Fonts/#Family" for a font shipped with the app, or a Windows font's name. Empty means the theme's own font.</param>
+public sealed record UiFont(string Id, string Name, string Description, string Source);
+
+public static class UiFonts
+{
+    /// <summary>The id that keeps the font the theme chose.</summary>
+    public const string ThemeDefault = "";
+
+    public static readonly IReadOnlyList<UiFont> All =
+    [
+        new(ThemeDefault, "La del estilo", "La que trae el estilo elegido", ""),
+        new("spectral", "Spectral", "Serif de libro, muy legible", "./Fonts/#Spectral"),
+        new("eb-garamond", "EB Garamond", "Serif clásica", "./Fonts/#EB Garamond"),
+        new("source-serif", "Source Serif", "Serif moderna y clara", "./Fonts/#Source Serif 4"),
+        new("cormorant", "Cormorant Garamond", "Serif elegante, de rasgos finos", "./Fonts/#Cormorant Garamond"),
+        new("georgia", "Georgia", "Serif de Windows", "Georgia"),
+        new("alegreya-sans", "Alegreya Sans", "Sans humanista, cálida", "./Fonts/#Alegreya Sans"),
+        new("inter", "Inter", "Sans de pantalla, la más neutra", "./Fonts/#Inter"),
+        new("spline-sans", "Spline Sans", "Sans redondeada", "./Fonts/#Spline Sans"),
+        new("archivo", "Archivo", "Sans firme", "./Fonts/#Archivo"),
+        new("segoe-ui", "Segoe UI", "La de Windows", "Segoe UI"),
+        new("chakra-petch", "Chakra Petch", "Técnica, de ciencia ficción", "./Fonts/#Chakra Petch"),
+        new("kalam", "Kalam", "Manuscrita, como escrita a mano", "./Fonts/#Kalam"),
+        new("segoe-print", "Segoe Print", "Manuscrita de Windows", "Segoe Print"),
+    ];
+
+    /// <summary>The font with that id, or the theme's own for an unknown or missing one.</summary>
+    public static UiFont ById(string? id) => All.FirstOrDefault(f => f.Id == id) ?? All[0];
+}
+
+/// <summary>Everything that sets the app's look: the theme, and the fonts the player chose over it.</summary>
+public sealed record Appearance(string Theme, string SheetFont = UiFonts.ThemeDefault, string ChatFont = UiFonts.ThemeDefault)
+{
+    public static Appearance From(AppSettings settings) =>
+        new(UiThemes.ById(settings.Theme).Id, UiFonts.ById(settings.SheetFont).Id, UiFonts.ById(settings.ChatFont).Id);
+}

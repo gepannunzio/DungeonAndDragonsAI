@@ -13,8 +13,15 @@ public static class DmGuardrails
 {
     public static string Text => GameContent.Load().DmGuardrails;
 
-    /// <summary>The system prompt actually sent: the campaign's own prompt, then the guardrails last so they weigh most.</summary>
-    public static string Apply(string campaignPrompt) => campaignPrompt.TrimEnd() + "\n\n" + Text.Trim() + "\n";
+    /// <summary>How the DM keeps the party's sheets (see <see cref="Characters.SheetBlock"/>).</summary>
+    public static string SheetRules => GameContent.Load().DmSheetRules;
+
+    /// <summary>
+    /// The system prompt actually sent: the campaign's own prompt, the sheet rules, then the guardrails last so they weigh most.
+    /// None of it is stored, so a change here reaches every campaign.
+    /// </summary>
+    public static string Apply(string campaignPrompt) =>
+        campaignPrompt.TrimEnd() + "\n\n" + SheetRules.Trim() + "\n\n" + Text.Trim() + "\n";
 }
 
 public enum PlayerInputIssue

@@ -11,21 +11,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ApiKeyProvider _keys;
     private readonly Action _onClose;
     private readonly Func<string?, string?> _findClaude;
-    private readonly Action<string> _applyTheme;
-    private readonly string _savedTheme;
+    private readonly Action<Appearance> _applyAppearance;
+    private readonly Appearance _savedAppearance;
 
-    /// <param name="applyTheme">Switches the app's look; called as the player picks a theme, so they see it before saving.</param>
+    /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
     public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
-        Action<string>? applyTheme = null)
+        Action<Appearance>? applyAppearance = null)
     {
         _store = store;
         _keys = keys;
         _onClose = onClose;
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
-        _applyTheme = applyTheme ?? (_ => { });
+        _applyAppearance = applyAppearance ?? (_ => { });
         var settings = _store.Load();
-        _savedTheme = UiThemes.ById(settings.Theme).Id;
+        _savedAppearance = Appearance.From(settings);
         _theme = UiThemes.ById(settings.Theme);
+        _sheetFont = UiFonts.ById(settings.SheetFont);
+        _chatFont = UiFonts.ById(settings.ChatFont);
         _model = settings.Model;
         _engine = EngineOptions.First(o => o.Value == settings.Engine);
         _claudeExecutablePath = settings.ClaudeExecutablePath ?? "";
@@ -51,7 +53,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private UiTheme _theme;
 
-    partial void OnThemeChanged(UiTheme value) => _applyTheme(value.Id);
+    public IReadOnlyList<UiFont> Fonts => UiFonts.All;
+
+    /// <summary>The font for what is written on the character sheet.</summary>
+    [ObservableProperty]
+    private UiFont _sheetFont;
+
+    /// <summary>The font for the DM's narration and the player's lines.</summary>
+    [ObservableProperty]
+    private UiFont _chatFont;
+
+    private Appearance CurrentAppearance => new(Theme.Id, SheetFont.Id, ChatFont.Id);
+
+    partial void OnThemeChanged(UiTheme value) => _applyAppearance(CurrentAppearance);
+
+    partial void OnSheetFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
+
+    partial void OnChatFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UsesClaudeCode))]
@@ -122,6 +140,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             Engine = Engine.Value,
             ClaudeExecutablePath = string.IsNullOrWhiteSpace(ClaudeExecutablePath) ? null : ClaudeExecutablePath.Trim(),
             Theme = Theme.Id,
+            SheetFont = SheetFont.Id,
+            ChatFont = ChatFont.Id,
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";
@@ -136,12 +156,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         Status = HasApiKey ? "Se borró la key guardada; se usa la variable ANTHROPIC_API_KEY." : "Se borró la API key.";
     }
 
-    /// <summary>Leaves without saving, and puts back the theme that was saved.</summary>
+    /// <summary>Leaves without saving, and puts back the look that was saved.</summary>
     [RelayCommand]
     private void Cancel()
     {
-        if (Theme.Id != _savedTheme)
-            _applyTheme(_savedTheme);
+        if (CurrentAppearance != _savedAppearance)
+            _applyAppearance(_savedAppearance);
         _onClose();
     }
 }

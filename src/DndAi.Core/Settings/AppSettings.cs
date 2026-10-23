@@ -19,6 +19,15 @@ public sealed record AppSettings
 
     /// <summary>Theme id from <see cref="UiThemes"/>.</summary>
     public string Theme { get; init; } = UiThemes.DefaultId;
+
+    /// <summary>Font id from <see cref="UiFonts"/> for what is written on the character sheet. Empty keeps the theme's.</summary>
+    public string SheetFont { get; init; } = UiFonts.ThemeDefault;
+
+    /// <summary>Font id from <see cref="UiFonts"/> for the chat. Empty keeps the theme's.</summary>
+    public string ChatFont { get; init; } = UiFonts.ThemeDefault;
+
+    /// <summary>Whether the campaign list on the left is hidden.</summary>
+    public bool SidebarHidden { get; init; }
 }
 
 /// <summary>Encrypts secrets at rest. On Windows the app uses DPAPI, which ties them to the user's account.</summary>

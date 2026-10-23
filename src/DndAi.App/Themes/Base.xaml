@@ -11,6 +11,7 @@
     <local:AtLeastConverter x:Key="AtLeast" />
     <local:ColorTextToBrushConverter x:Key="ColorTextToBrush" />
     <local:AllTrueToVisibilityConverter x:Key="AllTrueToVisibility" />
+    <local:FontPreviewConverter x:Key="FontPreview" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">
@@ -148,7 +149,7 @@
                             </ToggleButton.Template>
                         </ToggleButton>
                         <ContentPresenter IsHitTestVisible="False" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
-                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                           ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
                         <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
@@ -344,7 +345,7 @@
 
     <!-- What the player wrote on the sheet, in pen. -->
     <Style x:Key="SheetHand" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource HandFont}" />
+        <Setter Property="FontFamily" Value="{DynamicResource SheetFont}" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="Foreground" Value="{DynamicResource PenBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
@@ -385,7 +386,7 @@
         <Setter Property="Foreground" Value="{DynamicResource PenBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource PenBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SoftRuleBrush}" />
-        <Setter Property="FontFamily" Value="{DynamicResource HandFont}" />
+        <Setter Property="FontFamily" Value="{DynamicResource SheetFont}" />
         <Setter Property="FontSize" Value="17" />
         <Setter Property="Padding" Value="8,4" />
     </Style>
