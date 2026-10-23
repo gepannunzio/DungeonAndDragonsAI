@@ -15,7 +15,7 @@ public sealed class CombatBoardTests
         {
           "map": { "width": 6, "height": 5, "terrain": [ { "area": "A1:F1", "kind": "wall" }, { "area": "C3", "kind": "difficult" } ] },
           "round": 1,
-          "turn": "Goblin 1",
+          "turn": "bram",
           "tokens": [
             { "id": "bram", "name": "Bram", "side": "party", "pos": "B3", "hp": 12, "max_hp": 12, "ac": 16, "initiative": 12, "speed": 30 },
             { "id": "ilse", "name": "Ilse", "side": "party", "pos": "A4", "hp": 9, "max_hp": 10, "initiative": 8 },
@@ -69,7 +69,7 @@ public sealed class CombatBoardTests
         Assert.Equal(TerrainKind.Open, state.TerrainAt(new GridPos(2, 3)));
         Assert.Equal(["bram", "ilse", "goblin 1"], state.Tokens.Select(t => t.Id));
         Assert.Equal(["goblin 1", "bram", "ilse"], state.InitiativeOrder.Select(t => t.Id));
-        Assert.Equal("goblin 1", state.Turn);
+        Assert.Equal("bram", state.Turn);
         Assert.Equal(["prone"], state.Tokens[2].Conditions);
     }
 
@@ -126,6 +126,7 @@ public sealed class CombatBoardTests
         Assert.Contains("```board", prompt);
         Assert.Contains("🗺 Bram: B3 → E5 (15 pies)", prompt);
         Assert.Contains("{ \"end\": true }", prompt);
+        Assert.Contains("\"awaiting_roll\": true", prompt);
         // The example in the prompt must itself be a valid block.
         Assert.NotNull(BoardBlock.Extract(prompt, null).Update?.State);
     }
@@ -149,7 +150,7 @@ public sealed class CombatBoardTests
         Assert.True(board.IsActive);
         Assert.Equal(30, board.Cells.Count);
         Assert.Equal(["A", "B", "C", "D", "E", "F"], board.ColumnLabels.Select(l => l.Text));
-        Assert.Equal("Ronda 1 · Turno de Goblin 1", board.Header);
+        Assert.Equal("Ronda 1 · Turno de Bram", board.Header);
         Assert.Equal(["Goblin 1", "Bram", "Ilse"], board.Initiative.Select(t => t.Name));
 
         var bram = board.Tokens.Single(t => t.Name == "Bram");
@@ -200,6 +201,107 @@ public sealed class CombatBoardTests
     }
 
     [Fact]
+    public void The_legend_lists_only_what_is_on_the_map()
+    {
+        var (_, board) = OpenChat(Opening, CharacterTests.Bram());
+
+        Assert.Equal(["Suelo", "Pared", "Terreno difícil", "Grupo", "Enemigo", "Anillo dorado: le toca"], board.Legend.Select(l => l.Label));
+        Assert.Equal(["FloorBrush", "WallBrush", "DifficultBrush", "PartyTokenBrush", "EnemyTokenBrush", "AccentBrush"], board.Legend.Select(l => l.Brush));
+        Assert.Equal("C3 · Terreno difícil", board.Cells.Single(c => c.Col == 2 && c.Row == 2).Tooltip);
+    }
+
+    [Fact]
+    public void Tokens_only_move_on_their_turn()
+    {
+        var (_, board) = OpenChat(Opening.Replace("\"turn\": \"bram\"", "\"turn\": \"Goblin 1\""), CharacterTests.Bram());
+        var bram = board.Tokens.Single(t => t.Name == "Bram");
+
+        Assert.False(bram.CanMove);
+        Assert.False(board.BeginDrag(bram));
+        Assert.Equal("No es el turno de Bram.", board.Notice);
+        Assert.False(board.TryMove(bram, 2, 3));
+    }
+
+    [Fact]
+    public void Nothing_moves_while_the_dm_waits_for_a_roll()
+    {
+        var waiting = Opening.Replace("\"round\": 1,", "\"round\": 1, \"awaiting_roll\": true,");
+        var (chat, board) = OpenChat(waiting, CharacterTests.Bram());
+        var bram = board.Tokens.Single(t => t.Name == "Bram");
+
+        Assert.False(bram.CanMove);
+        Assert.False(board.BeginDrag(bram));
+        Assert.Equal("El DM está esperando tu tirada. Tirá antes de mover.", board.Notice);
+        Assert.False(board.TryMove(bram, 2, 3));
+        Assert.Equal("", chat.Input);
+    }
+
+    [Theory]
+    [InlineData("**Tirá iniciativa: d20 + 1** y empezamos.", true)]
+    [InlineData("Tira el daño: d8 + 3.", true)]
+    [InlineData("Hacé una tirada de salvación de Destreza.", true)]
+    [InlineData("Roll a Dexterity saving throw.", true)]
+    [InlineData("Tirá una prueba de Atletismo.", true)]
+    [InlineData("`[Goblin ataca: d20+4 = 15 vs CA 16, falla]` El goblin tira la cimitarra al suelo.", false)]
+    [InlineData("El goblin cae. ¿Qué hace Bram?", false)]
+    public void Replies_that_ask_for_a_roll_are_spotted(string narration, bool asking)
+    {
+        Assert.Equal(asking, RollRequest.IsAsking(narration));
+    }
+
+    [Fact]
+    public async Task Older_dms_asking_for_a_roll_lock_the_board_until_the_next_reply()
+    {
+        var campaign = TestData.NewCampaign();
+        campaign.Party.Add(CharacterTests.Bram());
+        var dm = new ScriptedDm(new Queue<string>([Opening.Replace("¿Qué hace Bram?", "Tirá ataque: d20+5."), "Le das. ¿Y ahora?"]));
+        var chat = new ChatViewModel(campaign, new FakeDmFactory(() => dm));
+
+        await chat.StartAsync();
+        var bram = chat.Board.Tokens.Single(t => t.Name == "Bram");
+        Assert.True(chat.Board.State!.AwaitingRoll);
+        Assert.False(bram.CanMove);
+
+        chat.Input = "🎲 Bram, Ataque: d20+5 = 17 (12+5)";
+        await chat.SendCommand.ExecuteAsync(null);
+
+        Assert.False(chat.Board.State!.AwaitingRoll);
+        Assert.True(bram.CanMove);
+    }
+
+    [Fact]
+    public async Task The_board_is_locked_while_the_dm_answers()
+    {
+        var campaign = TestData.NewCampaign();
+        campaign.Party.Add(CharacterTests.Bram());
+        var gate = new TaskCompletionSource<DmTurnResult>();
+        var dm = new GatedDm(Opening, gate.Task);
+        var chat = new ChatViewModel(campaign, new FakeDmFactory(() => dm));
+        await chat.StartAsync();
+        var bram = chat.Board.Tokens.Single(t => t.Name == "Bram");
+
+        chat.Input = "Espero.";
+        var sending = chat.SendCommand.ExecuteAsync(null);
+        Assert.True(chat.Board.IsLocked);
+        Assert.False(bram.CanMove);
+        Assert.False(chat.Board.BeginDrag(bram));
+        Assert.Equal("Esperá la respuesta del DM.", chat.Board.Notice);
+
+        gate.SetResult(new DmTurnResult("Nada pasa.", DmStopReason.EndTurn, new DmUsage(0, 0, 0, 0)));
+        await sending;
+        Assert.False(chat.Board.IsLocked);
+        Assert.True(bram.CanMove);
+    }
+
+    private sealed class GatedDm(string opening, Task<DmTurnResult> next) : IDungeonMaster
+    {
+        public Task<DmTurnResult> StartCampaignAsync(DndAi.Core.Campaigns.Campaign _, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DmTurnResult(opening, DmStopReason.EndTurn, new DmUsage(0, 0, 0, 0)));
+
+        public Task<DmTurnResult> SendPlayerMessageAsync(DndAi.Core.Campaigns.Campaign _, string text, CancellationToken cancellationToken = default) => next;
+    }
+
+    [Fact]
     public void Moving_past_the_speed_warns_but_lets_the_dm_decide()
     {
         var wide = Opening.Replace("\"width\": 6", "\"width\": 12");
@@ -216,7 +318,7 @@ public sealed class CombatBoardTests
     {
         var (_, board) = OpenChat(Opening);
 
-        Assert.All(board.Tokens.Where(t => t.Side == TokenSide.Party), t => Assert.True(t.CanMove));
+        Assert.All(board.Tokens.Where(t => t.Side == TokenSide.Party), t => Assert.True(t.IsPlayers));
     }
 
     [Fact]

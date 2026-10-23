@@ -6,6 +6,8 @@ namespace DndAi.Core.ViewModels;
 
 public sealed record BoardCellViewModel(int Col, int Row, TerrainKind Kind)
 {
+    public string Tooltip => $"{new GridPos(Col, Row)} · {BoardNames.Of(Kind)}";
+
     public double Left => Col * CombatBoardViewModel.CellSize;
 
     public double Top => Row * CombatBoardViewModel.CellSize;
@@ -15,11 +17,15 @@ public sealed record BoardCellViewModel(int Col, int Row, TerrainKind Kind)
 
 public sealed record BoardLabel(string Text, double Offset);
 
+/// <summary>One entry of the map legend. <see cref="Brush"/> names the theme brush to draw its swatch with.</summary>
+public sealed record LegendItem(string Label, string Brush, bool IsToken = false);
+
 public sealed partial class BoardTokenViewModel : ObservableObject
 {
     public BoardTokenViewModel(BoardToken token, bool canMove, bool isTurn)
     {
         Token = token;
+        IsPlayers = canMove;
         CanMove = canMove;
         IsTurn = isTurn;
         _pos = token.Pos;
@@ -47,8 +53,12 @@ public sealed partial class BoardTokenViewModel : ObservableObject
         }
     }
 
-    /// <summary>Player-controlled tokens can be dragged.</summary>
-    public bool CanMove { get; }
+    /// <summary>The player controls this token.</summary>
+    public bool IsPlayers { get; }
+
+    /// <summary>The player may drag it now: it is theirs, it is its turn and the DM is not waiting on a roll.</summary>
+    [ObservableProperty]
+    private bool _canMove;
 
     public bool IsTurn { get; }
 
@@ -124,6 +134,14 @@ public sealed partial class CombatBoardViewModel : ObservableObject
 
     public ObservableCollection<BoardLabel> RowLabels { get; } = [];
 
+    public ObservableCollection<LegendItem> Legend { get; } = [];
+
+    /// <summary>True while the DM is answering; nothing moves until the reply arrives.</summary>
+    [ObservableProperty]
+    private bool _isLocked;
+
+    partial void OnIsLockedChanged(bool value) => RefreshCanMove();
+
     private readonly Dictionary<string, string> _moveLines = [];
 
     [ObservableProperty]
@@ -162,6 +180,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             Initiative.Clear();
             ColumnLabels.Clear();
             RowLabels.Clear();
+            Legend.Clear();
             State = null;
             return;
         }
@@ -191,6 +210,59 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         foreach (var token in state.InitiativeOrder)
             Initiative.Add(Tokens.First(t => t.Id == token.Id));
         State = state;
+        RefreshCanMove();
+        RebuildLegend(state);
+    }
+
+    /// <summary>Only what is on this map: its terrain kinds, then the sides present, then the markers.</summary>
+    private void RebuildLegend(BoardState state)
+    {
+        Legend.Clear();
+        Legend.Add(new LegendItem(BoardNames.Of(TerrainKind.Open), "FloorBrush"));
+        foreach (var kind in Enum.GetValues<TerrainKind>().Where(k => k != TerrainKind.Open && state.Terrain.Values.Contains(k)))
+            Legend.Add(new LegendItem(BoardNames.Of(kind), $"{kind}Brush"));
+        foreach (var side in Enum.GetValues<TokenSide>().Where(s => state.Tokens.Any(t => t.Side == s)))
+            Legend.Add(new LegendItem(BoardNames.Of(side), $"{side}TokenBrush", IsToken: true));
+        if (state.Turn is not null)
+            Legend.Add(new LegendItem("Anillo dorado: le toca", "AccentBrush", IsToken: true));
+    }
+
+    public void SetAwaitingRoll(bool waiting)
+    {
+        if (State is null || State.AwaitingRoll == waiting)
+            return;
+        State = State with { AwaitingRoll = waiting };
+        RefreshCanMove();
+    }
+
+    /// <summary>Why the player cannot move this token now, or null when they can.</summary>
+    public string? MoveBlockedReason(BoardTokenViewModel token)
+    {
+        if (State is null || !token.IsPlayers)
+            return null;
+        if (IsLocked)
+            return "Esperá la respuesta del DM.";
+        if (State.AwaitingRoll)
+            return "El DM está esperando tu tirada. Tirá antes de mover.";
+        if (State.Turn is not null && !token.IsTurn)
+            return $"No es el turno de {token.Name}.";
+        return null;
+    }
+
+    private void RefreshCanMove()
+    {
+        foreach (var token in Tokens)
+            token.CanMove = token.IsPlayers && MoveBlockedReason(token) is null;
+    }
+
+    /// <summary>Called when the player grabs a token: true lets the drag start, otherwise <see cref="Notice"/> says why not.</summary>
+    public bool BeginDrag(BoardTokenViewModel token)
+    {
+        if (!token.IsPlayers)
+            return false;
+        var reason = MoveBlockedReason(token);
+        Notice = reason;
+        return reason is null;
     }
 
     private static bool IsTurn(BoardState state, BoardToken token) =>
@@ -202,8 +274,10 @@ public sealed partial class CombatBoardViewModel : ObservableObject
     /// <summary>Moves a token the player dragged. Returns false (and says why) when the square is not allowed.</summary>
     public bool TryMove(BoardTokenViewModel token, int col, int row)
     {
-        if (State is null || !token.CanMove)
+        if (State is null || !token.IsPlayers)
             return false;
+        if (MoveBlockedReason(token) is { } reason)
+            return Refuse(reason);
         var target = new GridPos(col, row);
         if (!State.Contains(target))
             return Refuse("Esa casilla está fuera del mapa.");

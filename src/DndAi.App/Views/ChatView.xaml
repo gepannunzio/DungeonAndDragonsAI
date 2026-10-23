@@ -41,6 +41,31 @@
                 </ItemsControl>
                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding Notice}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource NoticeBrush}"
                            Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <!-- Legend: only the terrain and sides on this map -->
+                <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Legend}" Margin="0,8,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                                <Border x:Name="Square" Width="14" Height="14" BorderThickness="1" BorderBrush="{StaticResource GridLineBrush}"
+                                        Background="{Binding Brush, Converter={StaticResource ResourceKeyToBrush}}" VerticalAlignment="Center" />
+                                <Ellipse x:Name="Dot" Width="14" Height="14" Fill="{Binding Brush, Converter={StaticResource ResourceKeyToBrush}}"
+                                         VerticalAlignment="Center" Visibility="Collapsed" />
+                                <TextBlock Text="{Binding Label}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}" />
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsToken}" Value="True">
+                                    <Setter TargetName="Square" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                     <Grid HorizontalAlignment="Left">
                         <Grid.ColumnDefinitions>
@@ -104,7 +129,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border x:Name="Cell" Width="40" Height="40" BorderThickness="0.5" BorderBrush="{StaticResource GridLineBrush}"
-                                            Background="{StaticResource FloorBrush}" ToolTip="{Binding Label}" />
+                                            Background="{StaticResource FloorBrush}" ToolTip="{Binding Tooltip}" />
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding Kind}" Value="Wall">
                                             <Setter TargetName="Cell" Property="Background" Value="{StaticResource WallBrush}" />

@@ -33,6 +33,28 @@ public readonly partial record struct GridPos(int Col, int Row)
     public int FeetTo(GridPos other) => Math.Max(Math.Abs(Col - other.Col), Math.Abs(Row - other.Row)) * 5;
 }
 
+public static class BoardNames
+{
+    public static string Of(TerrainKind kind) => kind switch
+    {
+        TerrainKind.Open => "Suelo",
+        TerrainKind.Wall => "Pared",
+        TerrainKind.Difficult => "Terreno difícil",
+        TerrainKind.Water => "Agua",
+        TerrainKind.Door => "Puerta",
+        TerrainKind.Hazard => "Peligro",
+        _ => kind.ToString(),
+    };
+
+    public static string Of(TokenSide side) => side switch
+    {
+        TokenSide.Party => "Grupo",
+        TokenSide.Enemy => "Enemigo",
+        TokenSide.Neutral => "Neutral",
+        _ => side.ToString(),
+    };
+}
+
 public enum TerrainKind
 {
     Open,
@@ -89,6 +111,9 @@ public sealed record BoardState
 
     /// <summary>Id of the token whose turn it is.</summary>
     public string? Turn { get; init; }
+
+    /// <summary>The DM is waiting for the player to roll before anything else happens.</summary>
+    public bool AwaitingRoll { get; init; }
 
     public TerrainKind TerrainAt(GridPos pos) => Terrain.TryGetValue(pos, out var kind) ? kind : TerrainKind.Open;
 

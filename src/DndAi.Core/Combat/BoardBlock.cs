@@ -67,6 +67,7 @@ public static partial class BoardBlock
                 Tokens = tokens,
                 Round = Int(root, "round") is { } round && round > 0 ? round : state.Round,
                 Turn = Str(root, "turn") is { Length: > 0 } turn ? Slug(turn) : null,
+                AwaitingRoll = root.TryGetProperty("awaiting_roll", out var waiting) && waiting.ValueKind == JsonValueKind.True,
             }, false);
         }
         catch (JsonException)

@@ -28,6 +28,7 @@
 
     <local:NullToVisibilityConverter x:Key="NullToVisibility" />
     <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+    <local:ResourceKeyToBrushConverter x:Key="ResourceKeyToBrush" />
 
     <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />

@@ -50,7 +50,10 @@ public partial class ChatView : UserControl
 
     private void OnTokenMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: BoardTokenViewModel { CanMove: true } } element)
+        if (sender is not FrameworkElement { DataContext: BoardTokenViewModel token } element || _viewModel is null)
+            return;
+        // Shows why when the token cannot move right now (DM waiting on a roll, not its turn).
+        if (!_viewModel.Board.BeginDrag(token))
             return;
         _dragged = element;
         _dragStart = e.GetPosition(TokenLayer);

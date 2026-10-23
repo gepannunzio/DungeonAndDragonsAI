@@ -114,6 +114,7 @@ public static class SystemPromptBuilder
         - Sides: `party` for the player characters and companions, `enemy`, `neutral`. Use the characters' names exactly as on their sheets.
         - `turn` is the id of the creature acting now. List every creature on the map in each block, with current hit points and conditions. You may leave out `map` when it has not changed since the last block.
         - The player moves their tokens on the map; the app then adds a line such as `🗺 Bram: B3 → E5 (15 pies)` to their message. Treat it as the move they declare, and apply the rules (speed, difficult terrain, opportunity attacks).
+        - When you ask the player for a roll (attack, damage, save, check), add `"awaiting_roll": true` to that block; the app does not let them move until you answer the roll.
         - When combat ends, add a block with only `{ "end": true }`.
         - Outside combat, add no block.
         """;

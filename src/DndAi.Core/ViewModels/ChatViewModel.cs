@@ -62,6 +62,9 @@ public sealed partial class ChatViewModel : ObservableObject
         var (narration, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
             Board.Apply(update);
+        // Older campaigns' DMs never send awaiting_roll, so a reply that asks for a roll counts too.
+        if (Board.State is not null && !(update?.State?.AwaitingRoll ?? false))
+            Board.SetAwaitingRoll(RollRequest.IsAsking(narration));
         if (narration.Length > 0)
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration));
     }
@@ -128,6 +131,8 @@ public sealed partial class ChatViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
     private bool _isBusy;
+
+    partial void OnIsBusyChanged(bool value) => Board.IsLocked = value;
 
     /// <summary>Shown under the chat: errors, or what the DM is doing.</summary>
     [ObservableProperty]
