@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Campaigns;
+using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Settings;
 
@@ -15,6 +16,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ISettingsStore _settings;
     private readonly ApiKeyProvider _keys;
     private readonly IDungeonMasterFactory _dmFactory;
+    private readonly ICharacterGeneratorFactory _generators;
+    private readonly DiceRoller _roller = new();
     private readonly Func<string?, string?> _findClaude;
 
     public MainViewModel(
@@ -23,6 +26,7 @@ public sealed partial class MainViewModel : ObservableObject
         ISettingsStore settings,
         ApiKeyProvider keys,
         IDungeonMasterFactory dmFactory,
+        ICharacterGeneratorFactory generators,
         Func<string?, string?>? findClaude = null)
     {
         _store = store;
@@ -30,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject
         _settings = settings;
         _keys = keys;
         _dmFactory = dmFactory;
+        _generators = generators;
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
     }
 
@@ -72,7 +77,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void NewCampaign() =>
-        CurrentPage = new NewCampaignViewModel(_store, _campaignFactory, OpenNewCampaignAsync, GoHome);
+        CurrentPage = new NewCampaignViewModel(_store, _campaignFactory, _generators, _roller, OpenNewCampaignAsync, GoHome);
 
     [RelayCommand]
     private async Task OpenCampaignAsync(CampaignSummary? summary)
@@ -118,7 +123,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenChatAsync(Campaign campaign)
     {
-        var chat = new ChatViewModel(campaign, _dmFactory);
+        var chat = new ChatViewModel(campaign, _dmFactory, _roller);
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

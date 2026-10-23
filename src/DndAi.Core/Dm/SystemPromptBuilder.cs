@@ -1,5 +1,6 @@
 using System.Text;
 using DndAi.Core.Campaigns;
+using DndAi.Core.Characters;
 using DndAi.Core.Rules;
 
 namespace DndAi.Core.Dm;
@@ -12,7 +13,8 @@ public static class SystemPromptBuilder
     /// and never rebuilt.
     /// </summary>
     /// <param name="srdDirectory">Folder holding the SRD markdown files; required for <see cref="DmEngine.ClaudeCode"/>.</param>
-    public static string Build(CampaignSettings settings, GameContent content, DmEngine engine = DmEngine.Api, string? srdDirectory = null)
+    /// <param name="party">The characters made before the campaign started; empty lets the DM ask the player.</param>
+    public static string Build(CampaignSettings settings, GameContent content, DmEngine engine = DmEngine.Api, string? srdDirectory = null, IReadOnlyList<Character>? party = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine(content.DmPersona.Trim());
@@ -29,6 +31,11 @@ public static class SystemPromptBuilder
         }
         sb.AppendLine();
         sb.AppendLine(DescribeCampaign(settings));
+        if (party is { Count: > 0 })
+        {
+            sb.AppendLine();
+            sb.AppendLine(DescribeParty(party));
+        }
         return sb.ToString();
     }
 
@@ -74,6 +81,63 @@ public static class SystemPromptBuilder
         sb.AppendLine("Pace the story to the campaign length: plan an arc with a clear ending, and steer toward it as the campaign advances.");
         return sb.ToString().TrimEnd();
     }
+
+    internal static string DescribeParty(IReadOnlyList<Character> party)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# The party");
+        sb.AppendLine();
+        sb.AppendLine("The characters are already made; do not ask the player to create them. Use these sheets for every check, save, attack and hit point total.");
+        foreach (var c in party)
+        {
+            sb.AppendLine();
+            sb.AppendLine(DescribeCharacter(c));
+        }
+
+        var players = party.Where(c => c.Controller == CharacterController.Player).Select(c => c.Name).ToList();
+        var companions = party.Where(c => c.Controller == CharacterController.Claude).Select(c => c.Name).ToList();
+        sb.AppendLine();
+        if (players.Count > 0)
+            sb.AppendLine($"The player controls {JoinNames(players)}. Never decide what {(players.Count == 1 ? "that character does, says or feels" : "those characters do, say or feel")}.");
+        if (companions.Count > 0)
+            sb.AppendLine(
+                $"You play {JoinNames(companions)} as {(companions.Count == 1 ? "a companion" : "companions")} of the party: decide their actions in and out of combat, voice them in character, " +
+                "and roll for them as you do for NPCs, showing the math. Give them their own opinions and let them help, but keep the spotlight on the player's characters.");
+        sb.AppendLine("The app has a dice tray. When the player rolls in it, the message includes the result, for example `🎲 Sigilo: d20+3 = 15 (12+3)`. Accept those results as rolled.");
+        return sb.ToString().TrimEnd();
+    }
+
+    internal static string DescribeCharacter(Character c)
+    {
+        var abilities = string.Join(", ", Srd5e.AbilityNames.Select(a =>
+        {
+            var score = c.Abilities[a.Ability];
+            var mod = AbilityScores.Modifier(score);
+            return $"{a.Ability.ToString()[..3].ToUpperInvariant()} {score} ({(mod >= 0 ? "+" : "")}{mod})";
+        }));
+        var skills = c.SkillProficiencies.Count == 0
+            ? "none"
+            : string.Join(", ", c.SkillProficiencies.Select(Srd5e.SkillById).OfType<Srd5e.SkillInfo>().Select(k => $"{k.Id} {Signed(c.SkillModifier(k))}"));
+        var saves = string.Join(", ", (Srd5e.ClassById(c.Class)?.SavingThrows ?? []).Select(a => $"{a} {Signed(c.SavingThrowModifier(a))}"));
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"## {c.Name} ({(c.Controller == CharacterController.Player ? "played by the player" : "played by you")})");
+        sb.AppendLine($"- {c.Race} {c.Class}, level {c.Level}{(string.IsNullOrWhiteSpace(c.Background) ? "" : $", background: {c.Background.Trim()}")}");
+        sb.AppendLine($"- HP {c.MaxHitPoints}, AC {c.ArmorClass}, speed {c.Speed} ft, proficiency bonus +{c.ProficiencyBonus}");
+        sb.AppendLine($"- {abilities}");
+        sb.AppendLine($"- Saving throw proficiencies: {(saves.Length == 0 ? "none" : saves)}");
+        sb.AppendLine($"- Skill proficiencies: {skills}");
+        if (!string.IsNullOrWhiteSpace(c.Equipment))
+            sb.AppendLine($"- Equipment: {c.Equipment.Trim()}");
+        if (!string.IsNullOrWhiteSpace(c.Backstory))
+            sb.AppendLine($"- Backstory: {c.Backstory.Trim()}");
+        return sb.ToString().TrimEnd();
+    }
+
+    private static string Signed(int value) => value >= 0 ? $"+{value}" : value.ToString();
+
+    private static string JoinNames(IReadOnlyList<string> names) =>
+        names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
 
     private static string DescribeLength(CampaignLength length) => length switch
     {

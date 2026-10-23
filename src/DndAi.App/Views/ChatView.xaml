@@ -2,6 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:DndAi.App">
+    <Grid>
+    <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="330" />
+    </Grid.ColumnDefinitions>
     <DockPanel Margin="24,16,24,16">
         <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12" />
 
@@ -58,4 +63,203 @@
             </ItemsControl>
         </ScrollViewer>
     </DockPanel>
+
+    <!-- Side panel: party sheets and the dice tray -->
+    <DockPanel Grid.Column="1" Background="{StaticResource PanelBackground}">
+        <!-- Dice tray -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,12">
+            <StackPanel DataContext="{Binding Dice}">
+                <TextBlock Text="Dados" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The die tumbles while IsRolling and bounces when it lands. -->
+                    <Grid x:Name="Die" Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <TransformGroup>
+                                <RotateTransform Angle="0" />
+                                <ScaleTransform ScaleX="1" ScaleY="1" />
+                            </TransformGroup>
+                        </Grid.RenderTransform>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRolling}" Value="True">
+                                        <DataTrigger.EnterActions>
+                                            <BeginStoryboard x:Name="Tumble">
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)"
+                                                                     From="0" To="360" Duration="0:0:0.3" RepeatBehavior="Forever" />
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.EnterActions>
+                                        <DataTrigger.ExitActions>
+                                            <StopStoryboard BeginStoryboardName="Tumble" />
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleX)"
+                                                                     From="1.3" To="1" Duration="0:0:0.35">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <ElasticEase Oscillations="2" Springiness="4" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleY)"
+                                                                     From="1.3" To="1" Duration="0:0:0.35">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <ElasticEase Oscillations="2" Springiness="4" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.ExitActions>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Polygon Points="38,2 70,20 70,56 38,74 6,56 6,20" Fill="{StaticResource InputBackground}"
+                                 Stroke="{StaticResource AccentBrush}" StrokeThickness="2" />
+                        <TextBlock Text="{Binding Face}" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                        <ItemsControl ItemsSource="{Binding Dice}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding}" ContentStringFormat="d{0}" Style="{StaticResource ChipButton}"
+                                            Command="{Binding DataContext.SelectDieCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                            <Button Content="−" Style="{StaticResource ChipButton}" Command="{Binding RemoveDieCommand}" ToolTip="Un dado menos" />
+                            <Button Content="+" Style="{StaticResource ChipButton}" Command="{Binding AddDieCommand}" ToolTip="Un dado más" />
+                            <TextBlock Text="{Binding Expression}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0" />
+                            <Button Content="−1" Style="{StaticResource ChipButton}" Command="{Binding DecreaseModifierCommand}" ToolTip="Modificador" />
+                            <Button Content="+1" Style="{StaticResource ChipButton}" Command="{Binding IncreaseModifierCommand}" ToolTip="Modificador" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <ComboBox Margin="0,8,0,0" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding Mode}" DisplayMemberPath="Label"
+                          IsEnabled="{Binding CanUseMode}" ToolTip="Ventaja y desventaja aplican a un solo d20" />
+                <TextBlock Text="{Binding Label}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}"
+                           Visibility="{Binding Label, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <Button Content="Tirar" Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" Command="{Binding RollCommand}" />
+
+                <DockPanel Margin="0,8,0,0">
+                    <Button DockPanel.Dock="Right" Content="Usar mi tirada" Margin="6,0,0,0" Command="{Binding UseManualResultCommand}" />
+                    <TextBox Text="{Binding ManualResult, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Si tiraste dados reales, escribí el total (con el modificador)" />
+                </DockPanel>
+                <TextBlock Text="{Binding Error}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{StaticResource NoticeBrush}"
+                           Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <TextBlock Text="{Binding LastResult}" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource MutedTextBrush}"
+                           Visibility="{Binding LastResult, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Party -->
+        <StackPanel DockPanel.Dock="Top" Margin="16,16,16,0">
+            <TextBlock Text="Grupo" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" FontSize="12"
+                       Text="Esta campaña se creó antes de las fichas: los personajes viven en el chat."
+                       Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+            <ComboBox ItemsSource="{Binding Party}" SelectedItem="{Binding SelectedMember}" DisplayMemberPath="Name"
+                      Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}" />
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+            <StackPanel x:Name="Sheet" DataContext="{Binding SelectedMember}" Margin="16,0,16,12"
+                        Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                <TextBlock Text="{Binding Subtitle}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ControllerLabel}" FontSize="12" Foreground="{StaticResource MutedTextBrush}" />
+                <TextBlock Text="{Binding Stats}" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+                <TextBlock Text="Pruebas de atributo" Style="{StaticResource SectionTitle}" />
+                <ItemsControl ItemsSource="{Binding Abilities}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="3" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource ChipButton}" ToolTip="{Binding Label}"
+                                    Command="{Binding DataContext.RollFromSheetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}">
+                                <TextBlock><Run Text="{Binding Name, Mode=OneWay}" /> <Run Text="{Binding ModifierText, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Tiradas de salvación" Style="{StaticResource SectionTitle}" />
+                <ItemsControl ItemsSource="{Binding SavingThrows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button x:Name="Roll" Style="{StaticResource ChipButton}" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding DataContext.RollFromSheetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ModifierText}" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="SaveName" Text="{Binding Name}" />
+                                </DockPanel>
+                            </Button>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Proficient}" Value="True">
+                                    <Setter TargetName="SaveName" Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Habilidades" Style="{StaticResource SectionTitle}" />
+                <ItemsControl ItemsSource="{Binding Skills}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource ChipButton}" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding DataContext.RollFromSheetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ModifierText}" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="SkillName" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Button>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Proficient}" Value="True">
+                                    <Setter TargetName="SkillName" Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Equipo" Style="{StaticResource SectionTitle}"
+                           Visibility="{Binding Equipment, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <TextBlock Text="{Binding Equipment}" TextWrapping="Wrap" FontSize="13" />
+                <TextBlock Text="Historia" Style="{StaticResource SectionTitle}"
+                           Visibility="{Binding Backstory, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <TextBlock Text="{Binding Backstory}" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource MutedTextBrush}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+    </Grid>
 </UserControl>
