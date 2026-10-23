@@ -298,7 +298,7 @@ public sealed class CombatBoardTests
         public Task<DmTurnResult> StartCampaignAsync(DndAi.Core.Campaigns.Campaign _, CancellationToken cancellationToken = default) =>
             Task.FromResult(new DmTurnResult(opening, DmStopReason.EndTurn, new DmUsage(0, 0, 0, 0)));
 
-        public Task<DmTurnResult> SendPlayerMessageAsync(DndAi.Core.Campaigns.Campaign _, string text, CancellationToken cancellationToken = default) => next;
+        public Task<DmTurnResult> SendPlayerMessageAsync(DndAi.Core.Campaigns.Campaign _, string text, string? appNote = null, CancellationToken cancellationToken = default) => next;
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public sealed class CombatBoardTests
 
         public Task<DmTurnResult> StartCampaignAsync(DndAi.Core.Campaigns.Campaign _, CancellationToken cancellationToken = default) => Next();
 
-        public Task<DmTurnResult> SendPlayerMessageAsync(DndAi.Core.Campaigns.Campaign _, string text, CancellationToken cancellationToken = default)
+        public Task<DmTurnResult> SendPlayerMessageAsync(DndAi.Core.Campaigns.Campaign _, string text, string? appNote = null, CancellationToken cancellationToken = default)
         {
             Received.Add(text);
             return Next();

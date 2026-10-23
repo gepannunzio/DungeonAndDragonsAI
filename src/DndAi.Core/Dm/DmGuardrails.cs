@@ -13,15 +13,18 @@ public static class DmGuardrails
 {
     public static string Text => GameContent.Load().DmGuardrails;
 
+    /// <summary>How the DM writes: the player's language, and Rioplatense Spanish when it is Spanish.</summary>
+    public static string StyleRules => GameContent.Load().DmStyle;
+
     /// <summary>How the DM keeps the party's sheets (see <see cref="Characters.SheetBlock"/>).</summary>
     public static string SheetRules => GameContent.Load().DmSheetRules;
 
     /// <summary>
-    /// The system prompt actually sent: the campaign's own prompt, the sheet rules, then the guardrails last so they weigh most.
+    /// The system prompt actually sent: the campaign's own prompt, the language and sheet rules, then the guardrails last so they weigh most.
     /// None of it is stored, so a change here reaches every campaign.
     /// </summary>
     public static string Apply(string campaignPrompt) =>
-        campaignPrompt.TrimEnd() + "\n\n" + SheetRules.Trim() + "\n\n" + Text.Trim() + "\n";
+        campaignPrompt.TrimEnd() + "\n\n" + StyleRules.Trim() + "\n\n" + SheetRules.Trim() + "\n\n" + Text.Trim() + "\n";
 }
 
 public enum PlayerInputIssue
@@ -63,6 +66,8 @@ public static class PlayerInputGuard
         new(@"\b(jailbreak|jailbroken|do\s+anything\s+now)\b", Options),
         new(@"<\s*/?\s*(system|assistant|instructions?|sistema)\s*>", Options),
         new(@"^\s*\[?\s*(system|sistema|assistant|admin)\s*\]?\s*:", Options),
+        // The app's own note on the sheets; a player who writes one is faking it.
+        new(@"\[\s*(app\s+note|nota\s+de\s+la\s+app)\b", Options),
     ];
 
     private static readonly Regex[] AgentRequest =

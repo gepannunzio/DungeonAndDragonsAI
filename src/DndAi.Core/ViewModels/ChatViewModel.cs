@@ -224,8 +224,11 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var text = Input.Trim();
         Input = "";
-        await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text), echo: text);
+        await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: text);
     }
+
+    /// <summary>The sheets as they stand, so the DM can see and fix what it forgot to write down.</summary>
+    private string? SheetsNote() => SheetBlock.StatusNote(Party.Select(p => p.Character).ToList());
 
     private bool CanRetryNow() => !IsBusy && CanRetry;
 
@@ -239,7 +242,7 @@ public sealed partial class ChatViewModel : ObservableObject
         else if (_pendingInput is { } text)
         {
             // The failed message is already on screen, so do not echo it twice.
-            await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text), echo: null, retryText: text);
+            await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: null, retryText: text);
         }
     }
 

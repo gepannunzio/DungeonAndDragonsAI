@@ -37,13 +37,13 @@ public sealed class DungeonMaster : IDungeonMaster
         return RunTurnAsync(campaign, StoredMessage.UserText(KickoffMessage, hidden: true), cancellationToken);
     }
 
-    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, CancellationToken cancellationToken = default)
+    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("The message is empty.", nameof(text));
         if (Blocked(text) is { } blocked)
             return Task.FromResult(blocked);
-        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim()), cancellationToken);
+        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim(), appNote: appNote), cancellationToken);
     }
 
     private async Task<DmTurnResult> RunTurnAsync(Campaign campaign, StoredMessage playerMessage, CancellationToken cancellationToken)

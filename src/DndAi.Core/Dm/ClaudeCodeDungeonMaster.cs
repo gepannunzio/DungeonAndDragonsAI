@@ -51,13 +51,13 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         return RunTurnAsync(campaign, StoredMessage.UserText(DungeonMaster.KickoffMessage, hidden: true), cancellationToken);
     }
 
-    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, CancellationToken cancellationToken = default)
+    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("The message is empty.", nameof(text));
         if (DungeonMaster.Blocked(text) is { } blocked)
             return Task.FromResult(blocked);
-        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim()), cancellationToken);
+        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim(), appNote: appNote), cancellationToken);
     }
 
     private async Task<DmTurnResult> RunTurnAsync(Campaign campaign, StoredMessage playerMessage, CancellationToken cancellationToken)
@@ -76,7 +76,7 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         var resuming = campaign.ClaudeSessionId is not null;
         var sessionId = campaign.ClaudeSessionId ?? Guid.NewGuid();
 
-        var request = new ClaudeCliRequest(_executable, BuildArguments(sessionId, resuming, promptFile), playerMessage.DisplayText, workDir);
+        var request = new ClaudeCliRequest(_executable, BuildArguments(sessionId, resuming, promptFile), playerMessage.ModelText, workDir);
         var result = await _runner.RunAsync(request, cancellationToken);
         var reply = Parse(result);
 

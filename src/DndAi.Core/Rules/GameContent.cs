@@ -12,6 +12,9 @@ public sealed class GameContent
     /// <summary>What the DM may and may not do. Added to every request at send time, never stored on a campaign.</summary>
     public required string DmGuardrails { get; init; }
 
+    /// <summary>The language and dialect the DM writes in. Added at send time.</summary>
+    public required string DmStyle { get; init; }
+
     /// <summary>How the DM changes the party's sheets. Added at send time like the guardrails, so existing campaigns get it.</summary>
     public required string DmSheetRules { get; init; }
 
@@ -41,6 +44,7 @@ public sealed class GameContent
         {
             DmPersona = prompts.Single(p => p.Key == "dm-persona.md").Value,
             DmGuardrails = prompts.Single(p => p.Key == "dm-guardrails.md").Value,
+            DmStyle = prompts.Single(p => p.Key == "dm-style.md").Value,
             DmSheetRules = prompts.Single(p => p.Key == "dm-sheets.md").Value,
             DmInstructions = Group("DmInstructions"),
             SrdChapters = Group("Srd"),

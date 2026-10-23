@@ -46,6 +46,9 @@ public sealed record StoredBlock
 
     public bool IsError { get; init; }
 
+    /// <summary>Text the app adds for the DM, such as the sheets as they stand. The model reads it; the chat does not show it.</summary>
+    public bool AppNote { get; init; }
+
     /// <summary>Raw JSON of blocks we only round-trip (fallback markers).</summary>
     public JsonElement? Raw { get; init; }
 
@@ -69,8 +72,20 @@ public sealed record StoredMessage
     /// <summary>The text a person reads: the text blocks joined, without thinking or tool traffic.</summary>
     [JsonIgnore]
     public string DisplayText =>
+        string.Join("\n\n", Blocks.Where(b => b.Kind == BlockKind.Text && !b.AppNote && !string.IsNullOrWhiteSpace(b.Text)).Select(b => b.Text!.Trim()));
+
+    /// <summary>The text the model reads: the player's words, then any note from the app.</summary>
+    [JsonIgnore]
+    public string ModelText =>
         string.Join("\n\n", Blocks.Where(b => b.Kind == BlockKind.Text && !string.IsNullOrWhiteSpace(b.Text)).Select(b => b.Text!.Trim()));
 
-    public static StoredMessage UserText(string text, bool hidden = false) =>
-        new() { Role = MessageRole.User, Blocks = [StoredBlock.FromText(text)], Hidden = hidden };
+    public static StoredMessage UserText(string text, bool hidden = false, string? appNote = null) =>
+        new()
+        {
+            Role = MessageRole.User,
+            Blocks = string.IsNullOrWhiteSpace(appNote)
+                ? [StoredBlock.FromText(text)]
+                : [StoredBlock.FromText(text), new StoredBlock { Kind = BlockKind.Text, Text = appNote.Trim(), AppNote = true }],
+            Hidden = hidden,
+        };
 }

@@ -137,6 +137,27 @@ public static partial class SheetBlock
         };
     }
 
+    /// <summary>
+    /// The sheets as the app shows them, sent to the DM with each player message, so a change the DM forgot to write
+    /// can be fixed with a block. Null without a party.
+    /// </summary>
+    public static string? StatusNote(IReadOnlyList<Character> party)
+    {
+        if (party.Count == 0)
+            return null;
+        var lines = party.Select(c =>
+        {
+            var coins = c.Coins;
+            var hitDie = Srd5e.ClassById(c.Class)?.HitDie ?? 8;
+            return $"- {c.Name}: hp {c.HitPoints}/{c.MaxHitPoints}, temp_hp {c.TemporaryHitPoints}, hit_dice_used {c.HitDiceUsed} of {c.Level}d{hitDie}, "
+                + $"death_saves {c.DeathSaveSuccesses} successes / {c.DeathSaveFailures} failures, inspiration {(c.Inspiration ? "yes" : "no")}, xp {c.Experience}, "
+                + $"coins {coins.Copper} cp {coins.Silver} sp {coins.Electrum} ep {coins.Gold} gp {coins.Platinum} pp. "
+                + $"Equipment: {(string.IsNullOrWhiteSpace(c.Equipment) ? "none" : c.Equipment.Replace("\n", ", ").Trim())}";
+        });
+        return "[App note, not written by the player: the party's sheets as the players see them now. "
+            + "If they do not match what happened in the game, correct them with a sheet block.]\n" + string.Join("\n", lines);
+    }
+
     /// <summary>Whether a block's name means this character: the full name, or the first name ("Bram" for "Bram Hierro").</summary>
     public static bool IsFor(SheetChange change, Character character)
     {
