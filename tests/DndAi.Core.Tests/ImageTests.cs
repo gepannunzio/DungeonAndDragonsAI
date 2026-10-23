@@ -34,12 +34,15 @@ public sealed class ImageTests : IDisposable
     {
         var rules = DmGuardrails.ImageRules;
         // Windows checks the prompt files out with CRLF.
-        var example = Regex.Match(rules, "```image\r?\n(?<json>.*?)\r?\n```", RegexOptions.Singleline).Groups["json"].Value;
-        Assert.Single(ImageBlock.Extract(rules.Replace("\n", "\r\n")).Requests);
-        var request = Assert.Single(ImageBlock.Parse(example));
-        Assert.Equal(ImageKind.Scene, request.Kind);
-        Assert.Equal("El puente de cuerdas", request.Caption);
-        Assert.StartsWith("A frayed rope bridge", request.Prompt);
+        var examples = Regex.Matches(rules, "```image\r?\n(?<json>.*?)\r?\n```", RegexOptions.Singleline).Select(m => m.Groups["json"].Value).ToList();
+        Assert.Equal(2, ImageBlock.Extract(rules.Replace("\n", "\r\n")).Requests.Count);
+        var scene = Assert.Single(ImageBlock.Parse(examples[0]));
+        Assert.Equal(ImageKind.Scene, scene.Kind);
+        Assert.Equal("El puente de cuerdas", scene.Caption);
+        Assert.StartsWith("A frayed rope bridge", scene.Prompt);
+        Assert.Equal(["Bram"], scene.Characters);
+        var portrait = Assert.Single(ImageBlock.Parse(examples[1]));
+        Assert.Equal((ImageKind.Portrait, "Bram"), (portrait.Kind, portrait.Name));
 
         // Sent with every request, after the sheet rules and before the guardrails, so existing campaigns get it.
         var prompt = DmGuardrails.Apply("CAMPAIGN");
@@ -56,12 +59,20 @@ public sealed class ImageTests : IDisposable
         Assert.Equal("Llegan al puente.", narration);
         var request = Assert.Single(requests);
         Assert.Equal(new ImageRequest(ImageKind.Portrait, "An old elf woman", "Mirela"), request);
+        Assert.Null(request.Name);
+        // Only portraits have a name, and only scenes list characters.
+        var named = ImageBlock.Parse("""{"kind":"portrait","name":"Mirela","characters":["X"],"prompt":"p"}""").Single();
+        Assert.Equal(("Mirela", 0), (named.Name, named.Characters.Count));
+        var crowd = ImageBlock.Parse("""{"name":"Nadie","characters":["Bram","bram","Lira","Ana","Tomas","Ugo"],"prompt":"p"}""").Single();
+        Assert.Null(crowd.Name);
+        Assert.Equal(["Bram", "Lira", "Ana", "Tomas"], crowd.Characters);
+        Assert.NotEqual(crowd.Key, (crowd with { Characters = [] }).Key);
         Assert.Equal("Retrato", (request with { Title = null }).Caption);
 
         // A bad block is hidden and ignored; more than two pictures are too many.
         Assert.Equal(("Nada.", 0), Count(ImageBlock.Extract("Nada.\n```image\n{not json\n```")));
-        var many = string.Join("", Enumerable.Range(1, 4).Select(i => $"\n```image\n{{\"prompt\":\"p{i}\"}}\n```"));
-        Assert.Equal(2, ImageBlock.Extract("Mucho." + many).Requests.Count);
+        var many = string.Join("", Enumerable.Range(1, 8).Select(i => $"\n```image\n{{\"prompt\":\"p{i}\"}}\n```"));
+        Assert.Equal(ImageBlock.MaxPerReply, ImageBlock.Extract("Mucho." + many).Requests.Count);
         Assert.Equal(2, ImageBlock.Parse("""{"images":[{"prompt":"a"},{"prompt":"b"},{"title":"sin prompt"}]}""").Count);
     }
 
@@ -168,10 +179,24 @@ public sealed class ImageTests : IDisposable
         Assert.Equal(installer.ModelPath(StableDiffusion.DiffusionModel), Arg("--diffusion-model"));
         Assert.Equal(installer.ModelPath(StableDiffusion.TextEncoder), Arg("--llm"));
         Assert.Equal(installer.ModelPath(StableDiffusion.Autoencoder), Arg("--vae"));
-        Assert.Equal(("640", "832", "8"), (Arg("--width"), Arg("--height"), Arg("--steps")));
+        Assert.Equal(("640", "832", "4"), (Arg("--width"), Arg("--height"), Arg("--steps")));
         Assert.Equal(request.Seed.ToString(), Arg("--seed"));
         Assert.Contains("--offload-to-cpu", call.Arguments);
+        Assert.DoesNotContain("--ref-image", call.Arguments);
         Assert.Empty(Directory.GetFiles(Path.Combine(_root, "out"), "*.tmp.png"));
+
+        // A scene with portraits to follow passes each one as a reference; a missing file is left out.
+        runner.Then(r =>
+        {
+            File.WriteAllText(r.Arguments[r.Arguments.ToList().IndexOf("--output") + 1], "PNG");
+            return new ClaudeCliResult(0, "", "");
+        });
+        var scene = new ImageRequest(ImageKind.Scene, "Two heroes at a campfire") { Characters = ["Bram", "Lira"] };
+        await generator.GenerateAsync(scene, Path.Combine(_root, "out", "scene.png"), ImageBackend.Cuda, [output, Path.Combine(_root, "nope.png")]);
+        var withRefs = runner.Requests[^1].Arguments.ToList();
+        Assert.Equal(output, withRefs[withRefs.IndexOf("--ref-image") + 1]);
+        Assert.Single(withRefs, a => a == "--ref-image");
+        Assert.Equal(StableDiffusionGenerator.SceneStyle + StableDiffusionGenerator.ReferenceNote + scene.Prompt, withRefs[withRefs.IndexOf("--prompt") + 1]);
 
         runner.Fail(1, "loading...", "ggml_cuda_init: failed to initialize CUDA: no CUDA-capable device is detected");
         var error = await Assert.ThrowsAsync<ImageException>(() => generator.GenerateAsync(request, output + "2.png", ImageBackend.Cuda));
@@ -220,6 +245,67 @@ public sealed class ImageTests : IDisposable
     }
 
     [Fact]
+    public async Task Party_portraits_go_on_the_sheet_and_into_the_scenes_they_appear_in()
+    {
+        var bram = new Characters.Character { Name = "Bram Hierro", Race = "human", Class = "fighter" };
+        var lira = new Characters.Character { Name = "Lira", Race = "elf", Class = "wizard" };
+        var campaign = TestData.NewCampaign();
+        campaign.Party.AddRange([bram, lira]);
+        campaign.Transcript.Add(new StoredMessage { Role = MessageRole.Assistant, Blocks = [StoredBlock.FromText("Empieza.")] });
+        var generator = new FakeGenerator();
+        var folder = Path.Combine(_root, "party");
+        var dm = new NotedDm("Los dos llegan al puente.\n```image\n{\"kind\":\"portrait\",\"name\":\"Bram\",\"prompt\":\"A bearded fighter\"}\n```\n"
+            + "```image\n{\"characters\":[\"Bram\",\"Lira\"],\"prompt\":\"Two heroes on a rope bridge\"}\n```");
+        var chat = new ChatViewModel(campaign, new FakeDmFactory(() => dm), images: new ImageStudio(generator, () => new AppSettings(), folder));
+
+        chat.Input = "Cruzamos";
+        await chat.SendCommand.ExecuteAsync(null);
+
+        // The note told the DM who has no portrait yet.
+        Assert.Contains("Bram Hierro:", dm.Notes[0]);
+        Assert.Equal(2, dm.Notes[0]!.Split("portrait: none").Length - 1);
+        var sheet = chat.Party[0];
+        Assert.Equal("A bearded fighter", sheet.Portrait!.Request.Prompt);
+        Assert.Null(chat.Party[1].Portrait);
+        Assert.Equal("", chat.Entries[^1].Text);
+
+        // Drawing the scene draws Bram's portrait first and hands it over; Lira has none, so she is left to the prompt.
+        var scene = chat.Entries[^1].Image!;
+        await scene.GenerateCommand.ExecuteAsync(null);
+        Assert.Equal(["A bearded fighter", "Two heroes on a rope bridge"], generator.Made.Select(m => m.Request.Prompt));
+        Assert.Equal([sheet.Portrait.Path], generator.References[1]);
+        Assert.True(sheet.Portrait.HasImage);
+        chat.Input = "Seguimos";
+        await chat.SendCommand.ExecuteAsync(null);
+        Assert.Equal(1, dm.Notes[1]!.Split("portrait: none").Length - 1);
+
+        // Reopened, the sheet finds its portrait in the transcript again.
+        campaign.Transcript.Add(new StoredMessage { Role = MessageRole.Assistant, Blocks = [StoredBlock.FromText(dm.Reply)] });
+        var reopened = new ChatViewModel(campaign, new FakeDmFactory(() => dm), images: new ImageStudio(generator, () => new AppSettings(), folder));
+        Assert.True(reopened.Party[0].Portrait!.HasImage);
+        Assert.Equal(reopened.Party[0].Portrait, reopened.Images.PortraitOf("bram hierro"));
+        Assert.Null(reopened.Images.PortraitOf("Lira"));
+    }
+
+    /// <summary>Answers with the same reply and keeps the app notes it was sent.</summary>
+    private sealed class NotedDm(string reply) : IDungeonMaster
+    {
+        public string Reply => reply;
+
+        public List<string?> Notes { get; } = [];
+
+        public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default) => Answer();
+
+        public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default)
+        {
+            Notes.Add(appNote);
+            return Answer();
+        }
+
+        private Task<DmTurnResult> Answer() => Task.FromResult(new DmTurnResult(reply, DmStopReason.EndTurn, new DmUsage(0, 0, 0, 0)));
+    }
+
+    [Fact]
     public async Task With_pictures_off_the_chat_waits_for_the_player_and_shows_problems()
     {
         var campaign = TestData.NewCampaign();
@@ -256,7 +342,7 @@ public sealed class ImageTests : IDisposable
         var vm = new SettingsViewModel(store, keys, () => { }, _ => null, images: generator, testImagePath: test);
         Assert.True(vm.HasImages);
         Assert.Equal(ImageBackend.Cuda, vm.ImageBackend.Value);
-        Assert.Contains("7,7 GB", vm.ImageDownloadText);
+        Assert.Contains("8,1 GB", vm.ImageDownloadText);
 
         vm.ImageBackend = vm.ImageBackends[1];
         await vm.TestImageCommand.ExecuteAsync(null);
@@ -361,16 +447,20 @@ public sealed class ImageTests : IDisposable
 
         public List<(ImageRequest Request, ImageBackend Backend)> Made { get; } = [];
 
+        public List<IReadOnlyList<string>> References { get; } = [];
+
         public ImageException? Error { get; set; }
 
         /// <summary>Finishes when the first picture is made.</summary>
         public Task Done => _done.Task;
 
-        public Task GenerateAsync(ImageRequest request, string outputPath, ImageBackend backend, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+        public Task GenerateAsync(ImageRequest request, string outputPath, ImageBackend backend, IReadOnlyList<string>? references = null,
+            IProgress<string>? progress = null, CancellationToken cancellationToken = default)
         {
             if (Error is not null)
                 throw Error;
             Made.Add((request, backend));
+            References.Add(references ?? []);
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
             File.WriteAllText(outputPath, "PNG");
             _done.TrySetResult();

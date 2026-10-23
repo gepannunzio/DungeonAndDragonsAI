@@ -115,12 +115,17 @@ public sealed partial class ChatViewModel : ObservableObject
         // Older campaigns' DMs never send awaiting_roll, so a reply that asks for a roll counts too.
         if (Board.State is not null && !(update?.State?.AwaitingRoll ?? false))
             Board.SetAwaitingRoll(RollRequest.IsAsking(narration));
-        var image = pictures.Count > 0 ? Images.Create(pictures[0], live) : null;
-        if (narration.Length > 0 || image is not null)
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = image });
-        // A second picture in the same reply gets its own entry, with no text.
-        foreach (var extra in pictures.Skip(1))
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = Images.Create(extra, live) });
+        var images = pictures.Select(p => Images.Create(p, live)).ToList();
+        foreach (var portrait in images.Where(i => i.Request.Name is not null))
+        {
+            if (Party.FirstOrDefault(p => SheetBlock.IsFor(new SheetChange(portrait.Request.Name!), p.Character)) is { } sheet)
+                sheet.Portrait = portrait;
+        }
+        if (narration.Length > 0 || images.Count > 0)
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault() });
+        // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
+        foreach (var extra in images.Skip(1))
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });
         return narration;
     }
 
@@ -254,7 +259,8 @@ public sealed partial class ChatViewModel : ObservableObject
     }
 
     /// <summary>The sheets as they stand, so the DM can see and fix what it forgot to write down.</summary>
-    private string? SheetsNote() => SheetBlock.StatusNote(Party.Select(p => p.Character).ToList());
+    private string? SheetsNote() => SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
+        Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
 
     private bool CanRetryNow() => !IsBusy && CanRetry;
 

@@ -16,6 +16,18 @@ public sealed record ImageRequest(ImageKind Kind, string Prompt, string? Title =
 {
     public const int MaxPromptLength = 1200;
 
+    /// <summary>Who a portrait shows ("Bram"). Scenes with that character use the portrait as a reference, so they look the same.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The named characters a scene shows, whose portraits it is drawn from.</summary>
+    public IReadOnlyList<string> Characters { get; init; } = [];
+
+    public bool Equals(ImageRequest? other) =>
+        other is not null && Kind == other.Kind && Prompt == other.Prompt && Title == other.Title && Name == other.Name
+        && Characters.SequenceEqual(other.Characters);
+
+    public override int GetHashCode() => HashCode.Combine(Kind, Prompt, Title, Name, Characters.Count);
+
     /// <summary>
     /// Names the picture on disk. The same request always gives the same key, so a picture made once is found again
     /// when the campaign is reopened, and its seed is the same if it is made again.
@@ -24,7 +36,8 @@ public sealed record ImageRequest(ImageKind Kind, string Prompt, string? Title =
     {
         get
         {
-            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Kind + "\n" + Prompt));
+            // The characters change the picture, since their portraits go in; the caption and the name do not.
+            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Kind + "\n" + Prompt + (Characters.Count > 0 ? "\n" + string.Join("|", Characters) : "")));
             return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
         }
     }
@@ -41,8 +54,13 @@ public sealed record ImageRequest(ImageKind Kind, string Prompt, string? Title =
 /// </summary>
 public static partial class ImageBlock
 {
-    /// <summary>More than this in one reply is the DM overdoing it; the rest are ignored.</summary>
-    public const int MaxPerReply = 2;
+    /// <summary>
+    /// More than this in one reply is the DM overdoing it; the rest are ignored. It leaves room for the whole party's
+    /// portraits at the start of a campaign.
+    /// </summary>
+    public const int MaxPerReply = 6;
+
+    public const int MaxCharactersPerScene = 4;
 
     [GeneratedRegex(@"```[ \t]*image[ \t]*\r?\n(?<json>.*?)\r?\n?```[ \t]*", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex Fence();
@@ -90,7 +108,16 @@ public static partial class ImageBlock
             prompt = prompt[..ImageRequest.MaxPromptLength];
         var kind = Str(item, "kind")?.Trim().ToLowerInvariant() is "portrait" or "retrato" ? ImageKind.Portrait : ImageKind.Scene;
         var title = Str(item, "title")?.Trim();
-        return new ImageRequest(kind, prompt, string.IsNullOrEmpty(title) ? null : title);
+        var name = Str(item, "name")?.Trim();
+        var characters = kind == ImageKind.Scene && item.TryGetProperty("characters", out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!.Trim()).Where(c => c.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxCharactersPerScene).ToList()
+            : [];
+        return new ImageRequest(kind, prompt, string.IsNullOrEmpty(title) ? null : title)
+        {
+            Name = kind == ImageKind.Portrait && !string.IsNullOrEmpty(name) ? name : null,
+            Characters = characters,
+        };
     }
 
     private static string? Str(JsonElement e, string name) =>

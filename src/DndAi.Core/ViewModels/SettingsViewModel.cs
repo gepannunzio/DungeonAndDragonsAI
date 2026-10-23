@@ -162,7 +162,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ImageStatus = "Preparando...";
         try
         {
-            await _images!.GenerateAsync(TestPicture, _testImagePath, ImageBackend.Value, new Progress<string>(message =>
+            await _images!.GenerateAsync(TestPicture, _testImagePath, ImageBackend.Value, progress: new Progress<string>(message =>
             {
                 if (IsTestingImage)
                     ImageStatus = message;

@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Characters;
 using DndAi.Core.Images;
 using DndAi.Core.Settings;
 
@@ -67,6 +68,9 @@ public sealed class ImageStudio
     private readonly Func<AppSettings> _settings;
     private readonly string _folder;
 
+    /// <summary>The latest portrait of each named character, by normalized name.</summary>
+    private readonly Dictionary<string, ChatImageViewModel> _portraits = [];
+
     /// <param name="generator">Null when this machine cannot make pictures; the chat then shows only their captions.</param>
     public ImageStudio(IImageGenerator? generator, Func<AppSettings> settings, string folder)
     {
@@ -86,9 +90,51 @@ public sealed class ImageStudio
     public ChatImageViewModel Create(ImageRequest request, bool live)
     {
         var image = new ChatImageViewModel(request, System.IO.Path.Combine(_folder, request.Key + ".png"), IsAvailable, GenerateAsync);
+        // A later portrait of the same character replaces the earlier one, as when the story changes their looks.
+        if (request.Name is { } name)
+            _portraits[Weapons.Normalize(name.Trim())] = image;
         if (live && image.GenerateCommand.CanExecute(null) && _settings().ImagesEnabled)
             _ = image.GenerateCommand.ExecuteAsync(null);
         return image;
+    }
+
+    /// <summary>The portrait of a character, by full name or first name ("Bram" for "Bram Hierro"), or null.</summary>
+    public ChatImageViewModel? PortraitOf(string name)
+    {
+        var wanted = Weapons.Normalize(name.Trim());
+        if (wanted.Length == 0)
+            return null;
+        if (_portraits.TryGetValue(wanted, out var portrait))
+            return portrait;
+        static string First(string n) => n.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? n;
+        return _portraits.Where(p => First(p.Key) == wanted || p.Key == First(wanted)).Select(p => p.Value).LastOrDefault();
+    }
+
+    /// <summary>
+    /// The portraits a scene is drawn from. A portrait that was asked for but not drawn yet is drawn first, so the
+    /// characters look the same in the scene.
+    /// </summary>
+    private async Task<IReadOnlyList<string>> ReferencesAsync(ChatImageViewModel scene)
+    {
+        var paths = new List<string>();
+        foreach (var name in scene.Request.Characters)
+        {
+            if (PortraitOf(name) is not { } portrait || ReferenceEquals(portrait, scene))
+                continue;
+            if (!portrait.HasImage)
+            {
+                if (portrait.GenerateCommand.ExecutionTask is { IsCompleted: false } running)
+                    await running;
+                else if (portrait.GenerateCommand.CanExecute(null))
+                {
+                    scene.Status = $"Dibujando primero el retrato de {name}...";
+                    await portrait.GenerateCommand.ExecuteAsync(null);
+                }
+            }
+            if (portrait.HasImage && !paths.Contains(portrait.Path))
+                paths.Add(portrait.Path);
+        }
+        return paths;
     }
 
     private async Task GenerateAsync(ChatImageViewModel image)
@@ -105,7 +151,9 @@ public sealed class ImageStudio
         });
         try
         {
-            await _generator.GenerateAsync(image.Request, image.Path, StableDiffusion.ParseBackend(_settings().ImageBackend), progress);
+            var references = await ReferencesAsync(image);
+            image.Status = "Preparando...";
+            await _generator.GenerateAsync(image.Request, image.Path, StableDiffusion.ParseBackend(_settings().ImageBackend), references, progress);
             image.IsGenerating = false;
             image.Status = null;
             image.ImagePath = image.Path;

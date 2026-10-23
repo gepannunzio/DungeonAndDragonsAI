@@ -20,4 +20,6 @@ public partial class SheetView : UserControl
         get => (ICommand?)GetValue(RollCommandProperty);
         set => SetValue(RollCommandProperty, value);
     }
+
+    private void OnPortraitClick(object sender, MouseButtonEventArgs e) => PictureViewer.Open(sender);
 }

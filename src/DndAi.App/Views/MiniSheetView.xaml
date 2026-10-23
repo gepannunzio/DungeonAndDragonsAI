@@ -5,10 +5,27 @@
          DataContext is a CharacterSheetViewModel. -->
     <Border Background="{DynamicResource PaperBrush}" BorderBrush="{DynamicResource RuleBrush}" BorderThickness="1.5" CornerRadius="4" Padding="14,12">
         <StackPanel>
-            <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="24" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Margin="0,1,0,4" />
-            <TextBlock Text="{Binding Subtitle, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetMutedLabel}" />
-            <TextBlock Text="{Binding ControllerLabel}" Style="{StaticResource SheetMutedLabel}" FontSize="11" Margin="0,1,0,0" />
+            <!-- Name, and the portrait the DM gave the character -->
+            <DockPanel>
+                <Grid DockPanel.Dock="Right" Width="58" Height="74" Margin="10,0,0,0" DataContext="{Binding Portrait}"
+                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                    <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="1" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource SoftRuleBrush}">
+                        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="UniformToFill" Cursor="Hand"
+                               ToolTip="{Binding Caption}" MouseLeftButtonUp="OnPortraitClick" />
+                    </Border>
+                    <Button Content="🖼" Style="{StaticResource ChipButton}" Command="{Binding GenerateCommand}" ToolTip="Dibujar el retrato"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}" />
+                    <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Bottom" Foreground="{DynamicResource AccentBrush}" Background="Transparent" BorderThickness="0"
+                                 Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="24" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Margin="0,1,0,4" />
+                    <TextBlock Text="{Binding Subtitle, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetMutedLabel}" />
+                    <TextBlock Text="{Binding ControllerLabel}" Style="{StaticResource SheetMutedLabel}" FontSize="11" Margin="0,1,0,0" />
+                </StackPanel>
+            </DockPanel>
 
             <!-- Armor class, hit points and speed -->
             <Grid Margin="0,10,0,0">

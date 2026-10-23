@@ -16,8 +16,9 @@ public enum ImageBackend
 public sealed record ImageModelFile(string Name, string Url, long Bytes);
 
 /// <summary>
-/// The image engine is stable-diffusion.cpp (MIT, leejet/stable-diffusion.cpp) running Z-Image Turbo (Apache 2.0)
-/// on the player's graphics card, with no internet once its files are there. Nothing is shipped with the app: the
+/// The image engine is stable-diffusion.cpp (MIT, leejet/stable-diffusion.cpp) running FLUX.2 klein 4B (Apache 2.0)
+/// on the player's graphics card. Klein can take reference images, which is how a scene keeps the party's faces from
+/// their portraits. It runs with no internet once its files are there. Nothing is shipped with the app: the
 /// engine and the model are downloaded the first time a picture is made. Every file is pinned to a release or a commit.
 /// </summary>
 public static class StableDiffusion
@@ -32,15 +33,15 @@ public static class StableDiffusion
     /// <summary>The CUDA libraries the CUDA build needs, released next to it.</summary>
     public const string CudaRuntimeUrl = ReleaseUrl + "/cudart-sd-bin-win-cu12-x64.zip";
 
-    /// <summary>Z-Image Turbo: the diffusion model, its text encoder (Qwen3 4B) and the FLUX autoencoder. About 6.7 GB.</summary>
-    public static readonly ImageModelFile DiffusionModel = new("z_image_turbo-Q4_K.gguf",
-        "https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/c61c0e422dc8b541b7548cf33a4ef8302b0f8085/z_image_turbo-Q4_K.gguf", 3864250304);
+    /// <summary>FLUX.2 klein 4B: the diffusion model, its text encoder (Qwen3 4B) and the FLUX.2 autoencoder. About 7.1 GB.</summary>
+    public static readonly ImageModelFile DiffusionModel = new("flux-2-klein-4b-Q8_0.gguf",
+        "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q8_0.gguf", 4300629440);
 
-    public static readonly ImageModelFile TextEncoder = new("Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-        "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf", 2497281120);
+    public static readonly ImageModelFile TextEncoder = new("Qwen3-4B-Q4_K_M.gguf",
+        "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf", 2497281312);
 
-    public static readonly ImageModelFile Autoencoder = new("ae.safetensors",
-        "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors", 335304388);
+    public static readonly ImageModelFile Autoencoder = new("flux2-vae.safetensors",
+        "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/533c4cbc3d3b89af1743d9466c434e89810391c0/split_files/vae/flux2-vae.safetensors", 336211292);
 
     public static readonly IReadOnlyList<ImageModelFile> ModelFiles = [DiffusionModel, TextEncoder, Autoencoder];
 
@@ -258,7 +259,9 @@ public sealed class ImageEngineInstaller
 public interface IImageGenerator
 {
     /// <summary>Makes the picture and saves it as a PNG at <paramref name="outputPath"/>. The first time, it downloads the engine.</summary>
-    Task GenerateAsync(ImageRequest request, string outputPath, ImageBackend backend, IProgress<string>? progress = null, CancellationToken cancellationToken = default);
+    /// <param name="references">Portraits of the characters in the picture, so they look the same as in them.</param>
+    Task GenerateAsync(ImageRequest request, string outputPath, ImageBackend backend, IReadOnlyList<string>? references = null,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Runs stable-diffusion.cpp's command-line program, one picture at a time, since they all share the graphics card.</summary>
@@ -268,6 +271,9 @@ public sealed class StableDiffusionGenerator : IImageGenerator
     public const string SceneStyle = "Fantasy tabletop roleplaying game illustration, painterly digital art, cinematic lighting, rich detail, no text, no letters. ";
 
     public const string PortraitStyle = "Fantasy tabletop roleplaying game character portrait, painterly digital art, head and shoulders, dramatic lighting, dark plain background, no text, no letters. ";
+
+    /// <summary>Said when the scene has portraits to follow.</summary>
+    public const string ReferenceNote = "The people from the reference images appear in this scene with the same faces, hair, clothes and gear. ";
 
     private readonly ImageEngineInstaller _installer;
     private readonly IClaudeCliRunner _runner;
@@ -282,8 +288,10 @@ public sealed class StableDiffusionGenerator : IImageGenerator
 
     public static (int Width, int Height) Size(ImageKind kind) => kind == ImageKind.Portrait ? (640, 832) : (1024, 576);
 
-    public async Task GenerateAsync(ImageRequest request, string outputPath, ImageBackend backend, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    public async Task GenerateAsync(ImageRequest request, string outputPath, ImageBackend backend, IReadOnlyList<string>? references = null,
+        IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
+        var portraits = (references ?? []).Where(File.Exists).ToList();
         await _installer.EnsureAsync(backend, progress, cancellationToken);
         if (!_gpu.Wait(0))
         {
@@ -298,14 +306,14 @@ public sealed class StableDiffusionGenerator : IImageGenerator
             var temporary = outputPath + ".tmp.png";
             var (width, height) = Size(request.Kind);
             var style = request.Kind == ImageKind.Portrait ? PortraitStyle : SceneStyle;
-            string[] arguments =
-            [
+            var arguments = new List<string>
+            {
                 "--diffusion-model", _installer.ModelPath(StableDiffusion.DiffusionModel),
                 "--llm", _installer.ModelPath(StableDiffusion.TextEncoder),
                 "--vae", _installer.ModelPath(StableDiffusion.Autoencoder),
-                "--prompt", style + request.Prompt,
+                "--prompt", style + (portraits.Count > 0 ? ReferenceNote : "") + request.Prompt,
                 "--cfg-scale", "1.0",
-                "--steps", "8",
+                "--steps", "4",
                 "--width", width.ToString(CultureInfo.InvariantCulture),
                 "--height", height.ToString(CultureInfo.InvariantCulture),
                 "--seed", request.Seed.ToString(CultureInfo.InvariantCulture),
@@ -313,7 +321,9 @@ public sealed class StableDiffusionGenerator : IImageGenerator
                 "--offload-to-cpu",
                 "--diffusion-fa",
                 "--output", temporary,
-            ];
+            };
+            foreach (var portrait in portraits)
+                arguments.AddRange(["--ref-image", portrait]);
             ClaudeCliResult result;
             try
             {

@@ -118,7 +118,7 @@
                        Visibility="{Binding TestImage, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding ImageDownloadText}" />
                 <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
-                           Text="Se dibujan en tu PC con stable-diffusion.cpp y Z-Image Turbo, gratis. Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos." />
+                           Text="Se dibujan en tu PC con stable-diffusion.cpp y FLUX.2 klein, gratis. Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos." />
             </StackPanel>
 
             <TextBlock Text="EL DUNGEON MASTER" Style="{StaticResource SectionTitle}" Margin="0,22,0,0" />
