@@ -30,48 +30,76 @@
                 </DockPanel>
                 <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,0,0,8"
                            Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Los demás abren esta dirección en el navegador del celular o la PC, conectados a la misma red que vos:"
-                               TextWrapping="Wrap" Style="{StaticResource MutedText}" />
-                    <DockPanel Margin="0,6,0,0">
-                        <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyLobbyLink" />
-                        <TextBox Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
-                    </DockPanel>
-                    <TextBlock Margin="0,8,0,0" FontSize="15" Foreground="{DynamicResource TextBrush}">
-                        <Run Text="Código para entrar:" /> <Run Text="{Binding Code, Mode=OneWay}" FontWeight="Bold" FontSize="20" Foreground="{DynamicResource AccentBrush}" />
-                    </TextBlock>
-                    <ItemsControl ItemsSource="{Binding OtherLinks}" Margin="0,4,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding StringFormat='Si no conecta, probá con {0}'}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Playing from afar: the table goes on the room server, and friends join from their own app -->
-                    <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
-                            Visibility="{Binding CanShareOnline, Converter={StaticResource BoolToVisibility}}">
+                <!-- Before opening: how the others join and which character the host plays -->
+                <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                    <TextBlock Text="¿DÓNDE ESTÁN LOS DEMÁS?" Style="{StaticResource CaptionText}" Margin="0,0,0,4" />
+                    <RadioButton GroupName="LobbyMode" IsChecked="{Binding IsLan}" Foreground="{DynamicResource TextBrush}" Margin="0,4">
                         <StackPanel>
-                            <TextBlock Text="A DISTANCIA" Style="{StaticResource CaptionText}" />
-                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
-                                <Button DockPanel.Dock="Right" Content="Crear invitación" Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="12,0,0,0"
-                                        Command="{Binding GoOnlineCommand}" />
-                                <TextBlock Text="Para jugar con amigos estén donde estén: cada uno instala la app y se une con una invitación."
-                                           TextWrapping="Wrap" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
-                                <Button DockPanel.Dock="Right" Content="Cortar" Margin="8,0,0,0" Padding="12,6" Command="{Binding StopOnlineCommand}"
-                                        ToolTip="Desconecta a los que se unieron desde lejos" />
-                                <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyOnlineLink" />
-                                <TextBox Text="{Binding OnlineLink, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
-                            </DockPanel>
-                            <TextBlock Text="{Binding OnlineStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}"
-                                       Visibility="{Binding OnlineStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                            <TextBlock Text="En la misma red (LAN)" FontWeight="SemiBold" />
+                            <TextBlock Text="Conectados al mismo wifi que vos. Entran desde el navegador del celular o la PC, sin instalar nada."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
                         </StackPanel>
-                    </Border>
+                    </RadioButton>
+                    <RadioButton GroupName="LobbyMode" IsChecked="{Binding IsOnlineMode}" Foreground="{DynamicResource TextBrush}" Margin="0,4"
+                                 Visibility="{Binding CanShareOnline, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="A distancia (Online)" FontWeight="SemiBold" />
+                            <TextBlock Text="Estén donde estén. Cada uno instala la app y se une con una invitación, por tu servidor de salas."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <StackPanel Visibility="{Binding HasSeats, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="¿CON QUÉ PERSONAJE JUGÁS VOS?" Style="{StaticResource CaptionText}" Margin="0,12,0,4" />
+                        <ComboBox ItemsSource="{Binding Seats}" SelectedItem="{Binding HostSeat}" MinWidth="220" HorizontalAlignment="Left" />
+                        <TextBlock Text="Los demás eligen entre los otros personajes. Los que nadie tome los seguís jugando vos."
+                                   TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" />
+                    </StackPanel>
+                    <Button Content="Abrir lobby" Style="{StaticResource PrimaryButton}" Padding="16,7" Margin="0,14,0,0" HorizontalAlignment="Left"
+                            Command="{Binding OpenCommand}" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Margin="0,0,0,8" FontSize="13" Foreground="{DynamicResource MutedTextBrush}"
+                               Visibility="{Binding HostSeat, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                        <Run Text="Vos jugás a" /> <Run Text="{Binding HostSeat, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    </TextBlock>
+
+                    <!-- Same network: an address for the browser -->
+                    <StackPanel Visibility="{Binding ShowLan, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Los demás abren esta dirección en el navegador del celular o la PC, conectados a la misma red que vos:"
+                                   TextWrapping="Wrap" Style="{StaticResource MutedText}" />
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyLobbyLink" />
+                            <TextBox Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Margin="0,8,0,0" FontSize="15" Foreground="{DynamicResource TextBrush}">
+                            <Run Text="Código para entrar:" /> <Run Text="{Binding Code, Mode=OneWay}" FontWeight="Bold" FontSize="20" Foreground="{DynamicResource AccentBrush}" />
+                        </TextBlock>
+                        <ItemsControl ItemsSource="{Binding OtherLinks}" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StringFormat='Si no conecta, probá con {0}'}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="La primera vez, Windows puede preguntar si la app usa la red: aceptá para redes privadas."
+                                   TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}" />
+                    </StackPanel>
+
+                    <!-- From afar: the table is on the room server, and friends join from their own app -->
+                    <StackPanel Visibility="{Binding ShowOnline, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyOnlineLink" />
+                            <TextBox Text="{Binding OnlineLink, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
+                        </DockPanel>
+                        <Button Content="Reconectar" Style="{StaticResource PrimaryButton}" Padding="14,6" HorizontalAlignment="Left" Command="{Binding GoOnlineCommand}"
+                                Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        <TextBlock Text="{Binding OnlineStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}"
+                                   Visibility="{Binding OnlineStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                    </StackPanel>
 
                     <TextBlock Text="EN LA MESA" Style="{StaticResource CaptionText}" Margin="0,12,0,4" />
-                    <TextBlock Text="Nadie entró todavía. Cada uno elige uno de tus personajes; los que nadie tome los seguís jugando vos."
+                    <TextBlock Text="Nadie entró todavía. Cada uno elige uno de los otros personajes; los que nadie tome los seguís jugando vos."
                                TextWrapping="Wrap" Style="{StaticResource MutedText}"
                                Visibility="{Binding HasParticipants, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                     <ItemsControl ItemsSource="{Binding Participants}">
@@ -91,7 +119,7 @@
 
                     <DockPanel Margin="0,12,0,0">
                         <Button DockPanel.Dock="Right" Content="Cerrar lobby" Padding="12,6" Margin="12,0,0,0" Command="{Binding CloseCommand}" />
-                        <TextBlock Text="La primera vez, Windows puede preguntar si la app usa la red: aceptá para redes privadas. El lobby se cierra al salir de la campaña."
+                        <TextBlock Text="El lobby se cierra al salir de la campaña."
                                    TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
                     </DockPanel>
                 </StackPanel>

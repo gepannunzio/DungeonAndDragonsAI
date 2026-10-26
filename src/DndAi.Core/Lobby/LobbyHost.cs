@@ -62,6 +62,7 @@ public sealed class LobbyHost
 
     private readonly object _gate = new();
     private readonly IReadOnlyList<LobbySeat> _seats;
+    private readonly LobbySeat? _hostSeat;
     private readonly DiceRoller _roller;
     private readonly Func<DateTimeOffset> _clock;
     private readonly List<Participant> _participants = [];
@@ -73,10 +74,14 @@ public sealed class LobbyHost
     private TaskCompletionSource _changed = NewSignal();
     private bool _closed;
 
-    public LobbyHost(string title, IReadOnlyList<LobbySeat> seats, string? code = null, DiceRoller? roller = null, Func<DateTimeOffset>? clock = null)
+    /// <param name="seats">The characters the host's player controls.</param>
+    /// <param name="hostSeat">The one the host plays at this table; it is never offered to the others.</param>
+    public LobbyHost(string title, IReadOnlyList<LobbySeat> seats, string? code = null, DiceRoller? roller = null, Func<DateTimeOffset>? clock = null,
+        string? hostSeat = null)
     {
         Title = title;
-        _seats = seats;
+        _hostSeat = seats.FirstOrDefault(s => string.Equals(s.Name, hostSeat?.Trim(), StringComparison.OrdinalIgnoreCase));
+        _seats = seats.Where(s => s != _hostSeat).ToList();
         Code = code ?? NewCode();
         _roller = roller ?? new DiceRoller();
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -87,6 +92,9 @@ public sealed class LobbyHost
 
     /// <summary>What a participant types to join, such as "K7QM2X".</summary>
     public string Code { get; }
+
+    /// <summary>The character the host plays, or null when they did not pick one.</summary>
+    public string? HostSeat => _hostSeat?.Name;
 
     /// <summary>
     /// Raised, on whichever thread caused it, when someone joins or leaves or a message is queued.
@@ -140,6 +148,8 @@ public sealed class LobbyHost
         lock (_gate)
         {
             var seats = _seats.Select(s => new LobbySeatInfo(s.Name, s.Subtitle, SeatHolder(s.Name)?.Name)).ToList();
+            if (_hostSeat is not null)
+                seats.Insert(0, new LobbySeatInfo(_hostSeat.Name, _hostSeat.Subtitle, HostTakenBy));
             return new LobbyInfo(Title, seats, _seats.Count > 0, !_closed);
         }
     }
@@ -167,6 +177,8 @@ public sealed class LobbyHost
 
             string? seatName = null;
             Participant? previous = null;
+            if (_hostSeat is not null && string.Equals(_hostSeat.Name, seat?.Trim(), StringComparison.OrdinalIgnoreCase))
+                return new(null, $"A {_hostSeat.Name} lo juega el anfitrión. Elegí otro personaje.");
             if (_seats.Count > 0)
             {
                 var chosen = _seats.FirstOrDefault(s => string.Equals(s.Name, seat?.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -393,7 +405,12 @@ public sealed class LobbyHost
         }
     }
 
-    private List<string> HostSeats() => _seats.Where(s => SeatHolder(s.Name) is null).Select(s => s.Name).ToList();
+    /// <summary>What the join lists show as the holder of the host's own character.</summary>
+    public const string HostTakenBy = "el anfitrión";
+
+    /// <summary>The host's own character first, then the ones nobody took, which the host keeps playing.</summary>
+    private List<string> HostSeats() =>
+        (_hostSeat is null ? [] : new List<string> { _hostSeat.Name }).Concat(_seats.Where(s => SeatHolder(s.Name) is null).Select(s => s.Name)).ToList();
 
     private static string Speaker(Participant p) => p.Seat is null ? p.Name : $"{p.Seat} ({p.Name})";
 

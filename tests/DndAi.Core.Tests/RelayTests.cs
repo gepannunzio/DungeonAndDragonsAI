@@ -727,71 +727,90 @@ internal sealed class FakeLobbyRelay : ILobbyRelay
 public class LobbyOnlineTests
 {
     private static LobbyViewModel Lobby(Func<ILobbyRelay?>? relays) =>
-        new(() => new LobbyHost("La cripta", [new LobbySeat("Lira", "Elfa")], code: "K7QM2X"), (_, _) => new FakeLobbyServer(),
+        new(_ => new LobbyHost("La cripta", [new LobbySeat("Lira", "Elfa")], code: "K7QM2X"), (_, _) => new FakeLobbyServer(),
             urls: _ => ["http://192.168.0.12:5180"], relays: relays is null ? null : () => relays());
 
     [Fact]
-    public async Task The_host_gets_an_invite_for_players_with_the_app()
+    public async Task Opening_online_gives_an_invite_and_no_local_address()
     {
         var relay = new FakeLobbyRelay();
         var lobby = Lobby(() => relay);
         Assert.True(lobby.CanShareOnline);
-        Assert.False(lobby.GoOnlineCommand.CanExecute(null));
+        lobby.IsOnlineMode = true;
 
         await lobby.OpenCommand.ExecuteAsync(null);
-        await lobby.GoOnlineCommand.ExecuteAsync(null);
 
+        Assert.True(lobby.IsOpen);
         Assert.Same(lobby.Host, relay.Opened);
         Assert.Equal("https://dndai-relay.ana.workers.dev/r/K7QM2X", lobby.OnlineLink);
-        Assert.Equal("http://192.168.0.12:5180/?c=K7QM2X", lobby.Link);
+        Assert.Equal("", lobby.Link);
+        Assert.True(lobby.ShowOnline);
+        Assert.False(lobby.ShowLan);
         Assert.False(lobby.GoOnlineCommand.CanExecute(null));
 
-        await lobby.StopOnlineCommand.ExecuteAsync(null);
+        await lobby.CloseCommand.ExecuteAsync(null);
         Assert.True(relay.Disposed);
         Assert.False(lobby.IsOnline);
-        Assert.True(lobby.IsOpen);
     }
 
     [Fact]
-    public async Task Without_a_server_in_settings_the_host_is_told_where_to_set_it()
+    public async Task Opening_on_the_local_network_does_not_touch_the_room_server()
     {
-        var lobby = Lobby(() => null);
+        var relay = new FakeLobbyRelay();
+        var lobby = Lobby(() => relay);
+
         await lobby.OpenCommand.ExecuteAsync(null);
 
-        await lobby.GoOnlineCommand.ExecuteAsync(null);
+        Assert.Null(relay.Opened);
+        Assert.Equal("http://192.168.0.12:5180/?c=K7QM2X", lobby.Link);
+        Assert.True(lobby.ShowLan);
+        Assert.False(lobby.ShowOnline);
+        Assert.False(lobby.GoOnlineCommand.CanExecute(null));
+    }
 
-        Assert.StartsWith("Falta el servidor de salas", lobby.OnlineStatus);
-        Assert.False(lobby.IsOnline);
+    [Fact]
+    public async Task Without_a_server_in_settings_the_table_stays_closed_and_says_where_to_set_it()
+    {
+        var lobby = Lobby(() => null);
+        lobby.IsOnlineMode = true;
+
+        await lobby.OpenCommand.ExecuteAsync(null);
+
+        Assert.False(lobby.IsOpen);
+        Assert.True(lobby.IsPanelOpen);
+        Assert.Contains("Falta el servidor de salas", lobby.Error);
         Assert.False(Lobby(null).CanShareOnline);
     }
 
     [Fact]
-    public async Task A_dropped_or_failed_connection_is_explained_and_closing_the_lobby_closes_it()
+    public async Task A_dropped_or_failed_connection_is_explained()
     {
         var relay = new FakeLobbyRelay();
         var lobby = Lobby(() => relay);
+        lobby.IsOnlineMode = true;
         await lobby.OpenCommand.ExecuteAsync(null);
-        await lobby.GoOnlineCommand.ExecuteAsync(null);
 
         relay.Drop();
         Assert.False(lobby.IsOnline);
+        Assert.True(lobby.IsOpen);
         Assert.StartsWith("Se cortó la conexión con el servidor de salas", lobby.OnlineStatus);
+
+        // Reconnecting gets a new invite while the table stays as it was.
+        var host = lobby.Host;
+        relay = new FakeLobbyRelay();
+        Assert.True(lobby.GoOnlineCommand.CanExecute(null));
+        await lobby.GoOnlineCommand.ExecuteAsync(null);
+        Assert.Same(host, relay.Opened);
+        Assert.True(lobby.IsOnline);
 
         var failing = new FakeLobbyRelay { FailWith = new LobbyException("Ese código ya lo usa otra mesa.") };
         var other = Lobby(() => failing);
+        other.IsOnlineMode = true;
         await other.OpenCommand.ExecuteAsync(null);
-        await other.GoOnlineCommand.ExecuteAsync(null);
-        Assert.Equal("Ese código ya lo usa otra mesa.", other.OnlineStatus);
+        Assert.Equal("No pude abrir la mesa a distancia. Ese código ya lo usa otra mesa.", other.Error);
         Assert.True(failing.Disposed);
-        Assert.True(other.IsOpen);
-
-        var third = new FakeLobbyRelay();
-        var closing = Lobby(() => third);
-        await closing.OpenCommand.ExecuteAsync(null);
-        await closing.GoOnlineCommand.ExecuteAsync(null);
-        await closing.CloseCommand.ExecuteAsync(null);
-        Assert.True(third.Disposed);
-        Assert.Null(closing.OnlineLink);
+        Assert.False(other.IsOpen);
+        Assert.Null(other.Host);
     }
 
     [Fact]

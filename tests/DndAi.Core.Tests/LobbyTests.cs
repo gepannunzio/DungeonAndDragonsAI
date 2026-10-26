@@ -36,6 +36,35 @@ public class LobbyHostTests
         Assert.Equal("Ana", host.Info().Seats[1].TakenBy);
     }
 
+    [Fact]
+    public void The_hosts_own_character_is_shown_as_theirs_and_cannot_be_taken()
+    {
+        var host = new LobbyHost("La cripta", [.. Seats, new("Kael", "Enano · Clérigo 5")], code: "K7QM", hostSeat: "lira");
+
+        Assert.Equal("Lira", host.HostSeat);
+        Assert.Equal(["Lira", "Bram", "Kael"], host.Info().Seats.Select(s => s.Name));
+        Assert.Equal(LobbyHost.HostTakenBy, host.Info().Seats[0].TakenBy);
+        Assert.StartsWith("A Lira lo juega el anfitrión", host.Join("Ana", "K7QM", "Lira").Error);
+
+        // The ones nobody took stay with the host, after their own.
+        Assert.Equal("Lira, Bram y Kael", host.HostSpeaker());
+        var ana = host.Join("Ana", "K7QM", "Bram").Token;
+        Assert.Equal("Lira y Kael", host.HostSpeaker());
+        Assert.Contains("Anfitrión (Lira, Kael)", host.View(ana)!.Players);
+    }
+
+    [Fact]
+    public void With_only_the_hosts_character_the_others_join_without_one()
+    {
+        var host = new LobbyHost("La cripta", [Seats[0]], code: "K7QM", hostSeat: "Bram");
+
+        Assert.False(host.Info().NeedsSeat);
+        var result = host.Join("Ana", "K7QM", null);
+        Assert.True(result.Ok);
+        Assert.Null(host.View(result.Token)!.Seat);
+        Assert.Equal("Bram", host.HostSpeaker());
+    }
+
     [Theory]
     [InlineData("Ana", "XXXX", "Lira", "El código no es correcto")]
     [InlineData("", "K7QM", "Lira", "Escribí tu nombre")]
@@ -428,6 +457,33 @@ public class LobbyChatTests
     }
 
     [Fact]
+    public async Task The_host_picks_their_character_before_opening_and_the_others_take_the_rest()
+    {
+        var dm = new GatedDm();
+        var (chat, server) = Chat(dm);
+        Assert.Equal(["Bram", "Lira"], chat.Lobby.Seats);
+        Assert.Equal("Bram", chat.Lobby.HostSeat);
+
+        chat.Lobby.TogglePanelCommand.Execute(null);
+        Assert.False(server.Started);
+        chat.Lobby.HostSeat = "Lira";
+        await chat.Lobby.OpenCommand.ExecuteAsync(null);
+
+        var host = chat.Lobby.Host!;
+        Assert.Equal("Lira", host.HostSeat);
+        Assert.Equal(LobbyHost.HostTakenBy, host.Info().Seats.Single(s => s.Name == "Lira").TakenBy);
+        var ana = host.Join("Ana", host.Code, "Bram").Token;
+        Assert.NotNull(ana);
+        Assert.Equal("¿Qué hace Lira?", chat.InputPrompt);
+
+        chat.Input = "Vigilo la puerta";
+        var send = chat.SendCommand.ExecuteAsync(null);
+        Assert.Equal("[Mesa: Ana se sumó a la mesa y juega a Bram.]\n\nLira: Vigilo la puerta", Assert.Single(dm.Sent));
+        dm.Answer("Nadie entra.");
+        await send;
+    }
+
+    [Fact]
     public async Task The_participants_see_the_chat_and_their_own_sheet()
     {
         var (chat, _) = Chat(new GatedDm());
@@ -536,7 +592,10 @@ public class LobbyChatTests
         var server = new FakeLobbyServer { FailWith = new IOException("en uso") };
         var chat = new ChatViewModel(Campaign(), new FakeDmFactory(() => null), lobbyServers: (_, _) => server);
 
-        await chat.Lobby.TogglePanelCommand.ExecuteAsync(null);
+        chat.Lobby.TogglePanelCommand.Execute(null);
+        Assert.True(chat.Lobby.IsPanelOpen);
+        Assert.False(server.Started);
+        await chat.Lobby.OpenCommand.ExecuteAsync(null);
 
         Assert.False(chat.Lobby.IsOpen);
         Assert.True(chat.Lobby.IsPanelOpen);
@@ -553,7 +612,7 @@ public class LobbyChatTests
         chat.Lobby.KickCommand.Execute(chat.Lobby.Participants.Single());
 
         Assert.Empty(chat.Lobby.Participants);
-        Assert.Equal("Abrir lobby", new LobbyViewModel(() => new LobbyHost("x", [])).ButtonText);
+        Assert.Equal("Abrir lobby", new LobbyViewModel(_ => new LobbyHost("x", [])).ButtonText);
     }
 
     [Fact]

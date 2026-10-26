@@ -68,10 +68,11 @@ public sealed partial class ChatViewModel : ObservableObject
             }
         }
 
-        // The other players can take the characters the player controls; the DM's companions stay with the DM.
+        // The host keeps one of the characters the player controls and the others can take the rest; the DM's companions stay with the DM.
+        var seats = Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList();
         Lobby = new LobbyViewModel(
-            () => new LobbyHost(Title, Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList(), roller: roller),
-            lobbyServers, relays: lobbyRelays);
+            hostSeat => new LobbyHost(Title, seats, roller: roller, hostSeat: hostSeat),
+            lobbyServers, relays: lobbyRelays, seats: seats.Select(s => s.Name).ToList());
         Lobby.Changed += OnLobbyChanged;
         Entries.CollectionChanged += (_, _) => PublishToLobby();
     }
