@@ -100,6 +100,11 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .coins span { font-family: var(--serif); color: var(--blue); }
 h3.lab { margin: 14px 0 4px; }
 .nosheet { color: var(--muted); }
+.flip { display: flex; gap: 4px; margin-bottom: 10px; }
+.flip button { border-radius: 6px 6px 0 0; }
+.flip button.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+#notes { background: rgba(255,255,255,.25); color: var(--blue); border: 1.5px dashed #b3a07f; font-family: var(--serif); font-size: 18px; line-height: 1.5; min-height: 320px; resize: vertical; }
+#notesHint { font-size: 12px; color: #6b5a44; margin: 6px 0 0; }
 
 @media (max-width: 860px) {
   .tabs { display: flex; }
@@ -198,7 +203,18 @@ h3.lab { margin: 14px 0 4px; }
         <p class="error" id="sendError"></p>
       </div>
     </section>
-    <aside id="sheetPane"></aside>
+    <aside id="sheetPane">
+      <div class="flip" id="flip"><button id="faceFront" class="on">Hoja</button><button id="faceBack">Dorso: historia y notas</button></div>
+      <div id="sheetFront"></div>
+      <div id="sheetBack" class="hidden">
+        <div class="paper">
+          <div id="story"></div>
+          <h3 class="lab">Notas de la campaña</h3>
+          <textarea id="notes" maxlength="20000" placeholder="Pistas, nombres, lugares, deudas, lo que quieras recordar"></textarea>
+          <p id="notesHint">Solo las ves vos y quedan guardadas en este navegador. El DM no las lee.</p>
+        </div>
+      </div>
+    </aside>
   </main>
 </section>
 
@@ -351,6 +367,7 @@ h3.lab { margin: 14px 0 4px; }
     var queuedKey = JSON.stringify(v.queued);
     if (v.entries.length !== lastEntries || queuedKey !== lastQueued) renderLog(v);
     renderSheet(v.sheet);
+    loadNotes("lobby.notes:" + v.title + ":" + (v.seat || v.you));
     pending = v.pendingRolls || [];
     $("pending").textContent = pending.length ? "Van con tu próximo mensaje (si no tenés nada que agregar, tocá Enviar):\n" + pending.join("\n") : "";
     $("pending").classList.toggle("hidden", !pending.length);
@@ -520,10 +537,10 @@ h3.lab { margin: 14px 0 4px; }
     var key = JSON.stringify(s);
     if (key === lastSheet) return;
     lastSheet = key;
-    var pane = $("sheetPane");
+    var pane = $("sheetFront"), story = $("story");
     pane.textContent = "";
-    if (!s) { pane.appendChild(el("p", "nosheet", "No hay hoja de personaje para mostrar.")); $("tabSheet").classList.add("hidden"); return; }
-    $("tabSheet").classList.remove("hidden");
+    story.textContent = "";
+    if (!s) { pane.appendChild(el("p", "nosheet", "No hay hoja de personaje para mostrar.")); story.appendChild(el("p", "nosheet", "No hay hoja de personaje.")); return; }
     var p = el("div", "paper");
     p.appendChild(el("h2", null, s.name));
     p.appendChild(el("div", "sub", [s.subtitle, s.background, s.alignment].filter(Boolean).join(" · ") + " · XP " + s.experience));
@@ -601,13 +618,43 @@ h3.lab { margin: 14px 0 4px; }
     s.coins.forEach(function (c) { var span = el("div"); span.appendChild(el("span", null, c.value + " ")); span.appendChild(document.createTextNode(c.label)); coins.appendChild(span); });
     p.appendChild(coins);
     text("Rasgos y aptitudes", s.features.join("\n"));
+    pane.appendChild(p);
+
+    // The back of the sheet: who this character is. The notes below it stay put across updates.
+    p = story;
+    p.appendChild(el("h2", null, s.name));
+    p.appendChild(el("div", "sub", s.subtitle));
+    text("Historia", s.backstory);
+    text("Trasfondo", s.background);
     text("Rasgos de personalidad", s.personalityTraits);
     text("Ideales", s.ideals);
     text("Vínculos", s.bonds);
     text("Defectos", s.flaws);
-    text("Historia", s.backstory);
-    pane.appendChild(p);
   }
+
+  // Handwritten notes on the back of the sheet, kept in this browser only (never sent to the host or the DM).
+  var notesKey = null, notesTimer = 0;
+  function loadNotes(key) {
+    if (key === notesKey) return;
+    saveNotes();
+    notesKey = key;
+    $("notes").value = recall(key) || "";
+  }
+  function saveNotes() {
+    clearTimeout(notesTimer);
+    if (notesKey) store(notesKey, $("notes").value || null);
+  }
+  $("notes").addEventListener("input", function () { clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 800); });
+  $("notes").addEventListener("blur", saveNotes);
+  window.addEventListener("pagehide", saveNotes);
+  function face(back) {
+    $("sheetFront").classList.toggle("hidden", back);
+    $("sheetBack").classList.toggle("hidden", !back);
+    $("faceFront").classList.toggle("on", !back);
+    $("faceBack").classList.toggle("on", back);
+  }
+  $("faceFront").addEventListener("click", function () { face(false); });
+  $("faceBack").addEventListener("click", function () { face(true); });
 
   // The host rolls; everyone sees it and it goes to the DM with this player's next message, so it cannot be changed.
   function roll(expression, label) {

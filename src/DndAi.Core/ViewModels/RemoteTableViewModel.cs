@@ -27,7 +27,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <param name="reconnect">Opens a new connection to the same table when the old one drops.</param>
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
         NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
-        Func<TimeSpan, Task>? trayDelay = null)
+        Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null)
     {
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
@@ -41,7 +41,11 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _delay = delay ?? Task.Delay;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Apply(first, speak: false);
+        Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.TableKey(first.View.Title, first.View.Seat));
     }
+
+    /// <summary>This player's own notes about the campaign, on the back of the sheet. They stay on this PC.</summary>
+    public Notes.NotesViewModel Notes { get; }
 
     public NarratorViewModel Narrator { get; }
 
@@ -327,6 +331,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     {
         if (_stop.IsCancellationRequested)
             return;
+        Notes.Flush();
         _stop.Cancel();
         IsEnded = true;
         Narrator.StopCommand.Execute(null);

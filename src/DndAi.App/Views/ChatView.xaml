@@ -282,7 +282,7 @@
                 <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseSheetCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Bottom">
                     <RadioButton x:Name="SheetTab" Content="Hoja" Style="{StaticResource PaperTab}" GroupName="SheetTabs" IsChecked="True" />
-                    <RadioButton x:Name="StoryTab" Content="Historia y notas" Style="{StaticResource PaperTab}" GroupName="SheetTabs" />
+                    <RadioButton x:Name="StoryTab" Content="Dorso: historia y notas" Style="{StaticResource PaperTab}" GroupName="SheetTabs" />
                 </StackPanel>
                 <ComboBox DockPanel.Dock="Right" Width="200" Margin="16,0,0,0" ItemsSource="{Binding Party}" SelectedItem="{Binding SelectedMember}"
                           DisplayMemberPath="Name" VerticalAlignment="Center" ToolTip="Ver la hoja de otro personaje" />
@@ -301,20 +301,10 @@
                         <views:SheetView DataContext="{Binding SelectedMember}" Margin="0,0,0,12" RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}" />
                     </Viewbox>
                 </ScrollViewer>
-                <Border DataContext="{Binding SelectedMember}" Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="40,30" MaxWidth="900"
-                        HorizontalAlignment="Left" VerticalAlignment="Top"
-                        Visibility="{Binding IsChecked, ElementName=StoryTab, Converter={StaticResource BoolToVisibility}}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="32" FontWeight="Bold" />
-                            <TextBlock Text="{Binding Subtitle, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetMutedLabel}" />
-                            <TextBlock Text="HISTORIA" Style="{StaticResource SheetMutedLabel}" Margin="0,20,0,6" />
-                            <TextBlock Text="{Binding Backstory}" Style="{StaticResource SheetHand}" FontSize="18" LineHeight="28" />
-                            <TextBlock Text="TRASFONDO" Style="{StaticResource SheetMutedLabel}" Margin="0,20,0,6" />
-                            <TextBlock Text="{Binding Background}" Style="{StaticResource SheetHand}" FontSize="18" />
-                        </StackPanel>
-                    </ScrollViewer>
-                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0"
+                              Visibility="{Binding IsChecked, ElementName=StoryTab, Converter={StaticResource BoolToVisibility}}">
+                    <views:SheetBackView DataContext="{Binding SelectedMember}" Notes="{Binding DataContext.Notes, ElementName=Root}" Margin="0,0,0,24" />
+                </ScrollViewer>
             </Grid>
         </DockPanel>
     </Grid>

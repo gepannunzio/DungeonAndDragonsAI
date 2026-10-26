@@ -43,8 +43,9 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <param name="images">Draws the pictures the DM asks for; none shows only their captions.</param>
     public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
         NarratorViewModel? narrator = null, ImageStudio? images = null,
-        LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null)
+        LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null)
     {
+        Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Images = images ?? ImageStudio.None;
@@ -83,6 +84,16 @@ public sealed partial class ChatViewModel : ObservableObject
         // The host's own rolls show in their dice tray; the others see them in their roll feed.
         RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == HostRollerName());
         Dice.Rolled += (roll, label) => Lobby.Host?.RecordHostRoll(roll, label);
+    }
+
+    /// <summary>The player's own notes on the back of the sheet, kept on this PC.</summary>
+    public Notes.NotesViewModel Notes { get; }
+
+    /// <summary>Leaving the campaign: the notes are saved and the lobby closes.</summary>
+    public Task LeaveAsync()
+    {
+        Notes.Flush();
+        return Lobby.CloseAsync();
     }
 
     /// <summary>The rolls the other players make, shown as they happen.</summary>
