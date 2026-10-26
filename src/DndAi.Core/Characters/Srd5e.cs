@@ -146,8 +146,8 @@ public static class Srd5e
     };
 
     /// <summary>The starting features text: racial traits, then the class features up to the level.</summary>
-    public static string DefaultFeatures(string raceId, string classId, int level = 1) =>
-        string.Join("\n", (RaceTraits.GetValueOrDefault(raceId) ?? []).Concat(ClassProgression.Features(classId, level)));
+    public static string DefaultFeatures(string raceId, string classId, int level = 1, string? subclass = null) =>
+        string.Join("\n", (RaceTraits.GetValueOrDefault(raceId) ?? []).Concat(ClassProgression.Features(classId, level, subclass)));
 
     public sealed record ClassBlurb(string Summary, Ability KeyAbility);
 
@@ -211,13 +211,13 @@ public static class Srd5e
     /// Hit points with the class's hit die: the maximum at level 1, then the rounded-up average per level. The SRD sorcerer
     /// (draconic bloodline) adds one per level.
     /// </summary>
-    public static int SuggestedHitPoints(string classId, int level, int constitutionScore)
+    public static int SuggestedHitPoints(string classId, int level, int constitutionScore, string? subclass = null)
     {
         var hitDie = ClassById(classId)?.HitDie ?? 8;
         var con = AbilityScores.Modifier(constitutionScore);
         var perLevel = hitDie / 2 + 1;
         level = Math.Clamp(level, 1, 20);
-        var bloodline = classId == "sorcerer" ? level : 0;
+        var bloodline = classId == "sorcerer" && ClassProgression.IsSrdSubclass(classId, subclass) ? level : 0;
         return Math.Max(1, hitDie + con + (level - 1) * Math.Max(1, perLevel + con) + bloodline);
     }
 }

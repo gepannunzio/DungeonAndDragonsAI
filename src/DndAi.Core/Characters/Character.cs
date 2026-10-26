@@ -72,6 +72,9 @@ public sealed record Character
 
     public int Level { get; init; } = 1;
 
+    /// <summary>The subclass once the level reaches it; empty means the SRD's (see <see cref="ClassProgression.SrdSubclass"/>).</summary>
+    public string Subclass { get; init; } = "";
+
     public string Background { get; init; } = "";
 
     public AbilityScores Abilities { get; init; } = AbilityScores.Average;

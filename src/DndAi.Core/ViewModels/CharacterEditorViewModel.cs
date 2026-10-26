@@ -394,6 +394,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     {
         UpdateClassOptions();
         UpdateRacialBonuses();
+        OnClassOrLevelChanged();
         OnPropertyChanged(nameof(SkillHint));
         OnPropertyChanged(nameof(SkillCountText));
     }
@@ -413,7 +414,9 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     private static readonly HashSet<string> NotSheetProperties =
         [nameof(Preview), nameof(DetectedAttacks), nameof(Status), nameof(IsBusy), nameof(CurrentStep), nameof(IsLastStep), nameof(IsFirstStep),
          nameof(NextStepLabel), nameof(Concept), nameof(HasRolls), nameof(TabLabel), nameof(SkillHint), nameof(SkillCountText), nameof(RaceBonusHint),
-         nameof(ImprovementPoints), nameof(ImprovementPointsLeft), nameof(HasImprovements), nameof(ImprovementsHint)];
+         nameof(ImprovementPoints), nameof(ImprovementPointsLeft), nameof(HasImprovements), nameof(ImprovementsHint),
+         nameof(HasSubclass), nameof(SubclassLaterHint), nameof(SrdSubclassName), nameof(SrdSubclassSummary), nameof(SrdSubclassFeatures),
+         nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(UsesSrdSubclass)];
 
     private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -463,6 +466,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         var chosen = Skills.Count(s => s.IsSelected);
         if (chosen != expected)
             Problems.Add($"Tenés {chosen} habilidades y lo normal son {expected}. Podés seguir igual.");
+        if (HasSubclass && UsesOtherSubclass && string.IsNullOrWhiteSpace(OtherSubclass))
+            Problems.Add($"Escribí el nombre de tu subclase, o elegí {SrdSubclassName}.");
     }
 
     private void UpdateClassOptions()
@@ -518,6 +523,66 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(ImprovementsHint));
     }
 
+    /// <summary>The SRD subclass of the class, or null for a class without one.</summary>
+    private ClassProgression.SubclassInfo? SrdSubclassInfo => ClassProgression.SrdSubclass(Class.Value);
+
+    /// <summary>The starting level reaches the subclass, so the class step offers it.</summary>
+    public bool HasSubclass => SrdSubclassInfo is { } info && Level >= info.Level;
+
+    /// <summary>For a level below the subclass: when it comes.</summary>
+    public string? SubclassLaterHint => SrdSubclassInfo is { } info && Level < info.Level
+        ? $"A nivel {info.Level} elegís tu subclase ({info.Name} en el SRD)."
+        : null;
+
+    public string SrdSubclassName => SrdSubclassInfo?.Name ?? "";
+
+    public string SrdSubclassSummary => SrdSubclassInfo?.Summary ?? "";
+
+    public IReadOnlyList<string> SrdSubclassFeatures => ClassProgression.SrdSubclassFeatures(Class.Value, Level);
+
+    /// <summary>Another subclass than the SRD's, written by the player; the DM applies its features.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsesSrdSubclass))]
+    private bool _usesOtherSubclass;
+
+    [ObservableProperty]
+    private string _otherSubclass = "";
+
+    public bool UsesSrdSubclass
+    {
+        get => !UsesOtherSubclass;
+        set => UsesOtherSubclass = !value;
+    }
+
+    /// <summary>The subclass as it goes on the sheet: empty below its level.</summary>
+    private string SubclassName => !HasSubclass ? ""
+        : UsesOtherSubclass && !string.IsNullOrWhiteSpace(OtherSubclass) ? OtherSubclass.Trim()
+        : SrdSubclassName;
+
+    /// <summary>The class's features at the starting level, for the class step.</summary>
+    public IReadOnlyList<string> ClassFeaturesAtLevel => ClassProgression.Features(Class.Value, Level, SubclassName);
+
+    public string ClassFeaturesHeading => $"AL NIVEL {Level}";
+
+    partial void OnUsesOtherSubclassChanged(bool value) => OnSubclassChanged();
+
+    partial void OnOtherSubclassChanged(string value) => OnSubclassChanged();
+
+    private void OnSubclassChanged()
+    {
+        if (_loading)
+            return;
+        UpdateDerived();
+        OnPropertyChanged(nameof(ClassFeaturesAtLevel));
+    }
+
+    private void OnClassOrLevelChanged()
+    {
+        foreach (var name in new[] { nameof(HasSubclass), nameof(SubclassLaterHint), nameof(SrdSubclassName), nameof(SrdSubclassSummary),
+                     nameof(SrdSubclassFeatures), nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading) })
+            OnPropertyChanged(name);
+    }
+
     /// <summary>Puts one improvement point on an ability, up to 20.</summary>
     [RelayCommand]
     private void RaiseAbility(AbilityScoreViewModel? ability)
@@ -543,9 +608,9 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     {
         _settingDerived = true;
         if (!_hitPointsEdited)
-            MaxHitPoints = Srd5e.SuggestedHitPoints(Class.Value, Level, Score(Ability.Constitution));
+            MaxHitPoints = Srd5e.SuggestedHitPoints(Class.Value, Level, Score(Ability.Constitution), SubclassName);
         if (!_featuresEdited)
-            Features = Srd5e.DefaultFeatures(Race.Value, Class.Value, Level);
+            Features = Srd5e.DefaultFeatures(Race.Value, Class.Value, Level, SubclassName);
         _settingDerived = false;
     }
 
@@ -728,6 +793,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         Class = ClassOptions.FirstOrDefault(o => o.Value == character.Class) ?? Class;
         Controller = ControllerOptions.First(o => o.Value == character.Controller);
         Background = character.Background;
+        UsesOtherSubclass = !ClassProgression.IsSrdSubclass(character.Class, character.Subclass);
+        OtherSubclass = UsesOtherSubclass ? character.Subclass.Trim() : "";
         Alignment = Srd5e.Alignments.FirstOrDefault(a => a.Id == character.Alignment);
         // Stored scores include the racial increases; the sheet shows them apart.
         var bonuses = Srd5e.RacialBonuses(character.Race, character.Abilities);
@@ -767,6 +834,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             ability.BaseScore = character.Abilities[ability.Ability] - ability.RacialBonus - ability.LevelBonus;
         _keepImprovements = false;
         OnImprovementsChanged();
+        OnClassOrLevelChanged();
         OnSheetChanged();
     }
 
@@ -781,6 +849,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             Race = Race.Value,
             Class = Class.Value,
             Level = Level,
+            Subclass = SubclassName,
             Experience = Srd5e.ExperienceAtLevel(Level),
             Background = Background.Trim(),
             Abilities = abilities,
@@ -805,6 +874,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     public void OnLevelChanged()
     {
         UpdateRacialBonuses();
+        OnClassOrLevelChanged();
         OnSheetChanged();
     }
 }

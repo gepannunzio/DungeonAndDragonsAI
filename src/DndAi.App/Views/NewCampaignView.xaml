@@ -310,7 +310,7 @@
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
-                                        <Border Style="{StaticResource SheetBox}" Padding="14,10" DataContext="{Binding Class}">
+                                        <Border Style="{StaticResource SheetBox}" Padding="14,10">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
@@ -318,23 +318,63 @@
                                                     <ColumnDefinition Width="1.4*" />
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding Label, Converter={StaticResource UpperCase}, StringFormat='{}{0} EN TU HOJA'}" Style="{StaticResource SheetMutedLabel}" Foreground="{DynamicResource MarkBrush}" />
+                                                    <TextBlock Text="{Binding Class.Label, Converter={StaticResource UpperCase}, StringFormat='{}{0} EN TU HOJA'}" Style="{StaticResource SheetMutedLabel}" Foreground="{DynamicResource MarkBrush}" />
                                                     <TextBlock Style="{StaticResource SheetText}" FontSize="14" Margin="0,4,0,0">
-                                                        <Run Text="Dado de golpe" /> <Run Text="{Binding HitDie, Mode=OneWay}" FontWeight="Bold" /><Run Text=". Salvaciones de" /> <Run Text="{Binding SavingThrows, Mode=OneWay}" FontWeight="Bold" /><Run Text="." />
+                                                        <Run Text="Dado de golpe" /> <Run Text="{Binding Class.HitDie, Mode=OneWay}" FontWeight="Bold" /><Run Text=". Salvaciones de" /> <Run Text="{Binding Class.SavingThrows, Mode=OneWay}" FontWeight="Bold" /><Run Text="." />
                                                     </TextBlock>
+                                                    <TextBlock Text="{Binding SubclassLaterHint}" Style="{StaticResource SheetText}" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource InkMutedBrush}" Visibility="{Binding SubclassLaterHint, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="AL NIVEL 1" Style="{StaticResource SheetMutedLabel}" />
-                                                    <ItemsControl ItemsSource="{Binding Features}" Margin="0,4,0,0">
+                                                    <TextBlock Text="{Binding ClassFeaturesHeading}" Style="{StaticResource SheetMutedLabel}" />
+                                                    <ItemsControl ItemsSource="{Binding ClassFeaturesAtLevel}" Margin="0,4,0,0">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate>
-                                                                <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" Margin="0,0,0,3" />
+                                                                <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" Margin="0,0,0,3" TextWrapping="Wrap" />
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
+
+                                        <!-- The subclass, once the starting level reaches it -->
+                                        <StackPanel Margin="0,14,0,0" Visibility="{Binding HasSubclass, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="SUBCLASE" Style="{StaticResource PaperCaption}" Margin="0,0,0,6" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="1.4*" />
+                                                    <ColumnDefinition Width="14" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource SheetBox}" Padding="14,10">
+                                                    <StackPanel>
+                                                        <RadioButton GroupName="Subclass" IsChecked="{Binding UsesSrdSubclass}" Foreground="{DynamicResource InkBrush}" VerticalContentAlignment="Center">
+                                                            <TextBlock Text="{Binding SrdSubclassName}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15" />
+                                                        </RadioButton>
+                                                        <TextBlock Text="{Binding SrdSubclassSummary}" Style="{StaticResource SheetText}" FontSize="13" Margin="20,4,0,6" TextWrapping="Wrap" />
+                                                        <ItemsControl ItemsSource="{Binding SrdSubclassFeatures}" Margin="20,0,0,0">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" FontSize="13" Margin="0,0,0,3" TextWrapping="Wrap" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Grid.Column="2" Style="{StaticResource SheetBox}" Padding="14,10">
+                                                    <StackPanel>
+                                                        <RadioButton GroupName="Subclass" IsChecked="{Binding UsesOtherSubclass}" Foreground="{DynamicResource InkBrush}" VerticalContentAlignment="Center">
+                                                            <TextBlock Text="Otra subclase" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15" />
+                                                        </RadioButton>
+                                                        <TextBox Text="{Binding OtherSubclass, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" Margin="20,8,0,6"
+                                                                 IsEnabled="{Binding UsesOtherSubclass}" MaxLength="60" ToolTip="Por ejemplo: Dominio de la guerra" />
+                                                        <TextBlock Style="{StaticResource SheetText}" FontSize="12" Margin="20,0,0,0" TextWrapping="Wrap" Foreground="{DynamicResource InkMutedBrush}"
+                                                                   Text="El SRD trae una subclase por clase. Si querés otra del Manual del Jugador, escribí su nombre: queda en tu hoja y el DM aplica sus rasgos." />
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+                                        </StackPanel>
                                     </StackPanel>
 
                                     <!-- 4. Abilities -->

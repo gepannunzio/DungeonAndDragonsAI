@@ -6,8 +6,38 @@ namespace DndAi.Core.Characters;
 /// </summary>
 public static class ClassProgression
 {
-    /// <summary>A feature line gained at a level. A later line with the same name (the text before "(" or ":") replaces the earlier one.</summary>
-    private sealed record Gain(int Level, string Text);
+    /// <summary>
+    /// A feature line gained at a level. A later line with the same name (the text before "(" or ":") replaces the earlier
+    /// one. <paramref name="Sub"/> marks the SRD subclass's lines, left out when the player picks another subclass.
+    /// </summary>
+    private sealed record Gain(int Level, string Text, bool Sub = false);
+
+    /// <summary>The SRD's subclass for a class (in Spanish, and in English as the model may write it), and the level it is chosen at.</summary>
+    public sealed record SubclassInfo(string Name, string EnglishName, int Level, string Summary);
+
+    private static readonly IReadOnlyDictionary<string, SubclassInfo> SrdSubclasses = new Dictionary<string, SubclassInfo>
+    {
+        ["barbarian"] = new("Senda del berserker", "Path of the Berserker", 3, "Furia desatada: ataques extra a cambio de agotamiento."),
+        ["bard"] = new("Colegio del conocimiento", "College of Lore", 3, "Más habilidades, más conjuros y palabras que hacen fallar al enemigo."),
+        ["cleric"] = new("Dominio de la vida", "Life Domain", 1, "El mejor sanador: armadura pesada y curaciones potenciadas."),
+        ["druid"] = new("Círculo de la tierra", "Circle of the Land", 2, "Más conjuros según el terreno y recuperación de espacios."),
+        ["fighter"] = new("Campeón", "Champion", 3, "Críticos más seguidos y un cuerpo a prueba de todo."),
+        ["monk"] = new("Tradición de la mano abierta", "Way of the Open Hand", 3, "Golpes que derriban y empujan, y la palma temblorosa."),
+        ["paladin"] = new("Juramento de devoción", "Oath of Devotion", 3, "Arma sagrada y auras que protegen al grupo."),
+        ["ranger"] = new("Cazador", "Hunter", 3, "Daño extra a presas heridas y defensa contra hordas."),
+        ["rogue"] = new("Ladrón", "Thief", 3, "Manos rápidas, trepar y usar cualquier objeto mágico."),
+        ["sorcerer"] = new("Linaje dracónico", "Draconic Bloodline", 1, "Sangre de dragón: más vida, escamas y alas."),
+        ["warlock"] = new("El infernal", "The Fiend", 1, "Un patrón infernal: vida temporal y fuego."),
+        ["wizard"] = new("Escuela de evocación", "School of Evocation", 2, "Conjuros de daño que no tocan a los aliados."),
+    };
+
+    public static SubclassInfo? SrdSubclass(string classId) => SrdSubclasses.GetValueOrDefault(classId);
+
+    /// <summary>Whether the subclass is the SRD's (what an empty name means too), so the app knows its features.</summary>
+    public static bool IsSrdSubclass(string classId, string? subclass) =>
+        string.IsNullOrWhiteSpace(subclass)
+        || string.Equals(subclass.Trim(), SrdSubclass(classId)?.Name, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(subclass.Trim(), SrdSubclass(classId)?.EnglishName, StringComparison.OrdinalIgnoreCase);
 
     private static readonly IReadOnlyDictionary<string, Gain[]> Gains = new Dictionary<string, Gain[]>
     {
@@ -16,19 +46,19 @@ public static class ClassProgression
             new(2, "Ataque temerario: ventaja en tus ataques de FUE cuerpo a cuerpo este turno; los ataques contra vos también la tienen."),
             new(2, "Sentido del peligro: ventaja en salvaciones de DES contra efectos que ves."),
             new(3, Rage("3", 2)),
-            new(3, "Senda del berserker, Frenesí: en furia, un ataque cuerpo a cuerpo extra como acción adicional; al terminar, un nivel de agotamiento."),
+            new(3, "Senda del berserker, Frenesí: en furia, un ataque cuerpo a cuerpo extra como acción adicional; al terminar, un nivel de agotamiento.", Sub: true),
             new(5, "Ataque adicional (2 ataques por acción)."),
             new(5, "Movimiento rápido: +10 pies de velocidad sin armadura pesada."),
             new(6, Rage("4", 2)),
-            new(6, "Furia irracional: en furia no te pueden hechizar ni asustar."),
+            new(6, "Furia irracional: en furia no te pueden hechizar ni asustar.", Sub: true),
             new(7, "Instinto salvaje: ventaja en iniciativa; si te sorprenden, igual actuás si entrás en furia."),
             new(9, Rage("4", 3)),
             new(9, "Crítico brutal (1 dado extra): en un crítico cuerpo a cuerpo sumás dados de daño del arma."),
-            new(10, "Presencia intimidante: acción para asustar a una criatura (salvación de SAB)."),
+            new(10, "Presencia intimidante: acción para asustar a una criatura (salvación de SAB).", Sub: true),
             new(11, "Furia implacable: si caés a 0 PV en furia, salvación de CON CD 10 (+5 cada vez) para quedar en 1."),
             new(12, Rage("5", 3)),
             new(13, "Crítico brutal (2 dados extra): en un crítico cuerpo a cuerpo sumás dados de daño del arma."),
-            new(14, "Represalia: si te daña una criatura a 5 pies, la atacás como reacción."),
+            new(14, "Represalia: si te daña una criatura a 5 pies, la atacás como reacción.", Sub: true),
             new(15, "Furia persistente: la furia solo termina si caés inconsciente o la terminás vos."),
             new(16, Rage("5", 4)),
             new(17, Rage("6", 4)),
@@ -41,50 +71,51 @@ public static class ClassProgression
         [
             new(2, "Aprendiz de todo: sumás la mitad de tu competencia a las pruebas sin competencia."),
             new(2, "Canción de descanso (d6): en un descanso corto, tus aliados recuperan d6 PV extra."),
-            new(3, "Colegio del conocimiento: tres competencias más; Palabras cortantes, reacción para restar tu Inspiración bárdica a una tirada enemiga."),
+            new(3, "Colegio del conocimiento: tres competencias más; Palabras cortantes, reacción para restar tu Inspiración bárdica a una tirada enemiga.", Sub: true),
             new(3, "Pericia: el doble de competencia en dos habilidades."),
             new(5, BardicInspiration("d8")),
             new(5, "Fuente de inspiración: la Inspiración bárdica vuelve con un descanso corto."),
             new(6, "Contraencanto: acción para dar ventaja contra el miedo y el hechizo a los cercanos."),
-            new(6, "Secretos mágicos adicionales: dos conjuros de cualquier clase."),
+            new(6, "Secretos mágicos adicionales: dos conjuros de cualquier clase.", Sub: true),
             new(9, "Canción de descanso (d8): en un descanso corto, tus aliados recuperan d8 PV extra."),
             new(10, BardicInspiration("d10")),
             new(10, "Pericia: el doble de competencia en cuatro habilidades."),
             new(10, "Secretos mágicos: dos conjuros de cualquier clase (dos más a niveles 14 y 18)."),
             new(13, "Canción de descanso (d10): en un descanso corto, tus aliados recuperan d10 PV extra."),
-            new(14, "Habilidad sin par: sumás tu Inspiración bárdica a tus propias pruebas."),
+            new(14, "Habilidad sin par: sumás tu Inspiración bárdica a tus propias pruebas.", Sub: true),
             new(15, BardicInspiration("d12")),
             new(17, "Canción de descanso (d12): en un descanso corto, tus aliados recuperan d12 PV extra."),
             new(20, "Inspiración superior: si empezás el combate sin usos de Inspiración bárdica, recuperás uno."),
         ],
         ["cleric"] =
         [
-            new(1, "Dominio divino (vida): competencia en armadura pesada; Discípulo de la vida, tus curaciones suman 2 + el nivel del conjuro."),
-            new(2, ChannelDivinity(1, "Expulsar muertos vivientes; Preservar la vida, curás 5 × tu nivel repartido entre aliados.")),
+            new(1, "Dominio divino (vida): competencia en armadura pesada; Discípulo de la vida, tus curaciones suman 2 + el nivel del conjuro.", Sub: true),
+            new(2, ChannelDivinity(1)),
+            new(2, "Preservar la vida: con Canalizar divinidad curás 5 × tu nivel repartido entre aliados.", Sub: true),
             new(5, "Destruir muertos vivientes (VD 1/2): los que expulsás y no superan ese VD se destruyen."),
-            new(6, ChannelDivinity(2, "Expulsar muertos vivientes; Preservar la vida, curás 5 × tu nivel repartido entre aliados.")),
-            new(6, "Sanador bendito: al curar a otro con un conjuro, vos recuperás 2 + el nivel del conjuro."),
+            new(6, ChannelDivinity(2)),
+            new(6, "Sanador bendito: al curar a otro con un conjuro, vos recuperás 2 + el nivel del conjuro.", Sub: true),
             new(8, "Destruir muertos vivientes (VD 1): los que expulsás y no superan ese VD se destruyen."),
-            new(8, "Golpe divino (1d8 radiante): una vez por turno al pegar con un arma."),
+            new(8, "Golpe divino (1d8 radiante): una vez por turno al pegar con un arma.", Sub: true),
             new(10, "Intervención divina: pedís ayuda a tu dios; funciona si sacás tu nivel o menos en un d100."),
             new(11, "Destruir muertos vivientes (VD 2): los que expulsás y no superan ese VD se destruyen."),
             new(14, "Destruir muertos vivientes (VD 3): los que expulsás y no superan ese VD se destruyen."),
-            new(14, "Golpe divino (2d8 radiante): una vez por turno al pegar con un arma."),
+            new(14, "Golpe divino (2d8 radiante): una vez por turno al pegar con un arma.", Sub: true),
             new(17, "Destruir muertos vivientes (VD 4): los que expulsás y no superan ese VD se destruyen."),
-            new(17, "Curación suprema: tus curaciones dan el máximo de cada dado."),
-            new(18, ChannelDivinity(3, "Expulsar muertos vivientes; Preservar la vida, curás 5 × tu nivel repartido entre aliados.")),
+            new(17, "Curación suprema: tus curaciones dan el máximo de cada dado.", Sub: true),
+            new(18, ChannelDivinity(3)),
             new(20, "Intervención divina: tu dios responde siempre (una vez por semana)."),
         ],
         ["druid"] =
         [
             new(2, "Forma salvaje (VD 1/4, sin nadar ni volar): dos veces por descanso corto, te convertís en una bestia."),
-            new(2, "Círculo de la tierra: un truco extra; Recuperación natural, en un descanso corto recuperás espacios por la mitad de tu nivel."),
-            new(3, "Conjuros de círculo: siempre preparados, según tu terreno."),
+            new(2, "Círculo de la tierra: un truco extra; Recuperación natural, en un descanso corto recuperás espacios por la mitad de tu nivel.", Sub: true),
+            new(3, "Conjuros de círculo: siempre preparados, según tu terreno.", Sub: true),
             new(4, "Forma salvaje (VD 1/2, sin volar): dos veces por descanso corto, te convertís en una bestia."),
-            new(6, "Paso de la tierra: el terreno difícil no mágico no te frena; ventaja contra plantas mágicas."),
+            new(6, "Paso de la tierra: el terreno difícil no mágico no te frena; ventaja contra plantas mágicas.", Sub: true),
             new(8, "Forma salvaje (VD 1): dos veces por descanso corto, te convertís en una bestia."),
-            new(10, "Custodia de la naturaleza: inmune a veneno y enfermedad; elementales y feéricos no te hechizan ni asustan."),
-            new(14, "Santuario natural: bestias y plantas dudan en atacarte (salvación de SAB)."),
+            new(10, "Custodia de la naturaleza: inmune a veneno y enfermedad; elementales y feéricos no te hechizan ni asustan.", Sub: true),
+            new(14, "Santuario natural: bestias y plantas dudan en atacarte (salvación de SAB).", Sub: true),
             new(18, "Cuerpo atemporal: envejecés diez veces más lento."),
             new(18, "Conjuros bestiales: lanzás conjuros en forma salvaje."),
             new(20, "Archidruida: forma salvaje sin límite de usos."),
@@ -92,23 +123,23 @@ public static class ClassProgression
         ["fighter"] =
         [
             new(2, "Acción súbita (1 por descanso): una acción extra en tu turno."),
-            new(3, "Crítico mejorado (19 o 20): Campeón, hacés crítico con 19 o 20."),
+            new(3, "Crítico mejorado (19 o 20): Campeón, hacés crítico con 19 o 20.", Sub: true),
             new(5, "Ataque adicional (2 ataques por acción)."),
-            new(7, "Atleta notable: sumás la mitad de tu competencia a pruebas de FUE, DES y CON sin competencia."),
+            new(7, "Atleta notable: sumás la mitad de tu competencia a pruebas de FUE, DES y CON sin competencia.", Sub: true),
             new(9, "Indomable (1 por descanso largo): repetís una salvación fallida."),
-            new(10, "Estilo de combate adicional."),
+            new(10, "Estilo de combate adicional.", Sub: true),
             new(11, "Ataque adicional (3 ataques por acción)."),
             new(13, "Indomable (2 por descanso largo): repetís una salvación fallida."),
-            new(15, "Crítico mejorado (18 a 20): Campeón, hacés crítico con 18, 19 o 20."),
+            new(15, "Crítico mejorado (18 a 20): Campeón, hacés crítico con 18, 19 o 20.", Sub: true),
             new(17, "Acción súbita (2 por descanso, una por turno): una acción extra en tu turno."),
             new(17, "Indomable (3 por descanso largo): repetís una salvación fallida."),
-            new(18, "Superviviente: al empezar tu turno con la mitad de PV o menos, recuperás 5 + CON."),
+            new(18, "Superviviente: al empezar tu turno con la mitad de PV o menos, recuperás 5 + CON.", Sub: true),
             new(20, "Ataque adicional (4 ataques por acción)."),
         ],
         ["monk"] =
         [
             new(2, "Movimiento sin armadura (+10 pies)."),
-            new(3, "Tradición de la mano abierta: tu Ráfaga de golpes puede derribar, empujar o impedir reacciones."),
+            new(3, "Tradición de la mano abierta: tu Ráfaga de golpes puede derribar, empujar o impedir reacciones.", Sub: true),
             new(3, "Desviar proyectiles: reacción para reducir el daño de un proyectil."),
             new(4, "Caída lenta: reacción para reducir el daño por caída en 5 × tu nivel."),
             new(5, MartialArts("1d6")),
@@ -116,19 +147,19 @@ public static class ClassProgression
             new(5, "Golpe aturdidor: 1 ki, salvación de CON o queda aturdido."),
             new(6, "Movimiento sin armadura (+15 pies)."),
             new(6, "Golpes potenciados por ki: tus golpes desarmados cuentan como mágicos."),
-            new(6, "Integridad del cuerpo: acción para curarte 3 × tu nivel, una vez por descanso largo."),
+            new(6, "Integridad del cuerpo: acción para curarte 3 × tu nivel, una vez por descanso largo.", Sub: true),
             new(7, "Evasión: si pasás una salvación de DES que da mitad de daño, no recibís nada."),
             new(7, "Mente serena: acción para terminar un efecto que te hechice o asuste."),
             new(10, "Movimiento sin armadura (+20 pies): también por paredes y agua."),
             new(10, "Pureza del cuerpo: inmune a enfermedad y veneno."),
             new(11, MartialArts("1d8")),
-            new(11, "Tranquilidad: al terminar un descanso largo, quedás bajo santuario."),
+            new(11, "Tranquilidad: al terminar un descanso largo, quedás bajo santuario.", Sub: true),
             new(13, "Lengua del sol y la luna: entendés y te entienden en cualquier idioma."),
             new(14, "Movimiento sin armadura (+25 pies): también por paredes y agua."),
             new(14, "Alma de diamante: competencia en todas las salvaciones; 1 ki para repetir una."),
             new(15, "Cuerpo atemporal: no necesitás comida ni agua."),
             new(17, MartialArts("1d10")),
-            new(17, "Palma temblorosa: 3 ki, una vibración que puede dejar a un enemigo en 0 PV."),
+            new(17, "Palma temblorosa: 3 ki, una vibración que puede dejar a un enemigo en 0 PV.", Sub: true),
             new(18, "Movimiento sin armadura (+30 pies): también por paredes y agua."),
             new(18, "Cuerpo vacío: 4 ki para volverte invisible."),
             new(20, "Perfección del ser: si empezás el combate sin ki, recuperás 4."),
@@ -139,75 +170,75 @@ public static class ClassProgression
             new(2, "Lanzamiento de conjuros (Carisma)."),
             new(2, "Castigo divino: al pegar, gastás un espacio para sumar 2d8 radiante (+1d8 por nivel del espacio)."),
             new(3, "Salud divina: inmune a enfermedades."),
-            new(3, "Juramento de devoción: Canalizar divinidad (Arma sagrada o Expulsar a los impíos), una vez por descanso."),
+            new(3, "Juramento de devoción: Canalizar divinidad (Arma sagrada o Expulsar a los impíos), una vez por descanso.", Sub: true),
             new(5, "Ataque adicional (2 ataques por acción)."),
             new(6, "Aura de protección (10 pies): vos y tus aliados suman tu CAR a las salvaciones."),
-            new(7, "Aura de devoción (10 pies): a vos y tus aliados no los pueden hechizar."),
+            new(7, "Aura de devoción (10 pies): a vos y tus aliados no los pueden hechizar.", Sub: true),
             new(10, "Aura de coraje (10 pies): a vos y tus aliados no los pueden asustar."),
             new(11, "Castigo divino mejorado: +1d8 radiante en cada golpe cuerpo a cuerpo."),
             new(14, "Toque purificador: terminás un conjuro sobre una criatura (CAR veces por descanso largo)."),
-            new(15, "Pureza de espíritu: siempre bajo protección contra el mal y el bien."),
+            new(15, "Pureza de espíritu: siempre bajo protección contra el mal y el bien.", Sub: true),
             new(18, "Aura de protección (30 pies): vos y tus aliados suman tu CAR a las salvaciones."),
-            new(18, "Aura de devoción (30 pies): a vos y tus aliados no los pueden hechizar."),
+            new(18, "Aura de devoción (30 pies): a vos y tus aliados no los pueden hechizar.", Sub: true),
             new(18, "Aura de coraje (30 pies): a vos y tus aliados no los pueden asustar."),
-            new(20, "Aura sagrada: un minuto de luz radiante, una vez por descanso largo."),
+            new(20, "Aura sagrada: un minuto de luz radiante, una vez por descanso largo.", Sub: true),
         ],
         ["ranger"] =
         [
             new(2, "Estilo de combate: elegí uno (Arquería, Defensa, Duelo o Dos armas)."),
             new(2, "Lanzamiento de conjuros (Sabiduría)."),
-            new(3, "Cazador, Presa del cazador: +1d8 de daño una vez por turno a una criatura herida."),
+            new(3, "Cazador, Presa del cazador: +1d8 de daño una vez por turno a una criatura herida.", Sub: true),
             new(3, "Conciencia primigenia: gastás un espacio para sentir ciertos tipos de criaturas cerca."),
             new(5, "Ataque adicional (2 ataques por acción)."),
             new(6, "Más enemigos y terrenos predilectos: uno más de cada uno (otra vez a nivel 10 y 14)."),
-            new(7, "Tácticas defensivas: Escapar de la horda, los ataques de oportunidad contra vos tienen desventaja."),
+            new(7, "Tácticas defensivas: Escapar de la horda, los ataques de oportunidad contra vos tienen desventaja.", Sub: true),
             new(8, "Zancada de la tierra: el terreno difícil no mágico no te frena."),
             new(10, "Ocultarse a plena vista: +10 a Sigilo quieto, tras camuflarte."),
-            new(11, "Ataque múltiple: Descarga, un ataque a distancia contra cada criatura cerca de un punto."),
+            new(11, "Ataque múltiple: Descarga, un ataque a distancia contra cada criatura cerca de un punto.", Sub: true),
             new(14, "Desvanecerse: te escondés como acción adicional y no te rastrean sin magia."),
-            new(15, "Defensa superior: Evasión."),
+            new(15, "Defensa superior: Evasión.", Sub: true),
             new(18, "Sentidos salvajes: sabés dónde están las criaturas invisibles a 30 pies."),
             new(20, "Asesino de enemigos: sumás SAB al ataque o al daño una vez por turno."),
         ],
         ["rogue"] =
         [
             new(2, "Acción astuta: correr, retirarte o esconderte como acción adicional."),
-            new(3, "Ladrón: Manos rápidas (usar un objeto como acción adicional) y Trepador experto."),
+            new(3, "Ladrón: Manos rápidas (usar un objeto como acción adicional) y Trepador experto.", Sub: true),
             new(5, "Esquiva asombrosa: reacción para recibir la mitad del daño de un ataque."),
             new(6, "Pericia: el doble de competencia en cuatro habilidades."),
             new(7, "Evasión: si pasás una salvación de DES que da mitad de daño, no recibís nada."),
-            new(9, "Sigilo supremo: ventaja en Sigilo si te movés a media velocidad."),
+            new(9, "Sigilo supremo: ventaja en Sigilo si te movés a media velocidad.", Sub: true),
             new(11, "Talento confiable: en pruebas con competencia, un 9 o menos en el dado cuenta como 10."),
-            new(13, "Usar objetos mágicos: ignorás los requisitos de clase, raza y nivel."),
+            new(13, "Usar objetos mágicos: ignorás los requisitos de clase, raza y nivel.", Sub: true),
             new(14, "Sentido ciego: sabés dónde está lo oculto o invisible a 10 pies."),
             new(15, "Mente escurridiza: competencia en salvaciones de SAB."),
-            new(17, "Reflejos de ladrón: dos turnos en la primera ronda de combate."),
+            new(17, "Reflejos de ladrón: dos turnos en la primera ronda de combate.", Sub: true),
             new(18, "Elusivo: nadie tiene ventaja contra vos mientras no estés incapacitado."),
             new(20, "Golpe de suerte: convertís un fallo en éxito o una prueba en 20, una vez por descanso."),
         ],
         ["sorcerer"] =
         [
-            new(1, "Origen hechicero (linaje dracónico): sin armadura, CA 13 + DES; +1 PV por nivel; hablás dracónico."),
+            new(1, "Origen hechicero (linaje dracónico): sin armadura, CA 13 + DES; +1 PV por nivel; hablás dracónico.", Sub: true),
             new(3, "Metamagia: dos opciones para modificar tus conjuros (una más a niveles 10 y 17)."),
-            new(6, "Afinidad elemental: sumás CAR al daño del tipo de tu dragón y podés ganar resistencia a él."),
-            new(14, "Alas de dragón: acción adicional para volar a tu velocidad."),
-            new(18, "Presencia dracónica: 5 puntos para un aura de asombro o miedo."),
+            new(6, "Afinidad elemental: sumás CAR al daño del tipo de tu dragón y podés ganar resistencia a él.", Sub: true),
+            new(14, "Alas de dragón: acción adicional para volar a tu velocidad.", Sub: true),
+            new(18, "Presencia dracónica: 5 puntos para un aura de asombro o miedo.", Sub: true),
             new(20, "Restauración hechicera: recuperás 4 puntos de hechicería en un descanso corto."),
         ],
         ["warlock"] =
         [
-            new(1, "Patrón de otro mundo (el infernal): Bendición del oscuro, al bajar a 0 a un enemigo ganás CAR + nivel en PV temporales."),
+            new(1, "Patrón de otro mundo (el infernal): Bendición del oscuro, al bajar a 0 a un enemigo ganás CAR + nivel en PV temporales.", Sub: true),
             new(2, Invocations(2)),
             new(3, "Don del pacto: cadena, filo o tomo."),
             new(5, Invocations(3)),
-            new(6, "Suerte del oscuro: sumás 1d10 a una prueba o salvación, una vez por descanso."),
+            new(6, "Suerte del oscuro: sumás 1d10 a una prueba o salvación, una vez por descanso.", Sub: true),
             new(7, Invocations(4)),
             new(9, Invocations(5)),
-            new(10, "Resistencia infernal: tras cada descanso elegís un tipo de daño al que resistís."),
+            new(10, "Resistencia infernal: tras cada descanso elegís un tipo de daño al que resistís.", Sub: true),
             new(11, MysticArcanum("6.º")),
             new(12, Invocations(6)),
             new(13, MysticArcanum("6.º y 7.º")),
-            new(14, "Lanzar al infierno: un golpe envía al objetivo a los planos inferiores (10d10 psíquico)."),
+            new(14, "Lanzar al infierno: un golpe envía al objetivo a los planos inferiores (10d10 psíquico).", Sub: true),
             new(15, MysticArcanum("6.º, 7.º y 8.º")),
             new(15, Invocations(7)),
             new(17, MysticArcanum("6.º, 7.º, 8.º y 9.º")),
@@ -216,10 +247,10 @@ public static class ClassProgression
         ],
         ["wizard"] =
         [
-            new(2, "Escuela de evocación: Esculpir conjuros, tus evocaciones no dañan a los aliados que elijas."),
-            new(6, "Truco potente: los enemigos que pasan la salvación de tus trucos igual reciben la mitad."),
-            new(10, "Evocación potenciada: sumás INT al daño de tus evocaciones."),
-            new(14, "Sobrecanalizar: daño máximo con un conjuro de 5.º nivel o menos."),
+            new(2, "Escuela de evocación: Esculpir conjuros, tus evocaciones no dañan a los aliados que elijas.", Sub: true),
+            new(6, "Truco potente: los enemigos que pasan la salvación de tus trucos igual reciben la mitad.", Sub: true),
+            new(10, "Evocación potenciada: sumás INT al daño de tus evocaciones.", Sub: true),
+            new(14, "Sobrecanalizar: daño máximo con un conjuro de 5.º nivel o menos.", Sub: true),
             new(18, "Dominio de conjuros: un conjuro de 1.º y uno de 2.º a voluntad."),
             new(20, "Conjuros distintivos: dos conjuros de 3.º sin gastar espacio, una vez por descanso."),
         ],
@@ -231,7 +262,7 @@ public static class ClassProgression
     private static string BardicInspiration(string die) =>
         $"Inspiración bárdica ({die}): acción adicional, un aliado suma el dado a una tirada. Usos: tu modificador de CAR por descanso largo.";
 
-    private static string ChannelDivinity(int uses, string options) => $"Canalizar divinidad ({uses} por descanso): {options}";
+    private static string ChannelDivinity(int uses) => $"Canalizar divinidad ({uses} por descanso): Expulsar muertos vivientes y los poderes de tu dominio.";
 
     private static string MartialArts(string die) => $"Artes marciales ({die}): golpes desarmados con DES y un golpe extra como acción adicional.";
 
@@ -250,6 +281,21 @@ public static class ClassProgression
             yield return $"Ataque furtivo ({(level + 1) / 2}d6): una vez por turno, con ventaja o con un aliado al lado del objetivo.";
     }
 
+    /// <summary>The SRD subclass's own lines up to a level, as they stand at that level.</summary>
+    public static IReadOnlyList<string> SrdSubclassFeatures(string classId, int level)
+    {
+        var lines = new List<string>();
+        foreach (var gain in (Gains.GetValueOrDefault(classId) ?? []).Where(g => g.Sub && g.Level <= level))
+        {
+            var index = lines.FindIndex(l => NameOf(l) == NameOf(gain.Text));
+            if (index >= 0)
+                lines[index] = gain.Text;
+            else
+                lines.Add(gain.Text);
+        }
+        return lines;
+    }
+
     /// <summary>The name a line goes by, so a stronger version can replace a weaker one.</summary>
     private static string NameOf(string line)
     {
@@ -257,12 +303,18 @@ public static class ClassProgression
         return (end < 0 ? line : line[..end]).Trim();
     }
 
-    /// <summary>The class's features up to a level: the level 1 lines, then what each later level adds or improves.</summary>
-    public static IReadOnlyList<string> Features(string classId, int level)
+    /// <summary>
+    /// The class's features up to a level: the level 1 lines, then what each later level adds or improves. With a subclass
+    /// other than the SRD's, its lines are left out and one line names it: the DM applies its features.
+    /// </summary>
+    public static IReadOnlyList<string> Features(string classId, int level, string? subclass = null)
     {
         level = Math.Clamp(level, 1, 20);
+        var srd = IsSrdSubclass(classId, subclass);
         var lines = new List<string>(Srd5e.ClassFeatures.GetValueOrDefault(classId) ?? []);
-        var gains = (Gains.GetValueOrDefault(classId) ?? []).Where(g => g.Level <= level).Select(g => g.Text);
+        var gains = (Gains.GetValueOrDefault(classId) ?? []).Where(g => g.Level <= level && (srd || !g.Sub)).Select(g => g.Text);
+        if (!srd && SrdSubclass(classId) is { } info && level >= info.Level)
+            gains = gains.Append($"Subclase: {subclass!.Trim()}. No está en el SRD; sus rasgos los aplica el DM según las reglas.");
         foreach (var line in gains.Concat(Counters(classId, level)))
         {
             var index = lines.FindIndex(l => NameOf(l) == NameOf(line));

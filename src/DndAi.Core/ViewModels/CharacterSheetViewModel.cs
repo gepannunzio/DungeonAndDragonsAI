@@ -93,7 +93,10 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public string RaceName => Srd5e.RaceName(Character.Race);
 
-    public string ClassAndLevel => $"{Srd5e.ClassName(Character.Class)} {Character.Level}";
+    public string ClassAndLevel => $"{Srd5e.ClassName(Character.Class)} {Character.Level}" + (SubclassName is { } sub ? $" ({sub})" : "");
+
+    /// <summary>The subclass, for characters made since it is chosen at creation.</summary>
+    public string? SubclassName => string.IsNullOrWhiteSpace(Character.Subclass) ? null : Character.Subclass.Trim();
 
     public string Subtitle => $"{RaceName} · {ClassAndLevel}";
 

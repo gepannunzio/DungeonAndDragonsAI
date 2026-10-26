@@ -159,7 +159,7 @@ public static class SystemPromptBuilder
 
         var sb = new StringBuilder();
         sb.AppendLine($"## {c.Name} ({(c.Controller == CharacterController.Player ? "played by the player" : "played by you")})");
-        sb.AppendLine($"- {c.Race} {c.Class}, level {c.Level}{(string.IsNullOrWhiteSpace(c.Background) ? "" : $", background: {c.Background.Trim()}")}");
+        sb.AppendLine($"- {c.Race} {c.Class}{(string.IsNullOrWhiteSpace(c.Subclass) ? "" : $" ({c.Subclass.Trim()})")}, level {c.Level}{(string.IsNullOrWhiteSpace(c.Background) ? "" : $", background: {c.Background.Trim()}")}");
         sb.AppendLine($"- HP {c.MaxHitPoints}, AC {c.ArmorClass}, speed {c.Speed} ft, proficiency bonus +{c.ProficiencyBonus}");
         sb.AppendLine($"- {abilities}");
         sb.AppendLine($"- Saving throw proficiencies: {(saves.Length == 0 ? "none" : saves)}");

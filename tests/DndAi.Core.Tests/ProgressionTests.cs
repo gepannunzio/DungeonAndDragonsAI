@@ -184,3 +184,91 @@ public class ProgressionTests
         Assert.Contains("ability score improvements", CharacterPrompt.SystemPrompt);
     }
 }
+
+public class SubclassTests
+{
+    private static CharacterEditorViewModel Editor(int level) =>
+        new(1, new FakeGenerators(), new DiceRoller(), () => new CampaignSettings { Name = "Niebla", StartingLevel = level }, () => [], CharacterController.Player);
+
+    [Fact]
+    public void The_class_step_offers_the_subclass_once_the_level_reaches_it()
+    {
+        var low = Editor(2);
+        Assert.False(low.HasSubclass);
+        Assert.Equal("A nivel 3 elegís tu subclase (Campeón en el SRD).", low.SubclassLaterHint);
+        Assert.Equal("", low.ToCharacter().Subclass);
+
+        var cleric = Editor(1);
+        cleric.PickClassCommand.Execute(cleric.ClassOptions.First(c => c.Value == "cleric"));
+        Assert.True(cleric.HasSubclass);
+        Assert.Equal("Dominio de la vida", cleric.ToCharacter().Subclass);
+        Assert.Equal("AL NIVEL 1", cleric.ClassFeaturesHeading);
+
+        var fighter = Editor(7);
+        Assert.True(fighter.HasSubclass);
+        Assert.Null(fighter.SubclassLaterHint);
+        Assert.Equal("Campeón", fighter.SrdSubclassName);
+        Assert.Contains(fighter.SrdSubclassFeatures, l => l.StartsWith("Atleta notable"));
+        Assert.Equal("Campeón", fighter.ToCharacter().Subclass);
+        Assert.Contains("Guerrero 7 (Campeón)", fighter.Preview.Subtitle);
+    }
+
+    [Fact]
+    public void Another_subclass_drops_the_srd_features_and_names_it_for_the_dm()
+    {
+        var editor = Editor(7);
+        editor.UsesOtherSubclass = true;
+        Assert.False(editor.UsesSrdSubclass);
+        editor.OtherSubclass = "Maestro de batalla";
+
+        var character = editor.ToCharacter();
+        Assert.Equal("Maestro de batalla", character.Subclass);
+        Assert.DoesNotContain("Crítico mejorado", character.Features);
+        Assert.DoesNotContain("Atleta notable", character.Features);
+        Assert.Contains("Subclase: Maestro de batalla.", character.Features);
+        Assert.Contains("Acción súbita", character.Features);
+        Assert.Contains(editor.ClassFeaturesAtLevel, l => l.StartsWith("Subclase: Maestro de batalla"));
+        Assert.Contains("(Maestro de batalla)", Dm.SystemPromptBuilder.DescribeCharacter(character));
+
+        var again = Editor(7);
+        again.Load(character);
+        Assert.True(again.UsesOtherSubclass);
+        Assert.Equal("Maestro de batalla", again.OtherSubclass);
+    }
+
+    [Fact]
+    public void An_empty_other_subclass_falls_back_to_the_srd_one_and_is_flagged()
+    {
+        var editor = Editor(3);
+        editor.UsesOtherSubclass = true;
+        Assert.Equal("Campeón", editor.ToCharacter().Subclass);
+        editor.CurrentStep = editor.Steps[^1];
+        Assert.Contains(editor.Problems, p => p.Contains("nombre de tu subclase"));
+    }
+
+    [Fact]
+    public void Only_the_draconic_sorcerer_gets_bloodline_hit_points()
+    {
+        Assert.Equal(Srd5e.SuggestedHitPoints("sorcerer", 5, 14, "Magia salvaje") + 5, Srd5e.SuggestedHitPoints("sorcerer", 5, 14));
+        Assert.Equal(Srd5e.SuggestedHitPoints("sorcerer", 5, 14, "Linaje dracónico"), Srd5e.SuggestedHitPoints("sorcerer", 5, 14, ""));
+    }
+
+    [Fact]
+    public void Claude_picks_a_subclass_only_when_the_level_reaches_it()
+    {
+        string Json(string subclass) => $$"""
+            {"name":"Ilse","race":"dwarf","class":"fighter","subclass":"{{subclass}}","background":"Soldado",
+             "abilities":{"strength":15,"dexterity":12,"constitution":14,"intelligence":10,"wisdom":13,"charisma":8},
+             "armor_class":16,"skills":["athletics"],"equipment":"Hacha","backstory":"Dura."}
+            """;
+        CharacterRequest Request(int level) => new(new CampaignSettings { Name = "Niebla", StartingLevel = level }, "", CharacterController.Player, []);
+
+        Assert.Equal("", CharacterPrompt.Parse(Json("Champion"), Request(2)).Subclass);
+        Assert.Equal("Campeón", CharacterPrompt.Parse(Json(""), Request(3)).Subclass);
+        Assert.Equal("Campeón", CharacterPrompt.Parse(Json("Champion"), Request(3)).Subclass);
+        var other = CharacterPrompt.Parse(Json("Maestro de batalla"), Request(5));
+        Assert.Equal("Maestro de batalla", other.Subclass);
+        Assert.DoesNotContain("Crítico mejorado", other.Features);
+        Assert.Contains("\"subclass\"", CharacterPrompt.Schema());
+    }
+}
