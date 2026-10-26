@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
+using DndAi.Core.Dice;
 using DndAi.Core.Lobby;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
@@ -236,9 +237,11 @@ public class RelayTests
         await lobby.SayAsync(token, "Abro la puerta.");
         Assert.Contains("Lira (Ana): Abro la puerta.", host.TakeBatch());
 
-        var line = await lobby.RollAsync(token, "1d20+3", "Sigilo");
-        Assert.StartsWith("🎲 ", line);
-        Assert.Contains("Sigilo", line);
+        var roll = await lobby.RollAsync(token, "1d20+3", "Sigilo", RollMode.Disadvantage);
+        Assert.StartsWith("🎲 Sigilo: d20+3 con desventaja = ", roll.Line);
+        Assert.Equal("Lira (Ana)", roll.Roller);
+        Assert.Equal(2, roll.Dice.Count);
+        Assert.Equal(roll.Dice.Min() + 3, roll.ToDiceRoll().Total);
 
         await lobby.LeaveAsync(token);
         Assert.Empty(host.Participants);
@@ -447,11 +450,12 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 
-    public Task<string> RollAsync(string token, string expression, string? label, CancellationToken cancellationToken = default)
+    public Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, RollMode mode = RollMode.Normal,
+        CancellationToken cancellationToken = default)
     {
         Check();
-        var result = Host.Roll(token, expression, label);
-        return result.Ok ? Task.FromResult(result.Line!) : throw new LobbyException(result.Error!);
+        var result = Host.Roll(token, expression, label, mode);
+        return result.Ok ? Task.FromResult(result.Roll!) : throw new LobbyException(result.Error!);
     }
 
     public Task LeaveAsync(string token, CancellationToken cancellationToken = default)
@@ -493,7 +497,7 @@ public class RemoteTableTests
             var fresh = reconnect?.Invoke() ?? throw new LobbyException("Sin internet.");
             reconnects.Add(fresh);
             return Task.FromResult<IRemoteLobby>(fresh);
-        }, delay: (_, _) => Task.CompletedTask);
+        }, delay: (_, _) => Task.CompletedTask, trayDelay: _ => Task.CompletedTask);
         return (table, lobby, reconnects);
     }
 
@@ -536,11 +540,17 @@ public class RemoteTableTests
 
         Assert.False(table.SendCommand.CanExecute(null));
         await table.RollFromSheetCommand.ExecuteAsync(table.Sheet!.Skills[0]);
-        Assert.StartsWith("🎲 ", table.LastRoll);
+        Assert.StartsWith("🎲 ", table.Dice.LastResult);
         // The roll is the host's: it is not put in the box, where it could be changed.
         Assert.Equal("", table.Input);
-        await table.RollDieCommand.ExecuteAsync(20);
+        // The same tray as the host's: two d20 with advantage is not a thing, one d20 is.
+        Assert.False(table.Dice.AllowsManual);
+        table.Dice.Mode = table.Dice.ModeOptions[1];
+        await table.Dice.RollCommand.ExecuteAsync(null);
         Assert.Equal(2, lobby.Host.Rolls.Count);
+        Assert.Equal(RollMode.Advantage, lobby.Host.Rolls[^1].Mode);
+        Assert.Equal(2, lobby.Host.Rolls[^1].Dice.Count);
+        Assert.Equal(lobby.Host.Rolls[^1].Dice.Max().ToString(), table.Dice.Face);
         Assert.All(lobby.Host.Rolls, r => Assert.Equal("Lira (Ana)", r.Roller));
 
         table.Start();
@@ -867,5 +877,31 @@ public class LobbyOnlineTests
         Assert.Null(main.CurrentPage);
         Assert.Empty(host.Participants);
         Assert.True(table.IsEnded);
+    }
+}
+
+public class RemoteDiceTrayTests
+{
+    [Fact]
+    public async Task A_tray_that_rolls_on_the_host_lands_on_its_answer_or_says_why_not()
+    {
+        var results = new List<string>();
+        var answer = new DiceRoll(new DiceExpression(1, 20, 4), [11], [11]);
+        var tray = new DiceTrayViewModel(new DiceRoller(_ => 2), results.Add, _ => Task.CompletedTask, (_, _, _) => Task.FromResult(answer));
+
+        await tray.RollForAsync("Lira, Sigilo", new DiceExpression(1, 20, 4));
+
+        Assert.Equal("11", tray.Face);
+        Assert.Equal("🎲 Lira, Sigilo: d20+4 = 15 (11+4)", tray.LastResult);
+        Assert.Single(results);
+        tray.ManualResult = "12";
+        Assert.False(tray.UseManualResultCommand.CanExecute(null));
+
+        var failing = new DiceTrayViewModel(new DiceRoller(_ => 2), results.Add, _ => Task.CompletedTask,
+            (_, _, _) => Task.FromException<DiceRoll>(new LobbyException("Se cortó la conexión con la mesa.")));
+        await failing.RollCommand.ExecuteAsync(null);
+        Assert.Equal("Se cortó la conexión con la mesa.", failing.Error);
+        Assert.Null(failing.LastResult);
+        Assert.False(failing.IsRolling);
     }
 }

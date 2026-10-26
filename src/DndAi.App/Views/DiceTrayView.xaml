@@ -1,0 +1,102 @@
+<UserControl x:Class="DndAi.App.Views.DiceTrayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The dice tray, the same for the host and for a player who joined. DataContext is a DiceTrayViewModel. -->
+    <StackPanel>
+        <TextBlock Text="DADOS" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <!-- The die tumbles while IsRolling and bounces when it lands. -->
+            <Grid x:Name="Die" Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <TransformGroup>
+                        <RotateTransform Angle="0" />
+                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                    </TransformGroup>
+                </Grid.RenderTransform>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRolling}" Value="True">
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard x:Name="Tumble">
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)"
+                                                             From="0" To="360" Duration="0:0:0.3" RepeatBehavior="Forever" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="Tumble" />
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleX)"
+                                                             From="1.3" To="1" Duration="0:0:0.35">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <ElasticEase Oscillations="2" Springiness="4" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleY)"
+                                                             From="1.3" To="1" Duration="0:0:0.35">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <ElasticEase Oscillations="2" Springiness="4" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.ExitActions>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Polygon Points="38,2 70,20 70,56 38,74 6,56 6,20" Fill="{DynamicResource RaisedBackground}"
+                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Effect="{DynamicResource AccentGlow}" />
+                <TextBlock Text="{Binding Face}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+
+            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                <ItemsControl ItemsSource="{Binding Dice}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Content="{Binding}" ContentStringFormat="d{0}" Style="{StaticResource ChipButton}"
+                                    Command="{Binding DataContext.SelectDieCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                    <Button Content="−" Style="{StaticResource ChipButton}" Command="{Binding RemoveDieCommand}" ToolTip="Un dado menos" />
+                    <Button Content="+" Style="{StaticResource ChipButton}" Command="{Binding AddDieCommand}" ToolTip="Un dado más" />
+                    <TextBlock Text="{Binding Expression}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0" />
+                    <Button Content="−1" Style="{StaticResource ChipButton}" Command="{Binding DecreaseModifierCommand}" ToolTip="Modificador" />
+                    <Button Content="+1" Style="{StaticResource ChipButton}" Command="{Binding IncreaseModifierCommand}" ToolTip="Modificador" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <ComboBox Margin="0,10,0,0" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding Mode}" DisplayMemberPath="Label"
+                  IsEnabled="{Binding CanUseMode}" ToolTip="Ventaja y desventaja aplican a un solo d20" />
+        <TextBlock Text="{Binding Label}" Margin="0,6,0,0" Style="{StaticResource MutedText}"
+                   Visibility="{Binding Label, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+        <Button Content="Tirar" Style="{StaticResource PrimaryButton}" Margin="0,10,0,0" Command="{Binding RollCommand}" />
+
+        <DockPanel Margin="0,8,0,0" Visibility="{Binding AllowsManual, Converter={StaticResource BoolToVisibility}}">
+            <Button DockPanel.Dock="Right" Content="Usar mi tirada" Margin="6,0,0,0" Padding="10,6" Command="{Binding UseManualResultCommand}" />
+            <TextBox Text="{Binding ManualResult, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
+                     ToolTip="Si tiraste dados reales, escribí el total (con el modificador)" />
+        </DockPanel>
+        <TextBlock Text="{Binding Error}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
+                   Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+        <TextBlock Text="{Binding LastResult}" Margin="0,6,0,0" Style="{StaticResource MutedText}" FontSize="12"
+                   Visibility="{Binding LastResult, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+    </StackPanel>
+</UserControl>

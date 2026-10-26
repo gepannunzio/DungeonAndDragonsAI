@@ -27,7 +27,7 @@ public sealed record LobbyJoinResult(string? Token, string? Error)
     public bool Ok => Token is not null;
 }
 
-public sealed record LobbyResult(bool Ok, string? Error = null, string? Line = null);
+public sealed record LobbyResult(bool Ok, string? Error = null, string? Line = null, LobbyDiceRoll? Roll = null);
 
 /// <summary>
 /// A roll made at the table, shown to everyone as it happens. <see cref="Roller"/> is who rolled ("Lira (Ana)", or the host's
@@ -35,11 +35,15 @@ public sealed record LobbyResult(bool Ok, string? Error = null, string? Line = n
 /// rolled with real dice and typed in.
 /// </summary>
 public sealed record LobbyDiceRoll(long Id, string Roller, string? Label, string Expression, IReadOnlyList<int> Dice, int Total, string Line,
-    bool Critical = false, bool Fumble = false, bool Manual = false)
+    bool Critical = false, bool Fumble = false, bool Manual = false, IReadOnlyList<int>? Kept = null, RollMode Mode = RollMode.Normal)
 {
     public static LobbyDiceRoll From(long id, string roller, DiceRoll roll, string? label) =>
         new(id, roller, label, roll.Expression.ToString(), roll.Rolls, roll.Total, "🎲 " + roll.Describe(label),
-            roll.IsCriticalHit, roll.IsCriticalMiss, roll.Manual);
+            roll.IsCriticalHit, roll.IsCriticalMiss, roll.Manual, roll.Kept, roll.Mode);
+
+    /// <summary>The roll as the dice tray shows it, for the player who made it.</summary>
+    public DiceRoll ToDiceRoll() =>
+        new(DiceExpression.TryParse(Expression, out var e) ? e : new DiceExpression(1, 20), Dice, Kept ?? Dice, Mode, Manual);
 }
 
 /// <summary>
@@ -304,7 +308,7 @@ public sealed class LobbyHost
     /// Rolls for a participant, so the result comes from the host and not from their device. Everyone sees it at once, and
     /// it waits to go to the DM with the participant's next message, so nobody can change it.
     /// </summary>
-    public LobbyResult Roll(string? token, string? expression, string? label)
+    public LobbyResult Roll(string? token, string? expression, string? label, RollMode mode = RollMode.Normal)
     {
         if (!DiceExpression.TryParse(expression, out var parsed))
             return new(false, "No entiendo esa tirada. Probá con algo como 1d20+3.");
@@ -316,12 +320,12 @@ public sealed class LobbyHost
                 return new(false, "Tu lugar en la mesa ya no existe. Volvé a entrar.");
             if (_pendingRolls.Count(r => r.From == participant) >= MaxPendingRolls)
                 return new(false, "Ya tenés varias tiradas esperando. Mandale tu mensaje al DM con ellas.");
-            made = AddRoll(Speaker(participant), _roller.Roll(parsed), cleanLabel);
+            made = AddRoll(Speaker(participant), _roller.Roll(parsed, mode), cleanLabel);
             _pendingRolls.Add((participant, made.Line));
             Bump();
         }
         Changed?.Invoke();
-        return new(true, Line: made.Line);
+        return new(true, Line: made.Line, Roll: made);
     }
 
     /// <summary>Shows everyone a roll the host made in their own app. It reaches the DM in the host's message, as before.</summary>

@@ -39,7 +39,7 @@ public sealed class LobbyServer : ILobbyServer
 
     private const string TokenHeader = "X-Lobby-Token";
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     private readonly LobbyHost _host;
     private readonly int _requestedPort;
@@ -137,7 +137,7 @@ public sealed class LobbyServer : ILobbyServer
         app.MapPost("/api/roll", async (HttpContext context) =>
         {
             var body = await Read<RollBody>(context);
-            return Answer(_host.Roll(context.Request.Headers[TokenHeader].ToString(), body?.Expression, body?.Label));
+            return Answer(_host.Roll(context.Request.Headers[TokenHeader].ToString(), body?.Expression, body?.Label, body?.Mode ?? Dice.RollMode.Normal));
         });
         app.MapPost("/api/leave", (HttpContext context) =>
         {
@@ -168,7 +168,7 @@ public sealed class LobbyServer : ILobbyServer
 
     private sealed record SayBody(string? Text);
 
-    private sealed record RollBody(string? Expression, string? Label);
+    private sealed record RollBody(string? Expression, string? Label, Dice.RollMode? Mode = null);
 
     private static readonly Lazy<string> PageText = new(() =>
     {

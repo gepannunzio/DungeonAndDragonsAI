@@ -26,9 +26,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <param name="first">The table as it was when the player joined.</param>
     /// <param name="reconnect">Opens a new connection to the same table when the old one drops.</param>
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
-        NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null)
+        NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
+        Func<TimeSpan, Task>? trayDelay = null)
     {
         RollFeed = rollFeed ?? new RollFeedViewModel();
+        // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
+        Dice = new DiceTrayViewModel(new Core.Dice.DiceRoller(), _ => { }, trayDelay, RollOnHostAsync);
         _lobby = lobby;
         _token = token;
         _reconnect = reconnect;
@@ -38,6 +41,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     }
 
     public NarratorViewModel Narrator { get; }
+
+    /// <summary>The dice tray, as in the host's app.</summary>
+    public DiceTrayViewModel Dice { get; }
 
     /// <summary>Everyone's rolls at the table, this player's too, as the host makes them.</summary>
     public RollFeedViewModel RollFeed { get; }
@@ -94,7 +100,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>The table is gone for this player (kicked, closed, or no connection); only going back is left.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RollFromSheetCommand), nameof(RollDieCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RollFromSheetCommand))]
     private bool _isEnded;
 
     [ObservableProperty]
@@ -109,8 +115,6 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     private bool _isSheetOpen;
 
     public string InputPrompt => Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
-
-    public IReadOnlyList<int> Dice => Core.Dice.DiceExpression.StandardDice;
 
     /// <summary>Starts following the table. Call it once, from the thread that shows it.</summary>
     public void Start() => _ = FollowAsync(_stop.Token);
@@ -253,31 +257,23 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     private bool CanRoll() => !IsEnded;
 
-    /// <summary>The host rolls a number from the sheet; everyone sees it and it goes to the DM with this player's next message.</summary>
+    /// <summary>Rolls a number from the sheet in the tray; the host makes the roll.</summary>
     [RelayCommand(CanExecute = nameof(CanRoll))]
     private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null ? Task.CompletedTask : RollAsync(roll.Expression.ToString(), roll.Label);
+        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
 
-    [RelayCommand(CanExecute = nameof(CanRoll))]
-    private Task RollDieAsync(int sides) => RollAsync($"1d{sides}", null);
-
-    /// <summary>The last roll this player made.</summary>
-    [ObservableProperty]
-    private string? _lastRoll;
-
-    private async Task RollAsync(string expression, string? label)
+    private async Task<Core.Dice.DiceRoll> RollOnHostAsync(Core.Dice.DiceExpression expression, Core.Dice.RollMode mode, string? label)
     {
+        if (IsEnded)
+            throw new LobbyException("Ya no estás en la mesa.");
         Notice = null;
         try
         {
-            LastRoll = await _lobby.RollAsync(_token, expression, label, _stop.Token);
+            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, _stop.Token)).ToDiceRoll();
         }
-        catch (LobbyException ex)
+        catch (OperationCanceledException ex)
         {
-            Notice = ex.Message;
-        }
-        catch (OperationCanceledException)
-        {
+            throw new LobbyException("Se cortó la conexión con la mesa.", ex);
         }
     }
 

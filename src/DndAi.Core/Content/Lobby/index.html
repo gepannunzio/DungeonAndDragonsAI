@@ -66,6 +66,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .dice { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 .dice button { padding: 5px 9px; font-size: 14px; }
 .dice input { width: 110px; padding: 5px 8px; font-size: 14px; }
+.dice select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 14px; }
 #sendError { margin: 6px 0 0; }
 
 /* Sheet: paper on the table */
@@ -167,6 +168,7 @@ h3.lab { margin: 14px 0 4px; }
           <button data-e="1d10">d10</button><button data-e="1d12">d12</button><button data-e="1d20">d20</button>
           <button data-e="1d100">d100</button>
           <input id="expr" placeholder="2d6+3" aria-label="Otra tirada"><button id="rollExpr">Tirar</button>
+          <select id="mode" aria-label="Ventaja" title="Ventaja y desventaja aplican a un solo d20"><option value="Normal">Normal</option><option value="Advantage">Con ventaja</option><option value="Disadvantage">Con desventaja</option></select>
         </div>
         <p id="pending" class="hidden"></p>
         <p class="error" id="sendError"></p>
@@ -496,7 +498,9 @@ h3.lab { margin: 14px 0 4px; }
   // The host rolls; everyone sees it and it goes to the DM with this player's next message, so it cannot be changed.
   function roll(expression, label) {
     $("sendError").textContent = "";
-    api("POST", "/api/roll", { expression: expression, label: label || null }).then(function (r) {
+    var mode = $("mode").value;
+    $("mode").value = "Normal";
+    api("POST", "/api/roll", { expression: expression, label: label || null, mode: mode }).then(function (r) {
       if (!r.ok) { $("sendError").textContent = (r.data && r.data.error) || "No se pudo tirar."; if (r.status === 401) backToJoin(); }
     });
   }
