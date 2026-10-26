@@ -66,6 +66,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .dice { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 .dice button { padding: 5px 9px; font-size: 14px; }
 .dice input { width: 110px; padding: 5px 8px; font-size: 14px; }
+.dice select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 14px; }
 #sendError { margin: 6px 0 0; }
 
 /* Sheet: paper on the table */
@@ -99,6 +100,11 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .coins span { font-family: var(--serif); color: var(--blue); }
 h3.lab { margin: 14px 0 4px; }
 .nosheet { color: var(--muted); }
+.flip { display: flex; gap: 4px; margin-bottom: 10px; }
+.flip button { border-radius: 6px 6px 0 0; }
+.flip button.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+#notes { background: rgba(255,255,255,.25); color: var(--blue); border: 1.5px dashed #b3a07f; font-family: var(--serif); font-size: 18px; line-height: 1.5; min-height: 320px; resize: vertical; }
+#notesHint { font-size: 12px; color: #6b5a44; margin: 6px 0 0; }
 
 @media (max-width: 860px) {
   .tabs { display: flex; }
@@ -107,6 +113,46 @@ h3.lab { margin: 14px 0 4px; }
   main.chat #sheetPane, main.sheet #chatPane { display: none; }
   #players { display: none; }
 }
+/* Combat board: the host's map, a dark tabletop with round tokens */
+#board { border-bottom: 1px solid var(--line); padding: 10px 16px 12px; background: var(--panel); max-height: 55vh; overflow: auto; }
+#boardHead { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+#initiative { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#initiative span { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); }
+#initiative span.turn { border: 2px solid var(--accent); }
+#initiative span.down { opacity: .5; }
+#map { position: relative; display: inline-grid; gap: 0; background: #2b241d; border-radius: 6px; overflow: hidden; touch-action: manipulation; }
+#map .cell { width: var(--cell); height: var(--cell); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.08); background: #3a3128; }
+#map .cell.Wall { background: #15110d; } #map .cell.Difficult { background: #5a4a2a; } #map .cell.Water { background: #2a4a6a; }
+#map .cell.Door { background: #7a5a2a; } #map .cell.Hazard { background: #7a2a2a; }
+#map .cell.target { box-shadow: inset 0 0 0 1px rgba(232,137,60,.55); cursor: pointer; }
+#map .cell.target:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+#map .tok { position: absolute; width: calc(var(--cell) - 6px); height: calc(var(--cell) - 6px); margin: 3px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * .32); font-weight: 700; color: #fff;
+  border: 2px solid rgba(255,255,255,.85); box-shadow: 0 2px 6px rgba(0,0,0,.5); transition: left .2s, top .2s; padding: 0; }
+#map .tok.Party { background: #3f7fbf; } #map .tok.Enemy { background: #b33a3a; } #map .tok.Neutral { background: #8a8a5a; }
+#map .tok.turn { box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0,0,0,.5); }
+#map .tok.down { opacity: .45; }
+#map .tok.mine { cursor: pointer; }
+#map .tok.picked { outline: 3px dashed var(--accent); outline-offset: 2px; }
+#boardNote { font-size: 13px; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
+
+/* Rolls at the table, as they happen: a dark tray card like a virtual tabletop's */
+#tray { position: fixed; right: 444px; bottom: 150px; z-index: 5; min-width: 260px; max-width: min(420px, calc(100vw - 32px)); pointer-events: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+#tray .t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tray .r { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+#tray .faces { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+#tray .die { width: 42px; height: 46px; position: relative; background: var(--accent); clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%); }
+#tray .die span { position: absolute; inset: 2px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px;
+  background: var(--raised); clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%); }
+#tray.tumbling .die { animation: wobble .12s linear infinite alternate; }
+@keyframes wobble { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+#tray .total { width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center;
+  justify-content: center; font-size: 24px; font-weight: 700; flex: none; }
+#tray .d { font-size: 12px; color: var(--muted); margin-top: 4px; }
+@media (max-width: 860px) { #tray { right: 16px; left: 16px; top: 104px; bottom: auto; min-width: 0; } }
+@media (prefers-reduced-motion: reduce) { #tray.tumbling .die { animation: none; } }
+#pending { font-size: 13px; color: var(--muted); margin: 6px 0 0; white-space: pre-wrap; }
 #closed { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 16px; }
 #closed div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; max-width: 380px; text-align: center; }
 </style>
@@ -137,6 +183,7 @@ h3.lab { margin: 14px 0 4px; }
   <nav class="tabs"><button id="tabChat" class="on">Chat</button><button id="tabSheet">Mi hoja</button></nav>
   <main id="main" class="chat">
     <section id="chatPane">
+      <div id="board" class="hidden"><div id="boardHead"></div><div id="initiative"></div><div id="map"></div><div id="boardNote"></div></div>
       <div id="log" aria-live="polite"></div>
       <div id="status"></div>
       <div id="composer">
@@ -150,13 +197,28 @@ h3.lab { margin: 14px 0 4px; }
           <button data-e="1d10">d10</button><button data-e="1d12">d12</button><button data-e="1d20">d20</button>
           <button data-e="1d100">d100</button>
           <input id="expr" placeholder="2d6+3" aria-label="Otra tirada"><button id="rollExpr">Tirar</button>
+          <select id="mode" aria-label="Ventaja" title="Ventaja y desventaja aplican a un solo d20"><option value="Normal">Normal</option><option value="Advantage">Con ventaja</option><option value="Disadvantage">Con desventaja</option></select>
         </div>
+        <p id="pending" class="hidden"></p>
         <p class="error" id="sendError"></p>
       </div>
     </section>
-    <aside id="sheetPane"></aside>
+    <aside id="sheetPane">
+      <div class="flip" id="flip"><button id="faceFront" class="on">Hoja</button><button id="faceBack">Dorso: historia y notas</button></div>
+      <div id="sheetFront"></div>
+      <div id="sheetBack" class="hidden">
+        <div class="paper">
+          <div id="story"></div>
+          <h3 class="lab">Notas de la campaña</h3>
+          <textarea id="notes" maxlength="20000" placeholder="Pistas, nombres, lugares, deudas, lo que quieras recordar"></textarea>
+          <p id="notesHint">Solo las ves vos y quedan guardadas en este navegador. El DM no las lee.</p>
+        </div>
+      </div>
+    </aside>
   </main>
 </section>
+
+<div id="tray" class="hidden" aria-live="polite"><div class="t" id="trayTitle"></div><div class="r"><div class="faces" id="trayFaces"></div><div class="total" id="trayTotal"></div></div><div class="d" id="trayDetail"></div></div>
 
 <div id="closed" class="hidden"><div><p id="closedText">El anfitrión cerró el lobby.</p><button id="again">Volver a entrar</button></div></div>
 
@@ -263,7 +325,7 @@ h3.lab { margin: 14px 0 4px; }
     $("join").classList.add("hidden");
     $("closed").classList.add("hidden");
     $("game").classList.remove("hidden");
-    revision = 0; lastEntries = -1; lastQueued = "";
+    revision = 0; lastEntries = -1; lastQueued = ""; lastRoll = null; trayQueue = []; pending = []; boardKey = ""; board = null;
     poll();
   }
 
@@ -305,6 +367,140 @@ h3.lab { margin: 14px 0 4px; }
     var queuedKey = JSON.stringify(v.queued);
     if (v.entries.length !== lastEntries || queuedKey !== lastQueued) renderLog(v);
     renderSheet(v.sheet);
+    loadNotes("lobby.notes:" + v.title + ":" + (v.seat || v.you));
+    pending = v.pendingRolls || [];
+    $("pending").textContent = pending.length ? "Van con tu próximo mensaje (si no tenés nada que agregar, tocá Enviar):\n" + pending.join("\n") : "";
+    $("pending").classList.toggle("hidden", !pending.length);
+    showRolls(v.rolls || []);
+    dmBusy = v.dmBusy;
+    renderBoard(v.board || null);
+  }
+
+  // ---- Combat board: the host's map; this player moves their own token on its turn ----
+  var boardKey = "", board = null, moved = {}, picked = null, moveLines = {}, dmBusy = false;
+  function slug(t) { return String(t).trim().toLowerCase(); }
+  function square(col, row) { return String.fromCharCode(65 + col) + (row + 1); }
+  function parseSquare(sq) { var m = /^([A-Za-z])(\d{1,2})$/.exec(sq || ""); return m ? { col: m[1].toUpperCase().charCodeAt(0) - 65, row: +m[2] - 1 } : null; }
+  function isTurn(t) { return board.turn && (board.turn === t.id || board.turn === slug(t.name)); }
+  function isMine(t) { return seat && (slug(t.name) === slug(seat) || t.id === slug(seat)); }
+  function posOf(t) { return moved[t.id] || parseSquare(t.square); }
+  function blocked(t) {
+    if (!isMine(t)) return "Solo podés mover a tu personaje.";
+    if (dmBusy) return "Esperá la respuesta del DM.";
+    if (board.awaitingRoll) return "El DM está esperando una tirada. Tirá antes de mover.";
+    if (board.turn && !isTurn(t)) return "No es el turno de " + t.name + ".";
+    return null;
+  }
+
+  function renderBoard(b) {
+    var key = JSON.stringify(b);
+    if (key !== boardKey) { boardKey = key; board = b; moved = {}; picked = null; moveLines = {}; $("boardNote").textContent = ""; }
+    $("board").classList.toggle("hidden", !board);
+    if (!board) return;
+    var turn = board.tokens.filter(isTurn)[0];
+    $("boardHead").textContent = "Ronda " + board.round + (turn ? " · Turno de " + turn.name : "");
+    var ini = $("initiative"); ini.textContent = "";
+    board.tokens.slice().sort(function (a, b) { return (b.initiative == null ? -1e9 : b.initiative) - (a.initiative == null ? -1e9 : a.initiative); })
+      .forEach(function (t) {
+        var chip = el("span", (isTurn(t) ? "turn" : "") + (t.hitPoints != null && t.hitPoints <= 0 ? " down" : ""), t.name + (t.hitPoints != null ? " " + t.hitPoints + (t.maxHitPoints != null ? "/" + t.maxHitPoints : "") + " PV" : ""));
+        ini.appendChild(chip);
+      });
+    drawMap();
+  }
+
+  function drawMap() {
+    var map = $("map"), cell = Math.max(22, Math.min(40, Math.floor(($("chatPane").clientWidth - 40) / board.width)));
+    map.style.setProperty("--cell", cell + "px");
+    map.style.gridTemplateColumns = "repeat(" + board.width + ", " + cell + "px)";
+    map.textContent = "";
+    var terrain = {};
+    board.terrain.forEach(function (t) { terrain[t.square.toUpperCase()] = t.kind; });
+    for (var row = 0; row < board.height; row++) {
+      for (var col = 0; col < board.width; col++) {
+        var sq = square(col, row), c = el("div", "cell " + (terrain[sq] || "Open"));
+        c.title = sq;
+        if (picked && terrain[sq] !== "Wall") c.classList.add("target");
+        (function (col, row) { c.addEventListener("click", function () { if (picked) moveTo(picked, col, row); }); })(col, row);
+        map.appendChild(c);
+      }
+    }
+    board.tokens.forEach(function (t) {
+      var p = posOf(t); if (!p) return;
+      var words = t.name.split(" ").filter(Boolean), last = words[words.length - 1];
+      var initials = words.length > 1 && /^\d+$/.test(last) ? words[0][0].toUpperCase() + last : words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : t.name.slice(0, 2);
+      var b = el("button", "tok " + t.side + (isTurn(t) ? " turn" : "") + (t.hitPoints != null && t.hitPoints <= 0 ? " down" : "") + (isMine(t) ? " mine" : "") + (picked === t ? " picked" : ""), initials);
+      b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px";
+      b.title = t.name + (t.hitPoints != null ? " · " + t.hitPoints + " PV" : "") + (t.armorClass != null ? " · CA " + t.armorClass : "") + (t.conditions && t.conditions.length ? " · " + t.conditions.join(", ") : "");
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (picked === t) { picked = null; drawMap(); return; }
+        if (picked && !isMine(t)) { var q = posOf(t); moveTo(picked, q.col, q.row); return; }
+        var why = blocked(t);
+        $("boardNote").textContent = why || "Tocá la casilla adonde va " + t.name + ".";
+        picked = why ? null : t;
+        drawMap();
+      });
+      map.appendChild(b);
+    });
+  }
+
+  function moveTo(t, col, row) {
+    var why = blocked(t);
+    if (why) { $("boardNote").textContent = why; picked = null; drawMap(); return; }
+    var terrain = board.terrain.filter(function (x) { return x.square.toUpperCase() === square(col, row); })[0];
+    if (terrain && terrain.kind === "Wall") { $("boardNote").textContent = "No se puede entrar en una pared."; return; }
+    var taken = board.tokens.some(function (o) { var q = posOf(o); return o !== t && q && q.col === col && q.row === row && !(o.hitPoints != null && o.hitPoints <= 0); });
+    if (taken) { $("boardNote").textContent = "Esa casilla está ocupada."; return; }
+    var from = parseSquare(t.square), feet = Math.max(Math.abs(from.col - col), Math.abs(from.row - row)) * 5;
+    var input = $("input"), previous = moveLines[t.id], lines = input.value.split("\n");
+    var line = feet === 0 ? "" : "🗺 " + t.name + ": " + t.square.toUpperCase() + " → " + square(col, row) + " (" + feet + " pies)";
+    var at = previous ? lines.indexOf(previous) : -1;
+    if (at >= 0) { if (line) lines[at] = line; else lines.splice(at, 1); input.value = lines.join("\n").trim(); }
+    else if (line) input.value = input.value.trim() ? input.value.replace(/\s+$/, "") + "\n" + line : line;
+    if (line) moveLines[t.id] = line; else delete moveLines[t.id];
+    moved[t.id] = { col: col, row: row };
+    picked = null;
+    $("boardNote").textContent = line ? (t.speed && feet > t.speed ? t.name + " se mueve " + feet + " pies y su velocidad es " + t.speed + ": el DM puede pedirte que corras o acortar el movimiento." : "Movimiento anotado en tu mensaje.") : "";
+    drawMap();
+  }
+
+  // ---- Rolls at the table: everyone's, as the host makes them ----
+  var lastRoll = null, trayQueue = [], trayBusy = false, pending = [];
+  function showRolls(rolls) {
+    var newest = rolls.reduce(function (m, r) { return Math.max(m, r.id); }, 0);
+    if (lastRoll === null) { lastRoll = newest; return; }
+    rolls.forEach(function (r) { if (r.id > lastRoll) trayQueue.push(r); });
+    lastRoll = Math.max(lastRoll, newest);
+    if (!trayBusy) nextRoll();
+  }
+
+  function sidesOf(expression) { var m = /d(\d+)/.exec(expression); return m ? +m[1] : 20; }
+
+  function nextRoll() {
+    var r = trayQueue.shift();
+    if (!r) { trayBusy = false; $("tray").classList.add("hidden"); return; }
+    trayBusy = true;
+    var sides = sidesOf(r.expression), count = Math.max(1, Math.min(r.dice.length, 10)), frame = 0;
+    $("trayTitle").textContent = r.label ? r.roller + " · " + r.label : r.roller + " tira";
+    $("trayTotal").textContent = "…";
+    $("trayDetail").textContent = "";
+    $("tray").classList.remove("hidden");
+    $("tray").classList.add("tumbling");
+    function faces(values) {
+      var box = $("trayFaces"); box.textContent = "";
+      values.forEach(function (v) { var die = el("div", "die"); die.appendChild(el("span", null, String(v))); box.appendChild(die); });
+    }
+    var timer = setInterval(function () {
+      var values = []; for (var i = 0; i < count; i++) values.push(1 + Math.floor(Math.random() * sides));
+      faces(values);
+      if (++frame < 10) return;
+      clearInterval(timer);
+      $("tray").classList.remove("tumbling");
+      faces(r.manual ? [r.total] : r.dice.slice(0, 10));
+      $("trayTotal").textContent = String(r.total);
+      $("trayDetail").textContent = r.line.replace("🎲 ", "");
+      setTimeout(nextRoll, trayQueue.length ? 1500 : 4000);
+    }, 60);
   }
 
   function renderLog(v) {
@@ -341,10 +537,10 @@ h3.lab { margin: 14px 0 4px; }
     var key = JSON.stringify(s);
     if (key === lastSheet) return;
     lastSheet = key;
-    var pane = $("sheetPane");
+    var pane = $("sheetFront"), story = $("story");
     pane.textContent = "";
-    if (!s) { pane.appendChild(el("p", "nosheet", "No hay hoja de personaje para mostrar.")); $("tabSheet").classList.add("hidden"); return; }
-    $("tabSheet").classList.remove("hidden");
+    story.textContent = "";
+    if (!s) { pane.appendChild(el("p", "nosheet", "No hay hoja de personaje para mostrar.")); story.appendChild(el("p", "nosheet", "No hay hoja de personaje.")); return; }
     var p = el("div", "paper");
     p.appendChild(el("h2", null, s.name));
     p.appendChild(el("div", "sub", [s.subtitle, s.background, s.alignment].filter(Boolean).join(" · ") + " · XP " + s.experience));
@@ -422,32 +618,57 @@ h3.lab { margin: 14px 0 4px; }
     s.coins.forEach(function (c) { var span = el("div"); span.appendChild(el("span", null, c.value + " ")); span.appendChild(document.createTextNode(c.label)); coins.appendChild(span); });
     p.appendChild(coins);
     text("Rasgos y aptitudes", s.features.join("\n"));
+    pane.appendChild(p);
+
+    // The back of the sheet: who this character is. The notes below it stay put across updates.
+    p = story;
+    p.appendChild(el("h2", null, s.name));
+    p.appendChild(el("div", "sub", s.subtitle));
+    text("Historia", s.backstory);
+    text("Trasfondo", s.background);
     text("Rasgos de personalidad", s.personalityTraits);
     text("Ideales", s.ideals);
     text("Vínculos", s.bonds);
     text("Defectos", s.flaws);
-    text("Historia", s.backstory);
-    pane.appendChild(p);
   }
 
-  function addLine(line) {
-    var input = $("input");
-    input.value = input.value.trim() ? input.value.replace(/\s+$/, "") + "\n" + line : line;
-    $("tabChat").click();
-    input.focus();
+  // Handwritten notes on the back of the sheet, kept in this browser only (never sent to the host or the DM).
+  var notesKey = null, notesTimer = 0;
+  function loadNotes(key) {
+    if (key === notesKey) return;
+    saveNotes();
+    notesKey = key;
+    $("notes").value = recall(key) || "";
   }
+  function saveNotes() {
+    clearTimeout(notesTimer);
+    if (notesKey) store(notesKey, $("notes").value || null);
+  }
+  $("notes").addEventListener("input", function () { clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 800); });
+  $("notes").addEventListener("blur", saveNotes);
+  window.addEventListener("pagehide", saveNotes);
+  function face(back) {
+    $("sheetFront").classList.toggle("hidden", back);
+    $("sheetBack").classList.toggle("hidden", !back);
+    $("faceFront").classList.toggle("on", !back);
+    $("faceBack").classList.toggle("on", back);
+  }
+  $("faceFront").addEventListener("click", function () { face(false); });
+  $("faceBack").addEventListener("click", function () { face(true); });
 
+  // The host rolls; everyone sees it and it goes to the DM with this player's next message, so it cannot be changed.
   function roll(expression, label) {
     $("sendError").textContent = "";
-    api("POST", "/api/roll", { expression: expression, label: label || null }).then(function (r) {
-      if (!r.ok) { $("sendError").textContent = (r.data && r.data.error) || "No se pudo tirar."; if (r.status === 401) backToJoin(); return; }
-      addLine(r.data.line);
+    var mode = $("mode").value;
+    $("mode").value = "Normal";
+    api("POST", "/api/roll", { expression: expression, label: label || null, mode: mode }).then(function (r) {
+      if (!r.ok) { $("sendError").textContent = (r.data && r.data.error) || "No se pudo tirar."; if (r.status === 401) backToJoin(); }
     });
   }
 
   function send() {
     var text = $("input").value.trim();
-    if (!text) return;
+    if (!text && !pending.length) return;
     $("send").disabled = true;
     $("sendError").textContent = "";
     api("POST", "/api/say", { text: text }).then(function (r) {

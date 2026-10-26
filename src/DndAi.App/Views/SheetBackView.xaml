@@ -1,0 +1,48 @@
+<UserControl x:Class="DndAi.App.Views.SheetBackView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Back">
+    <!-- The back of the sheet: the character's story, and the player's own campaign notes written by hand.
+         DataContext is a CharacterSheetViewModel; Notes is the page's NotesViewModel. -->
+    <Border Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="40,30" MaxWidth="1200" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <Border.Effect>
+            <DropShadowEffect ShadowDepth="10" BlurRadius="30" Opacity="0.4" />
+        </Border.Effect>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*" />
+                <ColumnDefinition Width="32" />
+                <ColumnDefinition Width="4*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- The character's story, as written when it was made -->
+            <StackPanel>
+                <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="32" FontWeight="Bold" />
+                <TextBlock Text="{Binding Subtitle, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetMutedLabel}" />
+                <TextBlock Text="HISTORIA" Style="{StaticResource SheetMutedLabel}" Margin="0,20,0,6" />
+                <TextBlock Text="{Binding Backstory, TargetNullValue='—'}" Style="{StaticResource SheetHand}" FontSize="18" LineHeight="28" />
+                <TextBlock Text="TRASFONDO" Style="{StaticResource SheetMutedLabel}" Margin="0,20,0,6" />
+                <TextBlock Text="{Binding Background}" Style="{StaticResource SheetHand}" FontSize="18" />
+                <TextBlock Text="RASGOS DE PERSONALIDAD" Style="{StaticResource SheetMutedLabel}" Margin="0,20,0,6" />
+                <TextBlock Text="{Binding PersonalityTraits}" Style="{StaticResource SheetHand}" FontSize="16" LineHeight="24" />
+                <TextBlock Text="IDEALES" Style="{StaticResource SheetMutedLabel}" Margin="0,14,0,6" />
+                <TextBlock Text="{Binding Ideals}" Style="{StaticResource SheetHand}" FontSize="16" LineHeight="24" />
+                <TextBlock Text="VÍNCULOS" Style="{StaticResource SheetMutedLabel}" Margin="0,14,0,6" />
+                <TextBlock Text="{Binding Bonds}" Style="{StaticResource SheetHand}" FontSize="16" LineHeight="24" />
+                <TextBlock Text="DEFECTOS" Style="{StaticResource SheetMutedLabel}" Margin="0,14,0,6" />
+                <TextBlock Text="{Binding Flaws}" Style="{StaticResource SheetHand}" FontSize="16" LineHeight="24" />
+            </StackPanel>
+
+            <!-- The player's notes: only on this PC, never sent to the DM -->
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="NOTAS DE LA CAMPAÑA" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,6" />
+                <TextBlock DockPanel.Dock="Bottom" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource InkMutedBrush}"
+                           Text="{Binding Notes.Error, ElementName=Back, TargetNullValue='Solo las ves vos y quedan guardadas en esta PC. El DM no las lee.'}" />
+                <TextBox Text="{Binding Notes.Text, ElementName=Back, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}"
+                         AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" MinHeight="520" FontSize="19" VerticalContentAlignment="Top"
+                         VerticalScrollBarVisibility="Auto" MaxLength="20000"
+                         ToolTip="Pistas, nombres, lugares, deudas, lo que quieras recordar" />
+            </DockPanel>
+        </Grid>
+    </Border>
+</UserControl>

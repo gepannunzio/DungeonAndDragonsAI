@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
+using DndAi.Core.Combat;
+using DndAi.Core.Dice;
 using DndAi.Core.Lobby;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
@@ -236,9 +238,11 @@ public class RelayTests
         await lobby.SayAsync(token, "Abro la puerta.");
         Assert.Contains("Lira (Ana): Abro la puerta.", host.TakeBatch());
 
-        var line = await lobby.RollAsync(token, "1d20+3", "Sigilo");
-        Assert.StartsWith("🎲 ", line);
-        Assert.Contains("Sigilo", line);
+        var roll = await lobby.RollAsync(token, "1d20+3", "Sigilo", RollMode.Disadvantage);
+        Assert.StartsWith("🎲 Sigilo: d20+3 con desventaja = ", roll.Line);
+        Assert.Equal("Lira (Ana)", roll.Roller);
+        Assert.Equal(2, roll.Dice.Count);
+        Assert.Equal(roll.Dice.Min() + 3, roll.ToDiceRoll().Total);
 
         await lobby.LeaveAsync(token);
         Assert.Empty(host.Participants);
@@ -447,11 +451,12 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 
-    public Task<string> RollAsync(string token, string expression, string? label, CancellationToken cancellationToken = default)
+    public Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, RollMode mode = RollMode.Normal,
+        CancellationToken cancellationToken = default)
     {
         Check();
-        var result = Host.Roll(token, expression, label);
-        return result.Ok ? Task.FromResult(result.Line!) : throw new LobbyException(result.Error!);
+        var result = Host.Roll(token, expression, label, mode);
+        return result.Ok ? Task.FromResult(result.Roll!) : throw new LobbyException(result.Error!);
     }
 
     public Task LeaveAsync(string token, CancellationToken cancellationToken = default)
@@ -493,7 +498,7 @@ public class RemoteTableTests
             var fresh = reconnect?.Invoke() ?? throw new LobbyException("Sin internet.");
             reconnects.Add(fresh);
             return Task.FromResult<IRemoteLobby>(fresh);
-        }, delay: (_, _) => Task.CompletedTask);
+        }, delay: (_, _) => Task.CompletedTask, trayDelay: _ => Task.CompletedTask);
         return (table, lobby, reconnects);
     }
 
@@ -530,19 +535,80 @@ public class RemoteTableTests
     }
 
     [Fact]
+    public async Task The_joined_player_sees_the_board_and_moves_only_their_character_on_its_turn()
+    {
+        var host = NewHost();
+        var (table, lobby, _) = await Table(host);
+        Assert.False(table.Board.IsActive);
+        var state = new BoardState
+        {
+            Width = 6, Height = 5, Turn = "lira",
+            Terrain = new Dictionary<GridPos, TerrainKind> { [new GridPos(3, 2)] = TerrainKind.Wall },
+            Tokens =
+            [
+                new BoardToken { Id = "lira", Name = "Lira", Side = TokenSide.Party, Pos = new GridPos(1, 1), Speed = 30 },
+                new BoardToken { Id = "bram", Name = "Bram", Side = TokenSide.Party, Pos = new GridPos(0, 0) },
+                new BoardToken { Id = "goblin 1", Name = "Goblin 1", Side = TokenSide.Enemy, Pos = new GridPos(4, 4) },
+            ],
+        };
+        table.Start();
+        host.Publish(Snapshot("La niebla cubre el valle.") with { Board = LobbyBoard.From(state) });
+        await Until(() => table.Board.IsActive);
+
+        var lira = table.Board.Tokens.Single(t => t.Name == "Lira");
+        Assert.True(lira.CanMove);
+        Assert.False(table.Board.Tokens.Single(t => t.Name == "Bram").IsPlayers);
+        Assert.False(table.Board.TryMove(lira, 3, 2));
+        Assert.True(table.Board.TryMove(lira, 2, 3));
+        Assert.Equal("🗺 Lira: B2 → C4 (10 pies)", table.Input);
+
+        // Another change at the table does not undo the drag; the DM thinking locks the board.
+        host.Publish(Snapshot("La niebla cubre el valle.", "Un lobo aúlla.") with { Board = LobbyBoard.From(state), DmBusy = true });
+        await Until(() => table.Entries.Count == 2);
+        Assert.Equal(new GridPos(2, 3), table.Board.Tokens.Single(t => t.Name == "Lira").Pos);
+        Assert.False(table.Board.Tokens.Single(t => t.Name == "Lira").CanMove);
+
+        await table.SendCommand.ExecuteAsync(null);
+        Assert.Contains("Lira (Ana): 🗺 Lira: B2 → C4 (10 pies)", host.TakeBatch());
+
+        host.Publish(Snapshot("La niebla cubre el valle.", "Un lobo aúlla.", "Fin del combate."));
+        await Until(() => !table.Board.IsActive);
+        await table.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Messages_and_rolls_go_to_the_host()
     {
         var (table, lobby, _) = await Table();
 
+        Assert.False(table.SendCommand.CanExecute(null));
         await table.RollFromSheetCommand.ExecuteAsync(table.Sheet!.Skills[0]);
-        Assert.StartsWith("🎲 ", table.Input);
-        await table.RollDieCommand.ExecuteAsync(20);
-        Assert.Equal(2, table.Input.Split('\n').Length);
+        Assert.StartsWith("🎲 ", table.Dice.LastResult);
+        // The roll is the host's: it is not put in the box, where it could be changed.
+        Assert.Equal("", table.Input);
+        // The same tray as the host's: two d20 with advantage is not a thing, one d20 is.
+        Assert.False(table.Dice.AllowsManual);
+        table.Dice.Mode = table.Dice.ModeOptions[1];
+        await table.Dice.RollCommand.ExecuteAsync(null);
+        Assert.Equal(2, lobby.Host.Rolls.Count);
+        Assert.Equal(RollMode.Advantage, lobby.Host.Rolls[^1].Mode);
+        Assert.Equal(2, lobby.Host.Rolls[^1].Dice.Count);
+        Assert.Equal(lobby.Host.Rolls[^1].Dice.Max().ToString(), table.Dice.Face);
+        Assert.All(lobby.Host.Rolls, r => Assert.Equal("Lira (Ana)", r.Roller));
 
+        table.Start();
+        await Until(() => table.HasPendingRolls && table.PendingRolls.Count == 2);
         table.Input = "Me escondo detrás del carro.";
         await table.SendCommand.ExecuteAsync(null);
         Assert.Equal("", table.Input);
-        Assert.Contains("Lira (Ana): Me escondo detrás del carro.", lobby.Host.TakeBatch());
+        var batch = lobby.Host.TakeBatch();
+        Assert.Contains("Lira (Ana): Me escondo detrás del carro.\n🎲 ", batch);
+        Assert.Equal(3, batch!.Split('\n').Count(l => l.Length > 0 && !l.StartsWith('[')));
+
+        table.Input = "🎲 d20 = 20";
+        await table.SendCommand.ExecuteAsync(null);
+        Assert.Equal(LobbyHost.TypedRollError, table.Notice);
+        await table.DisposeAsync();
 
         table.Input = "```board\n{}\n```";
         await table.SendCommand.ExecuteAsync(null);
@@ -727,71 +793,90 @@ internal sealed class FakeLobbyRelay : ILobbyRelay
 public class LobbyOnlineTests
 {
     private static LobbyViewModel Lobby(Func<ILobbyRelay?>? relays) =>
-        new(() => new LobbyHost("La cripta", [new LobbySeat("Lira", "Elfa")], code: "K7QM2X"), (_, _) => new FakeLobbyServer(),
+        new(_ => new LobbyHost("La cripta", [new LobbySeat("Lira", "Elfa")], code: "K7QM2X"), (_, _) => new FakeLobbyServer(),
             urls: _ => ["http://192.168.0.12:5180"], relays: relays is null ? null : () => relays());
 
     [Fact]
-    public async Task The_host_gets_an_invite_for_players_with_the_app()
+    public async Task Opening_online_gives_an_invite_and_no_local_address()
     {
         var relay = new FakeLobbyRelay();
         var lobby = Lobby(() => relay);
         Assert.True(lobby.CanShareOnline);
-        Assert.False(lobby.GoOnlineCommand.CanExecute(null));
+        lobby.IsOnlineMode = true;
 
         await lobby.OpenCommand.ExecuteAsync(null);
-        await lobby.GoOnlineCommand.ExecuteAsync(null);
 
+        Assert.True(lobby.IsOpen);
         Assert.Same(lobby.Host, relay.Opened);
         Assert.Equal("https://dndai-relay.ana.workers.dev/r/K7QM2X", lobby.OnlineLink);
-        Assert.Equal("http://192.168.0.12:5180/?c=K7QM2X", lobby.Link);
+        Assert.Equal("", lobby.Link);
+        Assert.True(lobby.ShowOnline);
+        Assert.False(lobby.ShowLan);
         Assert.False(lobby.GoOnlineCommand.CanExecute(null));
 
-        await lobby.StopOnlineCommand.ExecuteAsync(null);
+        await lobby.CloseCommand.ExecuteAsync(null);
         Assert.True(relay.Disposed);
         Assert.False(lobby.IsOnline);
-        Assert.True(lobby.IsOpen);
     }
 
     [Fact]
-    public async Task Without_a_server_in_settings_the_host_is_told_where_to_set_it()
+    public async Task Opening_on_the_local_network_does_not_touch_the_room_server()
     {
-        var lobby = Lobby(() => null);
+        var relay = new FakeLobbyRelay();
+        var lobby = Lobby(() => relay);
+
         await lobby.OpenCommand.ExecuteAsync(null);
 
-        await lobby.GoOnlineCommand.ExecuteAsync(null);
+        Assert.Null(relay.Opened);
+        Assert.Equal("http://192.168.0.12:5180/?c=K7QM2X", lobby.Link);
+        Assert.True(lobby.ShowLan);
+        Assert.False(lobby.ShowOnline);
+        Assert.False(lobby.GoOnlineCommand.CanExecute(null));
+    }
 
-        Assert.StartsWith("Falta el servidor de salas", lobby.OnlineStatus);
-        Assert.False(lobby.IsOnline);
+    [Fact]
+    public async Task Without_a_server_in_settings_the_table_stays_closed_and_says_where_to_set_it()
+    {
+        var lobby = Lobby(() => null);
+        lobby.IsOnlineMode = true;
+
+        await lobby.OpenCommand.ExecuteAsync(null);
+
+        Assert.False(lobby.IsOpen);
+        Assert.True(lobby.IsPanelOpen);
+        Assert.Contains("Falta el servidor de salas", lobby.Error);
         Assert.False(Lobby(null).CanShareOnline);
     }
 
     [Fact]
-    public async Task A_dropped_or_failed_connection_is_explained_and_closing_the_lobby_closes_it()
+    public async Task A_dropped_or_failed_connection_is_explained()
     {
         var relay = new FakeLobbyRelay();
         var lobby = Lobby(() => relay);
+        lobby.IsOnlineMode = true;
         await lobby.OpenCommand.ExecuteAsync(null);
-        await lobby.GoOnlineCommand.ExecuteAsync(null);
 
         relay.Drop();
         Assert.False(lobby.IsOnline);
+        Assert.True(lobby.IsOpen);
         Assert.StartsWith("Se cortó la conexión con el servidor de salas", lobby.OnlineStatus);
+
+        // Reconnecting gets a new invite while the table stays as it was.
+        var host = lobby.Host;
+        relay = new FakeLobbyRelay();
+        Assert.True(lobby.GoOnlineCommand.CanExecute(null));
+        await lobby.GoOnlineCommand.ExecuteAsync(null);
+        Assert.Same(host, relay.Opened);
+        Assert.True(lobby.IsOnline);
 
         var failing = new FakeLobbyRelay { FailWith = new LobbyException("Ese código ya lo usa otra mesa.") };
         var other = Lobby(() => failing);
+        other.IsOnlineMode = true;
         await other.OpenCommand.ExecuteAsync(null);
-        await other.GoOnlineCommand.ExecuteAsync(null);
-        Assert.Equal("Ese código ya lo usa otra mesa.", other.OnlineStatus);
+        Assert.Equal("No pude abrir la mesa a distancia. Ese código ya lo usa otra mesa.", other.Error);
         Assert.True(failing.Disposed);
-        Assert.True(other.IsOpen);
-
-        var third = new FakeLobbyRelay();
-        var closing = Lobby(() => third);
-        await closing.OpenCommand.ExecuteAsync(null);
-        await closing.GoOnlineCommand.ExecuteAsync(null);
-        await closing.CloseCommand.ExecuteAsync(null);
-        Assert.True(third.Disposed);
-        Assert.Null(closing.OnlineLink);
+        Assert.False(other.IsOpen);
+        Assert.Null(other.Host);
     }
 
     [Fact]
@@ -835,5 +920,31 @@ public class LobbyOnlineTests
         Assert.Null(main.CurrentPage);
         Assert.Empty(host.Participants);
         Assert.True(table.IsEnded);
+    }
+}
+
+public class RemoteDiceTrayTests
+{
+    [Fact]
+    public async Task A_tray_that_rolls_on_the_host_lands_on_its_answer_or_says_why_not()
+    {
+        var results = new List<string>();
+        var answer = new DiceRoll(new DiceExpression(1, 20, 4), [11], [11]);
+        var tray = new DiceTrayViewModel(new DiceRoller(_ => 2), results.Add, _ => Task.CompletedTask, (_, _, _) => Task.FromResult(answer));
+
+        await tray.RollForAsync("Lira, Sigilo", new DiceExpression(1, 20, 4));
+
+        Assert.Equal("11", tray.Face);
+        Assert.Equal("🎲 Lira, Sigilo: d20+4 = 15 (11+4)", tray.LastResult);
+        Assert.Single(results);
+        tray.ManualResult = "12";
+        Assert.False(tray.UseManualResultCommand.CanExecute(null));
+
+        var failing = new DiceTrayViewModel(new DiceRoller(_ => 2), results.Add, _ => Task.CompletedTask,
+            (_, _, _) => Task.FromException<DiceRoll>(new LobbyException("Se cortó la conexión con la mesa.")));
+        await failing.RollCommand.ExecuteAsync(null);
+        Assert.Equal("Se cortó la conexión con la mesa.", failing.Error);
+        Assert.Null(failing.LastResult);
+        Assert.False(failing.IsRolling);
     }
 }

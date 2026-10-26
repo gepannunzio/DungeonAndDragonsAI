@@ -43,8 +43,9 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <param name="images">Draws the pictures the DM asks for; none shows only their captions.</param>
     public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
         NarratorViewModel? narrator = null, ImageStudio? images = null,
-        LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null)
+        LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null)
     {
+        Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Images = images ?? ImageStudio.None;
@@ -68,13 +69,37 @@ public sealed partial class ChatViewModel : ObservableObject
             }
         }
 
-        // The other players can take the characters the player controls; the DM's companions stay with the DM.
+        // The host keeps one of the characters the player controls and the others can take the rest; the DM's companions stay with the DM.
+        var seats = Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList();
         Lobby = new LobbyViewModel(
-            () => new LobbyHost(Title, Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList(), roller: roller),
-            lobbyServers, relays: lobbyRelays);
+            hostSeat => new LobbyHost(Title, seats, roller: roller, hostSeat: hostSeat),
+            lobbyServers, relays: lobbyRelays, seats: seats.Select(s => s.Name).ToList());
         Lobby.Changed += OnLobbyChanged;
         Entries.CollectionChanged += (_, _) => PublishToLobby();
+        Board.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CombatBoardViewModel.State))
+                PublishToLobby();
+        };
+        // The host's own rolls show in their dice tray; the others see them in their roll feed.
+        RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == HostRollerName());
+        Dice.Rolled += (roll, label) => Lobby.Host?.RecordHostRoll(roll, label);
     }
+
+    /// <summary>The player's own notes on the back of the sheet, kept on this PC.</summary>
+    public Notes.NotesViewModel Notes { get; }
+
+    /// <summary>Leaving the campaign: the notes are saved and the lobby closes.</summary>
+    public Task LeaveAsync()
+    {
+        Notes.Flush();
+        return Lobby.CloseAsync();
+    }
+
+    /// <summary>The rolls the other players make, shown as they happen.</summary>
+    public RollFeedViewModel RollFeed { get; }
+
+    private string HostRollerName() => Lobby.Host?.HostSeat is { } seat ? $"{seat} (anfitrión)" : "Anfitrión";
 
     /// <summary>The table other players join from their browsers.</summary>
     public LobbyViewModel Lobby { get; }
@@ -85,6 +110,11 @@ public sealed partial class ChatViewModel : ObservableObject
     private void OnLobbyChanged()
     {
         OnPropertyChanged(nameof(InputPrompt));
+        Board.RecheckControl();
+        if (Lobby.Host is { } table)
+            RollFeed.Show(table.Rolls);
+        else
+            RollFeed.Reset();
         PublishToLobby();
         SendLobbyMessages();
     }
@@ -174,35 +204,19 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <summary>The DM's voice.</summary>
     public NarratorViewModel Narrator { get; }
 
-    /// <summary>The player moves the characters they control; campaigns without sheets let them move the whole party.</summary>
+    /// <summary>
+    /// The player moves the characters they control, except the ones another player took in the lobby; campaigns without
+    /// sheets let them move the whole party.
+    /// </summary>
     private bool IsPlayers(BoardToken token)
     {
         if (Campaign.Party.Count == 0)
             return token.Side == TokenSide.Party;
-        return Campaign.Party.Any(c => c.Controller == CharacterController.Player
-            && (string.Equals(c.Name, token.Name, StringComparison.OrdinalIgnoreCase) || BoardBlock.Slug(c.Name) == token.Id));
+        return Campaign.Party.Any(c => c.Controller == CharacterController.Player && BoardBlock.IsFor(token, c.Name) && PlayedByOther(c.Name) is null);
     }
 
     /// <summary>Writes a token's move into the message, replacing the line of an earlier drag of the same token.</summary>
-    private void SetMoveLine(string line, string? previous)
-    {
-        if (previous is not null && Input.Contains(previous, StringComparison.Ordinal))
-        {
-            var lines = Input.Split('\n').ToList();
-            var index = lines.IndexOf(previous);
-            if (index >= 0)
-            {
-                if (line.Length == 0)
-                    lines.RemoveAt(index);
-                else
-                    lines[index] = line;
-                Input = string.Join("\n", lines).Trim();
-                return;
-            }
-        }
-        if (line.Length > 0)
-            AppendToInput(line);
-    }
+    private void SetMoveLine(string line, string? previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous);
 
     public Campaign Campaign { get; }
 
@@ -254,10 +268,23 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
-    /// <summary>Rolls a check or save from the selected character's sheet.</summary>
+    /// <summary>Rolls a check or save from the selected character's sheet. A character another player took is theirs to roll for.</summary>
     [RelayCommand]
-    private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
+    private Task RollFromSheetAsync(SheetRoll? roll)
+    {
+        if (roll is null || Dice.IsRolling)
+            return Task.CompletedTask;
+        if (SelectedMember is { } member && PlayedByOther(member.Name) is { } other)
+        {
+            Status = $"A {member.Name} lo juega {other}: las tiradas de su hoja las hace desde su lugar en la mesa.";
+            return Task.CompletedTask;
+        }
+        return Dice.RollForAsync(roll.Label, roll.Expression);
+    }
+
+    /// <summary>Who plays a character in the lobby, when it is not the host.</summary>
+    private string? PlayedByOther(string character) =>
+        Lobby?.Host?.Participants.FirstOrDefault(p => string.Equals(p.Seat, character, StringComparison.OrdinalIgnoreCase))?.Name;
 
     /// <summary>Adds a dice result to the message being written, on its own line.</summary>
     private void AppendToInput(string line) =>
@@ -304,9 +331,23 @@ public sealed partial class ChatViewModel : ObservableObject
         await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: text);
     }
 
-    /// <summary>The sheets as they stand, so the DM can see and fix what it forgot to write down.</summary>
-    private string? SheetsNote() => SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
-        Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
+    /// <summary>
+    /// The sheets as they stand, so the DM can see and fix what it forgot to write down. With other players at the table, also
+    /// who plays whom, so the DM resolves each character only with what its own player said and rolled.
+    /// </summary>
+    private string? SheetsNote()
+    {
+        var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
+            Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
+        var table = Lobby.Host is { } host && host.Participants.Count > 0 ? LobbyHost.TableNote(host) : null;
+        return (sheets, table) switch
+        {
+            (null, null) => null,
+            (_, null) => sheets,
+            (null, _) => table,
+            _ => sheets + "\n\n" + table,
+        };
+    }
 
     private bool CanRetryNow() => !IsBusy && CanRetry;
 

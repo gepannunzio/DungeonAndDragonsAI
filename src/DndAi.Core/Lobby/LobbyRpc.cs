@@ -51,7 +51,7 @@ public static class LobbyRpc
                 "join" => Join(id, host.Join(body.Name, body.Code, body.Seat)),
                 "state" => await StateAsync(id, host, body, cancellationToken),
                 "say" => Line(id, host.Say(body.Token, body.Text)),
-                "roll" => Line(id, host.Roll(body.Token, body.Expression, body.Label)),
+                "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal)),
                 "leave" => Leave(id, host, body.Token),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
@@ -67,6 +67,9 @@ public static class LobbyRpc
 
     private static string Line(int id, LobbyResult result) =>
         result.Ok ? Result(id, new LineAnswer(result.Line)) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string Rolled(int id, LobbyResult result) =>
+        result.Ok ? Result(id, new RollAnswer(result.Line, result.Roll)) : Error(id, result.Error, gone: result.Error == GoneError);
 
     private static string Leave(int id, LobbyHost host, string? token)
     {
@@ -113,11 +116,14 @@ public static class LobbyRpc
         string? Text,
         string? Expression,
         string? Label,
-        long? Since);
+        long? Since,
+        Dice.RollMode? Mode = null);
 
     private sealed record JoinAnswer(string Token);
 
     private sealed record LineAnswer(string? Line);
+
+    private sealed record RollAnswer(string? Line, LobbyDiceRoll? Roll);
 }
 
 /// <summary>A table the player joined from the app. Every call can throw a <see cref="LobbyException"/> with the reason in Spanish.</summary>
@@ -136,8 +142,9 @@ public interface IRemoteLobby : IAsyncDisposable
 
     Task SayAsync(string token, string text, CancellationToken cancellationToken = default);
 
-    /// <summary>The host rolls and returns the line for the chat ("🎲 Sigilo: 1d20+3 = 17").</summary>
-    Task<string> RollAsync(string token, string expression, string? label, CancellationToken cancellationToken = default);
+    /// <summary>The host rolls; everyone at the table sees it, and it goes to the DM with this player's next message.</summary>
+    Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,
+        CancellationToken cancellationToken = default);
 
     Task LeaveAsync(string token, CancellationToken cancellationToken = default);
 }
@@ -184,10 +191,14 @@ public sealed class RelayRemoteLobby : IRemoteLobby
     public async Task SayAsync(string token, string text, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text }, CallTimeout, cancellationToken);
 
-    public async Task<string> RollAsync(string token, string expression, string? label, CancellationToken cancellationToken = default)
+    public async Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _client.CallAsync(new JsonObject { ["op"] = "roll", ["token"] = token, ["expression"] = expression, ["label"] = label }, CallTimeout, cancellationToken);
-        return result?["line"]?.ToString() ?? throw Garbled();
+        var result = await _client.CallAsync(new JsonObject
+        {
+            ["op"] = "roll", ["token"] = token, ["expression"] = expression, ["label"] = label, ["mode"] = mode.ToString(),
+        }, CallTimeout, cancellationToken);
+        return Read<LobbyDiceRoll>(result?["roll"]);
     }
 
     public async Task LeaveAsync(string token, CancellationToken cancellationToken = default) =>

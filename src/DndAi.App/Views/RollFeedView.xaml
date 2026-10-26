@@ -1,0 +1,45 @@
+<UserControl x:Class="DndAi.App.Views.RollFeedView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False" Focusable="False">
+    <!-- Someone's roll at the shared table, as it happens. DataContext is a RollFeedViewModel. -->
+    <Border Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}"
+            Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+            CornerRadius="16" Padding="16,12,16,14" MinWidth="260" MaxWidth="420">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.45" />
+        </Border.Effect>
+        <StackPanel>
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextBrush}"
+                       TextTrimming="CharacterEllipsis" />
+            <DockPanel Margin="0,10,0,0">
+                <!-- The total, in a round counter -->
+                <Grid DockPanel.Dock="Right" Width="58" Height="58" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <Ellipse Fill="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="{Binding TotalText}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{DynamicResource NumberFont}" />
+                </Grid>
+                <!-- The dice, tumbling and then landed -->
+                <ItemsControl ItemsSource="{Binding Faces}" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Width="42" Height="46" Margin="0,0,6,6">
+                                <Polygon Points="21,0 42,12 42,34 21,46 0,34 0,12" Fill="{DynamicResource RaisedBackground}"
+                                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
+                                <TextBlock Text="{Binding}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{DynamicResource NumberFont}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+            <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}"
+                       Visibility="{Binding IsLanded, Converter={StaticResource BoolToVisibility}}" />
+        </StackPanel>
+    </Border>
+</UserControl>

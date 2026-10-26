@@ -30,48 +30,76 @@
                 </DockPanel>
                 <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,0,0,8"
                            Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Los demás abren esta dirección en el navegador del celular o la PC, conectados a la misma red que vos:"
-                               TextWrapping="Wrap" Style="{StaticResource MutedText}" />
-                    <DockPanel Margin="0,6,0,0">
-                        <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyLobbyLink" />
-                        <TextBox Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
-                    </DockPanel>
-                    <TextBlock Margin="0,8,0,0" FontSize="15" Foreground="{DynamicResource TextBrush}">
-                        <Run Text="Código para entrar:" /> <Run Text="{Binding Code, Mode=OneWay}" FontWeight="Bold" FontSize="20" Foreground="{DynamicResource AccentBrush}" />
-                    </TextBlock>
-                    <ItemsControl ItemsSource="{Binding OtherLinks}" Margin="0,4,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding StringFormat='Si no conecta, probá con {0}'}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Playing from afar: the table goes on the room server, and friends join from their own app -->
-                    <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
-                            Visibility="{Binding CanShareOnline, Converter={StaticResource BoolToVisibility}}">
+                <!-- Before opening: how the others join and which character the host plays -->
+                <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                    <TextBlock Text="¿DÓNDE ESTÁN LOS DEMÁS?" Style="{StaticResource CaptionText}" Margin="0,0,0,4" />
+                    <RadioButton GroupName="LobbyMode" IsChecked="{Binding IsLan}" Foreground="{DynamicResource TextBrush}" Margin="0,4">
                         <StackPanel>
-                            <TextBlock Text="A DISTANCIA" Style="{StaticResource CaptionText}" />
-                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
-                                <Button DockPanel.Dock="Right" Content="Crear invitación" Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="12,0,0,0"
-                                        Command="{Binding GoOnlineCommand}" />
-                                <TextBlock Text="Para jugar con amigos estén donde estén: cada uno instala la app y se une con una invitación."
-                                           TextWrapping="Wrap" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
-                            </DockPanel>
-                            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
-                                <Button DockPanel.Dock="Right" Content="Cortar" Margin="8,0,0,0" Padding="12,6" Command="{Binding StopOnlineCommand}"
-                                        ToolTip="Desconecta a los que se unieron desde lejos" />
-                                <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyOnlineLink" />
-                                <TextBox Text="{Binding OnlineLink, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
-                            </DockPanel>
-                            <TextBlock Text="{Binding OnlineStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}"
-                                       Visibility="{Binding OnlineStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                            <TextBlock Text="En la misma red (LAN)" FontWeight="SemiBold" />
+                            <TextBlock Text="Conectados al mismo wifi que vos. Entran desde el navegador del celular o la PC, sin instalar nada."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
                         </StackPanel>
-                    </Border>
+                    </RadioButton>
+                    <RadioButton GroupName="LobbyMode" IsChecked="{Binding IsOnlineMode}" Foreground="{DynamicResource TextBrush}" Margin="0,4"
+                                 Visibility="{Binding CanShareOnline, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="A distancia (Online)" FontWeight="SemiBold" />
+                            <TextBlock Text="Estén donde estén. Cada uno instala la app y se une con una invitación, por tu servidor de salas."
+                                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                        </StackPanel>
+                    </RadioButton>
+                    <StackPanel Visibility="{Binding HasSeats, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="¿CON QUÉ PERSONAJE JUGÁS VOS?" Style="{StaticResource CaptionText}" Margin="0,12,0,4" />
+                        <ComboBox ItemsSource="{Binding Seats}" SelectedItem="{Binding HostSeat}" MinWidth="220" HorizontalAlignment="Left" />
+                        <TextBlock Text="Los demás eligen entre los otros personajes. Los que nadie tome los seguís jugando vos."
+                                   TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" />
+                    </StackPanel>
+                    <Button Content="Abrir lobby" Style="{StaticResource PrimaryButton}" Padding="16,7" Margin="0,14,0,0" HorizontalAlignment="Left"
+                            Command="{Binding OpenCommand}" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Margin="0,0,0,8" FontSize="13" Foreground="{DynamicResource MutedTextBrush}"
+                               Visibility="{Binding HostSeat, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                        <Run Text="Vos jugás a" /> <Run Text="{Binding HostSeat, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    </TextBlock>
+
+                    <!-- Same network: an address for the browser -->
+                    <StackPanel Visibility="{Binding ShowLan, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Los demás abren esta dirección en el navegador del celular o la PC, conectados a la misma red que vos:"
+                                   TextWrapping="Wrap" Style="{StaticResource MutedText}" />
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyLobbyLink" />
+                            <TextBox Text="{Binding Link, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Margin="0,8,0,0" FontSize="15" Foreground="{DynamicResource TextBrush}">
+                            <Run Text="Código para entrar:" /> <Run Text="{Binding Code, Mode=OneWay}" FontWeight="Bold" FontSize="20" Foreground="{DynamicResource AccentBrush}" />
+                        </TextBlock>
+                        <ItemsControl ItemsSource="{Binding OtherLinks}" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StringFormat='Si no conecta, probá con {0}'}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="La primera vez, Windows puede preguntar si la app usa la red: aceptá para redes privadas."
+                                   TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}" />
+                    </StackPanel>
+
+                    <!-- From afar: the table is on the room server, and friends join from their own app -->
+                    <StackPanel Visibility="{Binding ShowOnline, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Content="Copiar" Margin="8,0,0,0" Padding="12,6" Click="OnCopyOnlineLink" />
+                            <TextBox Text="{Binding OnlineLink, Mode=OneWay}" IsReadOnly="True" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
+                        </DockPanel>
+                        <Button Content="Reconectar" Style="{StaticResource PrimaryButton}" Padding="14,6" HorizontalAlignment="Left" Command="{Binding GoOnlineCommand}"
+                                Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        <TextBlock Text="{Binding OnlineStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}"
+                                   Visibility="{Binding OnlineStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                    </StackPanel>
 
                     <TextBlock Text="EN LA MESA" Style="{StaticResource CaptionText}" Margin="0,12,0,4" />
-                    <TextBlock Text="Nadie entró todavía. Cada uno elige uno de tus personajes; los que nadie tome los seguís jugando vos."
+                    <TextBlock Text="Nadie entró todavía. Cada uno elige uno de los otros personajes; los que nadie tome los seguís jugando vos."
                                TextWrapping="Wrap" Style="{StaticResource MutedText}"
                                Visibility="{Binding HasParticipants, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                     <ItemsControl ItemsSource="{Binding Participants}">
@@ -91,7 +119,7 @@
 
                     <DockPanel Margin="0,12,0,0">
                         <Button DockPanel.Dock="Right" Content="Cerrar lobby" Padding="12,6" Margin="12,0,0,0" Command="{Binding CloseCommand}" />
-                        <TextBlock Text="La primera vez, Windows puede preguntar si la app usa la red: aceptá para redes privadas. El lobby se cierra al salir de la campaña."
+                        <TextBlock Text="El lobby se cierra al salir de la campaña."
                                    TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
                     </DockPanel>
                 </StackPanel>
@@ -99,204 +127,7 @@
         </Border>
 
         <!-- Combat board: shown while the DM runs a combat -->
-        <Border DockPanel.Dock="Top" DataContext="{Binding Board}" Style="{StaticResource Card}" Padding="12" MaxHeight="480"
-                Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding Header}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
-                <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Initiative}" Margin="0,0,0,6">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border x:Name="Chip" CornerRadius="4" Padding="8,3" Margin="0,0,6,6" BorderThickness="1"
-                                    BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource RaisedBackground}" ToolTip="{Binding Details}">
-                                <TextBlock FontSize="12"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding HitPointsText, Mode=OneWay}" /></TextBlock>
-                            </Border>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsTurn}" Value="True">
-                                    <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                    <Setter TargetName="Chip" Property="BorderThickness" Value="2" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsDown}" Value="True">
-                                    <Setter TargetName="Chip" Property="Opacity" Value="0.5" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Notice}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
-                           Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <!-- Legend: only the terrain and sides on this map -->
-                <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Legend}" Margin="0,8,0,0">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
-                                <Border x:Name="Square" Width="14" Height="14" BorderThickness="1" BorderBrush="{DynamicResource GridLineBrush}"
-                                        Background="{Binding Brush, Converter={StaticResource ResourceKeyToBrush}}" VerticalAlignment="Center" />
-                                <Ellipse x:Name="Dot" Width="14" Height="14" Fill="{Binding Brush, Converter={StaticResource ResourceKeyToBrush}}"
-                                         VerticalAlignment="Center" Visibility="Collapsed" />
-                                <TextBlock Text="{Binding Label}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" />
-                            </StackPanel>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsToken}" Value="True">
-                                    <Setter TargetName="Square" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                    <Grid HorizontalAlignment="Left">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="20" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="18" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <ItemsControl Grid.Column="1" ItemsSource="{Binding ColumnLabels}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas Width="{Binding PixelWidth}" Height="18" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter">
-                                    <Setter Property="Canvas.Left" Value="{Binding Offset}" />
-                                </Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Text}" Width="40" TextAlignment="Center" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <ItemsControl Grid.Row="1" ItemsSource="{Binding RowLabels}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas Width="20" Height="{Binding PixelHeight}" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter">
-                                    <Setter Property="Canvas.Top" Value="{Binding Offset}" />
-                                </Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Text}" Height="40" Width="18" Padding="0,12,0,0" TextAlignment="Center" FontSize="11"
-                                               Foreground="{DynamicResource MutedTextBrush}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- Terrain -->
-                        <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Cells}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter">
-                                    <Setter Property="Canvas.Left" Value="{Binding Left}" />
-                                    <Setter Property="Canvas.Top" Value="{Binding Top}" />
-                                </Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border x:Name="Cell" Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
-                                            Background="{DynamicResource FloorBrush}" ToolTip="{Binding Tooltip}" />
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Kind}" Value="Wall">
-                                            <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WallBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Kind}" Value="Difficult">
-                                            <Setter TargetName="Cell" Property="Background" Value="{DynamicResource DifficultBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Kind}" Value="Water">
-                                            <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WaterBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Kind}" Value="Door">
-                                            <Setter TargetName="Cell" Property="Background" Value="{DynamicResource DoorBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Kind}" Value="Hazard">
-                                            <Setter TargetName="Cell" Property="Background" Value="{DynamicResource HazardBrush}" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- Tokens; the player's own can be dragged (see ChatView.xaml.cs) -->
-                        <ItemsControl x:Name="TokenLayer" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Tokens}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemContainerStyle>
-                                <Style TargetType="ContentPresenter">
-                                    <Setter Property="Canvas.Left" Value="{Binding Left}" />
-                                    <Setter Property="Canvas.Top" Value="{Binding Top}" />
-                                </Style>
-                            </ItemsControl.ItemContainerStyle>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid x:Name="Token" Width="40" Height="40" Background="Transparent"
-                                          MouseLeftButtonDown="OnTokenMouseDown" MouseMove="OnTokenMouseMove" MouseLeftButtonUp="OnTokenMouseUp">
-                                        <Grid.ToolTip>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="Black" />
-                                                <TextBlock Text="{Binding Details}" Foreground="Black" />
-                                            </StackPanel>
-                                        </Grid.ToolTip>
-                                        <Ellipse x:Name="Body" Margin="4,3,4,7" Fill="{DynamicResource EnemyTokenBrush}" Stroke="{DynamicResource TokenStrokeBrush}" StrokeThickness="1" />
-                                        <Ellipse x:Name="Ring" Margin="2,1,2,5" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Visibility="Collapsed" />
-                                        <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" Margin="0,0,0,4" />
-                                        <Rectangle VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,1" Height="3"
-                                                   Width="{Binding HitPointsBarWidth}" Fill="{DynamicResource HitPointsBrush}" />
-                                    </Grid>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Side}" Value="Party">
-                                            <Setter TargetName="Body" Property="Fill" Value="{DynamicResource PartyTokenBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Side}" Value="Neutral">
-                                            <Setter TargetName="Body" Property="Fill" Value="{DynamicResource NeutralTokenBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsTurn}" Value="True">
-                                            <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding CanMove}" Value="True">
-                                            <Setter TargetName="Token" Property="Cursor" Value="SizeAll" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding HasMoved}" Value="True">
-                                            <Setter TargetName="Body" Property="StrokeThickness" Value="2" />
-                                            <Setter TargetName="Body" Property="Stroke" Value="{DynamicResource AccentBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsDown}" Value="True">
-                                            <Setter TargetName="Token" Property="Opacity" Value="0.4" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
-                </ScrollViewer>
-            </DockPanel>
-        </Border>
+        <views:CombatBoardView DockPanel.Dock="Top" DataContext="{Binding Board}" />
 
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -412,108 +243,15 @@
         </ScrollViewer>
     </DockPanel>
 
+    <!-- Rolls at the shared table, as they happen -->
+    <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" />
+
     <!-- Side panel: the party's sheets and the dice tray -->
     <Border Grid.Column="1" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
     <DockPanel>
         <!-- Dice tray -->
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12,18,16">
-            <StackPanel DataContext="{Binding Dice}">
-                <TextBlock Text="DADOS" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <!-- The die tumbles while IsRolling and bounces when it lands. -->
-                    <Grid x:Name="Die" Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
-                        <Grid.RenderTransform>
-                            <TransformGroup>
-                                <RotateTransform Angle="0" />
-                                <ScaleTransform ScaleX="1" ScaleY="1" />
-                            </TransformGroup>
-                        </Grid.RenderTransform>
-                        <Grid.Style>
-                            <Style TargetType="Grid">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsRolling}" Value="True">
-                                        <DataTrigger.EnterActions>
-                                            <BeginStoryboard x:Name="Tumble">
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)"
-                                                                     From="0" To="360" Duration="0:0:0.3" RepeatBehavior="Forever" />
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </DataTrigger.EnterActions>
-                                        <DataTrigger.ExitActions>
-                                            <StopStoryboard BeginStoryboardName="Tumble" />
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleX)"
-                                                                     From="1.3" To="1" Duration="0:0:0.35">
-                                                        <DoubleAnimation.EasingFunction>
-                                                            <ElasticEase Oscillations="2" Springiness="4" />
-                                                        </DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleY)"
-                                                                     From="1.3" To="1" Duration="0:0:0.35">
-                                                        <DoubleAnimation.EasingFunction>
-                                                            <ElasticEase Oscillations="2" Springiness="4" />
-                                                        </DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </DataTrigger.ExitActions>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Grid.Style>
-                        <Polygon Points="38,2 70,20 70,56 38,74 6,56 6,20" Fill="{DynamicResource RaisedBackground}"
-                                 Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Effect="{DynamicResource AccentGlow}" />
-                        <TextBlock Text="{Binding Face}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Grid>
-
-                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                        <ItemsControl ItemsSource="{Binding Dice}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding}" ContentStringFormat="d{0}" Style="{StaticResource ChipButton}"
-                                            Command="{Binding DataContext.SelectDieCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            CommandParameter="{Binding}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <Button Content="−" Style="{StaticResource ChipButton}" Command="{Binding RemoveDieCommand}" ToolTip="Un dado menos" />
-                            <Button Content="+" Style="{StaticResource ChipButton}" Command="{Binding AddDieCommand}" ToolTip="Un dado más" />
-                            <TextBlock Text="{Binding Expression}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0" />
-                            <Button Content="−1" Style="{StaticResource ChipButton}" Command="{Binding DecreaseModifierCommand}" ToolTip="Modificador" />
-                            <Button Content="+1" Style="{StaticResource ChipButton}" Command="{Binding IncreaseModifierCommand}" ToolTip="Modificador" />
-                        </StackPanel>
-                    </StackPanel>
-                </Grid>
-
-                <ComboBox Margin="0,10,0,0" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding Mode}" DisplayMemberPath="Label"
-                          IsEnabled="{Binding CanUseMode}" ToolTip="Ventaja y desventaja aplican a un solo d20" />
-                <TextBlock Text="{Binding Label}" Margin="0,6,0,0" Style="{StaticResource MutedText}"
-                           Visibility="{Binding Label, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <Button Content="Tirar" Style="{StaticResource PrimaryButton}" Margin="0,10,0,0" Command="{Binding RollCommand}" />
-
-                <DockPanel Margin="0,8,0,0">
-                    <Button DockPanel.Dock="Right" Content="Usar mi tirada" Margin="6,0,0,0" Padding="10,6" Command="{Binding UseManualResultCommand}" />
-                    <TextBox Text="{Binding ManualResult, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
-                             ToolTip="Si tiraste dados reales, escribí el total (con el modificador)" />
-                </DockPanel>
-                <TextBlock Text="{Binding Error}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
-                           Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <TextBlock Text="{Binding LastResult}" Margin="0,6,0,0" Style="{StaticResource MutedText}" FontSize="12"
-                           Visibility="{Binding LastResult, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-            </StackPanel>
+            <views:DiceTrayView DataContext="{Binding Dice}" />
         </Border>
 
         <!-- Party -->
@@ -544,7 +282,7 @@
                 <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseSheetCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Bottom">
                     <RadioButton x:Name="SheetTab" Content="Hoja" Style="{StaticResource PaperTab}" GroupName="SheetTabs" IsChecked="True" />
-                    <RadioButton x:Name="StoryTab" Content="Historia y notas" Style="{StaticResource PaperTab}" GroupName="SheetTabs" />
+                    <RadioButton x:Name="StoryTab" Content="Dorso: historia y notas" Style="{StaticResource PaperTab}" GroupName="SheetTabs" />
                 </StackPanel>
                 <ComboBox DockPanel.Dock="Right" Width="200" Margin="16,0,0,0" ItemsSource="{Binding Party}" SelectedItem="{Binding SelectedMember}"
                           DisplayMemberPath="Name" VerticalAlignment="Center" ToolTip="Ver la hoja de otro personaje" />
@@ -563,20 +301,10 @@
                         <views:SheetView DataContext="{Binding SelectedMember}" Margin="0,0,0,12" RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}" />
                     </Viewbox>
                 </ScrollViewer>
-                <Border DataContext="{Binding SelectedMember}" Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="40,30" MaxWidth="900"
-                        HorizontalAlignment="Left" VerticalAlignment="Top"
-                        Visibility="{Binding IsChecked, ElementName=StoryTab, Converter={StaticResource BoolToVisibility}}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="32" FontWeight="Bold" />
-                            <TextBlock Text="{Binding Subtitle, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetMutedLabel}" />
-                            <TextBlock Text="HISTORIA" Style="{StaticResource SheetMutedLabel}" Margin="0,20,0,6" />
-                            <TextBlock Text="{Binding Backstory}" Style="{StaticResource SheetHand}" FontSize="18" LineHeight="28" />
-                            <TextBlock Text="TRASFONDO" Style="{StaticResource SheetMutedLabel}" Margin="0,20,0,6" />
-                            <TextBlock Text="{Binding Background}" Style="{StaticResource SheetHand}" FontSize="18" />
-                        </StackPanel>
-                    </ScrollViewer>
-                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0"
+                              Visibility="{Binding IsChecked, ElementName=StoryTab, Converter={StaticResource BoolToVisibility}}">
+                    <views:SheetBackView DataContext="{Binding SelectedMember}" Notes="{Binding DataContext.Notes, ElementName=Root}" Margin="0,0,0,24" />
+                </ScrollViewer>
             </Grid>
         </DockPanel>
     </Grid>

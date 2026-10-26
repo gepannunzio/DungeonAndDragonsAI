@@ -11,13 +11,20 @@ public sealed record LobbyParticipantRow(string Id, string Name, string? Seat, b
     public string Detail => (Seat is null ? "" : $"juega a {Seat} · ") + (Connected ? "conectado" : "sin conexión");
 }
 
+/// <summary>Where the others join from: the same network (their browser) or anywhere (their own app, through the room server).</summary>
+public enum LobbyMode
+{
+    Lan,
+    Online,
+}
+
 /// <summary>
-/// The host's side of a lobby: opens and closes the web server and shows who joined. Everything the lobby raises from the
+/// The host's side of a lobby: first the host picks how the others join and which character they play themselves, then it opens and closes the web server and shows who joined. Everything the lobby raises from the
 /// server's threads is brought back to the thread that opened it (the UI thread in the app) before <see cref="Changed"/> fires.
 /// </summary>
 public sealed partial class LobbyViewModel : ObservableObject
 {
-    private readonly Func<LobbyHost> _newHost;
+    private readonly Func<string?, LobbyHost> _newHost;
     private readonly LobbyServerFactory _servers;
     private readonly int _port;
     private readonly Func<int, IReadOnlyList<string>> _urls;
@@ -28,11 +35,15 @@ public sealed partial class LobbyViewModel : ObservableObject
     private ILobbyRelay? _relay;
     private CancellationTokenSource? _goingOnline;
 
+    /// <param name="newHost">Makes the table, given the character the host plays (null when there is none to pick).</param>
+    /// <param name="seats">The characters the host can play; the others can take the rest.</param>
     /// <param name="relays">Puts the table on the room server for players far away; none leaves only the local network.</param>
-    public LobbyViewModel(Func<LobbyHost> newHost, LobbyServerFactory? servers = null, int port = LobbyServer.DefaultPort,
-        Func<int, IReadOnlyList<string>>? urls = null, LobbyRelayFactory? relays = null)
+    public LobbyViewModel(Func<string?, LobbyHost> newHost, LobbyServerFactory? servers = null, int port = LobbyServer.DefaultPort,
+        Func<int, IReadOnlyList<string>>? urls = null, LobbyRelayFactory? relays = null, IReadOnlyList<string>? seats = null)
     {
         _newHost = newHost;
+        Seats = seats ?? [];
+        _hostSeat = Seats.FirstOrDefault();
         _relays = relays;
         _servers = servers ?? ((host, p) => new LobbyServer(host, p));
         _port = port;
@@ -75,6 +86,48 @@ public sealed partial class LobbyViewModel : ObservableObject
     /// <summary>Whether this app can put the table on the room server for players far away.</summary>
     public bool CanShareOnline => _relays is not null;
 
+    /// <summary>How the others join, chosen before opening.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLan), nameof(IsOnlineMode), nameof(ShowLan), nameof(ShowOnline))]
+    private LobbyMode _mode = LobbyMode.Lan;
+
+    /// <summary>The "misma red" choice, for a radio button.</summary>
+    public bool IsLan
+    {
+        get => Mode == LobbyMode.Lan;
+        set
+        {
+            if (value)
+                Mode = LobbyMode.Lan;
+        }
+    }
+
+    /// <summary>The "a distancia" choice, for a radio button.</summary>
+    public bool IsOnlineMode
+    {
+        get => Mode == LobbyMode.Online;
+        set
+        {
+            if (value)
+                Mode = LobbyMode.Online;
+        }
+    }
+
+    /// <summary>The open table's address on the local network is shown.</summary>
+    public bool ShowLan => IsOpen && Mode == LobbyMode.Lan;
+
+    /// <summary>The open table's invite for players far away is shown.</summary>
+    public bool ShowOnline => IsOpen && Mode == LobbyMode.Online;
+
+    /// <summary>The characters the host can play at this table.</summary>
+    public IReadOnlyList<string> Seats { get; }
+
+    public bool HasSeats => Seats.Count > 0;
+
+    /// <summary>The character the host plays; the others pick from the rest.</summary>
+    [ObservableProperty]
+    private string? _hostSeat;
+
     /// <summary>The invite for players outside the host's network, such as "https://dndai-relay.ana.workers.dev/r/K7QM2X".</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOnline))]
@@ -100,26 +153,35 @@ public sealed partial class LobbyViewModel : ObservableObject
     partial void OnIsOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(ButtonText));
+        OnPropertyChanged(nameof(ShowLan));
+        OnPropertyChanged(nameof(ShowOnline));
         GoOnlineCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnOnlineLinkChanged(string? value) => GoOnlineCommand.NotifyCanExecuteChanged();
 
-    private bool CanGoOnline() => _relays is not null && IsOpen && !IsOnline && !IsGoingOnline;
+    private const string MissingRelay = "Falta el servidor de salas. Ponelo en Ajustes, en \"Jugar a distancia\" (se arma una sola vez, gratis).";
+
+    private bool CanGoOnline() => _relays is not null && IsOpen && Mode == LobbyMode.Online && !IsOnline && !IsGoingOnline;
 
     /// <summary>
     /// Puts the open table on the room server set in Ajustes and gives the invite: friends anywhere open the app, tap
-    /// "Unirse a una partida" and paste it. The local address keeps working too.
+    /// "Unirse a una partida" and paste it. Opening an online table does it; afterwards it reconnects after a drop.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanGoOnline))]
     private async Task GoOnlineAsync()
     {
-        if (_relays is null || Host is not { } host)
-            return;
-        if (_relays() is not { } relay)
+        if (Host is { } host)
+            await ConnectRelayAsync(host);
+    }
+
+    /// <summary>Whether the table got its invite; when not, <see cref="OnlineStatus"/> says why.</summary>
+    private async Task<bool> ConnectRelayAsync(LobbyHost host)
+    {
+        if (_relays?.Invoke() is not { } relay)
         {
-            OnlineStatus = "Falta el servidor de salas. Ponelo en Ajustes, en \"Jugar a distancia\" (se arma una sola vez, gratis).";
-            return;
+            OnlineStatus = MissingRelay;
+            return false;
         }
         IsGoingOnline = true;
         OnlineStatus = "Conectando la mesa con el servidor de salas...";
@@ -128,20 +190,22 @@ public sealed partial class LobbyViewModel : ObservableObject
         try
         {
             var invite = await relay.OpenAsync(host, cancel.Token);
-            if (cancel.IsCancellationRequested || Host != host)
+            if (cancel.IsCancellationRequested || !host.IsOpen)
             {
                 await relay.DisposeAsync();
-                return;
+                return false;
             }
             _relay = relay;
             relay.Dropped += OnRelayDropped;
             OnlineLink = invite;
             OnlineStatus = "Pasales esta invitación. Cada uno abre la app, toca \"Unirse a una partida\" y la pega. Funciona mientras tengas el lobby abierto.";
+            return true;
         }
         catch (Exception ex) when (ex is LobbyException or OperationCanceledException)
         {
             await relay.DisposeAsync();
             OnlineStatus = ex is LobbyException ? ex.Message : null;
+            return false;
         }
         finally
         {
@@ -149,15 +213,6 @@ public sealed partial class LobbyViewModel : ObservableObject
                 _goingOnline = null;
             IsGoingOnline = false;
         }
-    }
-
-    /// <summary>Takes the table off the room server; whoever joined from afar loses the connection, the local network keeps playing.</summary>
-    [RelayCommand]
-    private async Task StopOnlineAsync()
-    {
-        _goingOnline?.Cancel();
-        await CloseRelayAsync();
-        OnlineStatus = null;
     }
 
     private async Task CloseRelayAsync()
@@ -179,7 +234,7 @@ public sealed partial class LobbyViewModel : ObservableObject
             if (_relay is null)
                 return;
             _ = CloseRelayAsync();
-            OnlineStatus = "Se cortó la conexión con el servidor de salas. Tocá \"Crear invitación\" para volver a conectar; el link nuevo es distinto.";
+            OnlineStatus = "Se cortó la conexión con el servidor de salas. Tocá \"Reconectar\"; la invitación nueva es distinta, pasásela de nuevo.";
         }
         if (_context is { } context && SynchronizationContext.Current != context)
             context.Post(_ => Drop(), null);
@@ -187,13 +242,13 @@ public sealed partial class LobbyViewModel : ObservableObject
             Drop();
     }
 
+    /// <summary>The header button: shows or hides the panel. While closed, the panel asks how to open the table first.</summary>
     [RelayCommand]
-    private async Task TogglePanelAsync()
+    private void TogglePanel()
     {
-        if (IsOpen)
-            IsPanelOpen = !IsPanelOpen;
-        else if (!IsStarting)
-            await OpenAsync();
+        IsPanelOpen = !IsPanelOpen;
+        if (IsPanelOpen && !IsOpen)
+            Error = null;
     }
 
     [RelayCommand]
@@ -201,13 +256,29 @@ public sealed partial class LobbyViewModel : ObservableObject
 
     private bool CanOpen() => !IsOpen && !IsStarting;
 
+    /// <summary>Opens the table the way the host chose: a local address for the same network, or an invite for players far away.</summary>
     [RelayCommand(CanExecute = nameof(CanOpen))]
     private async Task OpenAsync()
     {
         IsStarting = true;
         Error = null;
+        OnlineStatus = null;
         _context = SynchronizationContext.Current;
-        var host = _newHost();
+        var host = _newHost(HasSeats ? HostSeat ?? Seats[0] : null);
+        if (Mode == LobbyMode.Online)
+        {
+            if (!await ConnectRelayAsync(host))
+            {
+                host.Close();
+                Error = OnlineStatus is { } why ? $"No pude abrir la mesa a distancia. {why}" : null;
+                OnlineStatus = null;
+                IsPanelOpen = true;
+                IsStarting = false;
+                return;
+            }
+            Started(host);
+            return;
+        }
         var server = _servers(host, _port);
         try
         {
@@ -221,13 +292,18 @@ public sealed partial class LobbyViewModel : ObservableObject
             IsStarting = false;
             return;
         }
-        Host = host;
         _server = server;
-        host.Changed += OnHostChanged;
         var urls = _urls(server.Port);
-        Code = host.Code;
         Link = $"{urls[0]}/?c={host.Code}";
         OtherLinks = urls.Skip(1).ToList();
+        Started(host);
+    }
+
+    private void Started(LobbyHost host)
+    {
+        Host = host;
+        host.Changed += OnHostChanged;
+        Code = host.Code;
         IsStarting = false;
         IsOpen = true;
         IsPanelOpen = true;
@@ -259,6 +335,8 @@ public sealed partial class LobbyViewModel : ObservableObject
         _server = null;
         IsOpen = false;
         IsPanelOpen = false;
+        Link = "";
+        OtherLinks = [];
         Participants.Clear();
         OnPropertyChanged(nameof(HasParticipants));
         OnPropertyChanged(nameof(ButtonText));

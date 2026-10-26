@@ -19,17 +19,30 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     private readonly DiceRoller _roller;
     private readonly Action<string> _onResult;
     private readonly Func<TimeSpan, Task> _delay;
+    private readonly Func<DiceExpression, RollMode, string?, Task<DiceRoll>>? _remote;
 
     /// <param name="delay">Waits between animation frames; tests pass one that returns at once.</param>
-    public DiceTrayViewModel(DiceRoller roller, Action<string> onResult, Func<TimeSpan, Task>? delay = null)
+    /// <param name="remote">
+    /// Rolls somewhere else (the host of a shared table) and returns what fell; the die tumbles until it answers. Such a
+    /// tray takes no totals rolled with real dice, since nobody else could see them. It throws a <see cref="Lobby.LobbyException"/> on failure.
+    /// </param>
+    public DiceTrayViewModel(DiceRoller roller, Action<string> onResult, Func<TimeSpan, Task>? delay = null,
+        Func<DiceExpression, RollMode, string?, Task<DiceRoll>>? remote = null)
     {
+        _remote = remote;
         _roller = roller;
         _onResult = onResult;
         _delay = delay ?? (t => Task.Delay(t));
         _mode = ModeOptions[0];
     }
 
+    /// <summary>A roll was made, with what it was for. The lobby shows it to the other players.</summary>
+    public event Action<DiceRoll, string?>? Rolled;
+
     public IReadOnlyList<int> Dice => DiceExpression.StandardDice;
+
+    /// <summary>Whether a total rolled with real dice can be typed in: only when this PC rolls.</summary>
+    public bool AllowsManual => _remote is null;
 
     public IReadOnlyList<Option<RollMode>> ModeOptions { get; } =
     [
@@ -123,13 +136,26 @@ public sealed partial class DiceTrayViewModel : ObservableObject
         try
         {
             var expression = Expression;
-            for (var i = 0; i < AnimationFrames; i++)
+            var mode = CanUseMode ? Mode.Value : RollMode.Normal;
+            var rolling = _remote?.Invoke(expression, mode, Label);
+            // The die keeps tumbling while the host answers.
+            for (var i = 0; i < AnimationFrames || rolling is { IsCompleted: false }; i++)
             {
                 Face = _roller.RollDie(expression.Sides).ToString(CultureInfo.InvariantCulture);
                 await _delay(FrameDelay);
             }
 
-            var roll = _roller.Roll(expression, CanUseMode ? Mode.Value : RollMode.Normal);
+            DiceRoll roll;
+            try
+            {
+                roll = rolling is null ? _roller.Roll(expression, mode) : await rolling;
+            }
+            catch (Lobby.LobbyException ex)
+            {
+                Error = ex.Message;
+                Face = expression.Sides.ToString(CultureInfo.InvariantCulture);
+                return;
+            }
             Face = roll.Kept.Sum().ToString(CultureInfo.InvariantCulture);
             Publish(roll);
         }
@@ -139,7 +165,7 @@ public sealed partial class DiceTrayViewModel : ObservableObject
         }
     }
 
-    private bool CanUseManual() => !IsRolling && !string.IsNullOrWhiteSpace(ManualResult);
+    private bool CanUseManual() => AllowsManual && !IsRolling && !string.IsNullOrWhiteSpace(ManualResult);
 
     /// <summary>Uses a total rolled with real dice, modifier included.</summary>
     [RelayCommand(CanExecute = nameof(CanUseManual))]
@@ -164,6 +190,7 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     {
         LastRoll = roll;
         LastResult = "🎲 " + roll.Describe(Label);
+        Rolled?.Invoke(roll, Label);
         Label = null;
         Mode = ModeOptions[0];
         _onResult(LastResult);

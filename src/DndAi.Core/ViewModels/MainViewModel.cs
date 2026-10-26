@@ -27,6 +27,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly string _imagesRoot;
     private readonly Lobby.LobbyRelayFactory? _lobbyRelays;
     private readonly Lobby.RemoteLobbyConnector _remoteLobbies;
+    private readonly Notes.NotesStore _notes;
 
     public MainViewModel(
         ICampaignStore store,
@@ -41,8 +42,10 @@ public sealed partial class MainViewModel : ObservableObject
         IImageGenerator? images = null,
         string? imagesRoot = null,
         Lobby.LobbyRelayFactory? lobbyRelays = null,
-        Lobby.RemoteLobbyConnector? remoteLobbies = null)
+        Lobby.RemoteLobbyConnector? remoteLobbies = null,
+        string? notesRoot = null)
     {
+        _notes = new Notes.NotesStore(notesRoot ?? Notes.NotesStore.DefaultRoot);
         _store = store;
         _campaignFactory = campaignFactory;
         _settings = settings;
@@ -87,7 +90,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private static Task Leave(object? page) => page switch
     {
-        ChatViewModel chat => chat.Lobby.CloseAsync(),
+        ChatViewModel chat => chat.LeaveAsync(),
         RemoteTableViewModel table => table.LeaveCommand.ExecuteAsync(null),
         JoinGameViewModel join => join.CloseAsync(),
         _ => Task.CompletedTask,
@@ -102,7 +105,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (CurrentPage is JoinGameViewModel or RemoteTableViewModel)
             return;
-        var join = new JoinGameViewModel(_remoteLobbies, _settings, () => new NarratorViewModel(_speaker, _settings.Load));
+        var join = new JoinGameViewModel(_remoteLobbies, _settings, () => new NarratorViewModel(_speaker, _settings.Load), _notes);
         join.Joined += table =>
         {
             table.Left += () =>
@@ -201,7 +204,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
-            lobbyRelays: _lobbyRelays);
+            lobbyRelays: _lobbyRelays, notes: _notes);
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

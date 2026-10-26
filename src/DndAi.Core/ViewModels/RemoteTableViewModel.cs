@@ -26,17 +26,48 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <param name="first">The table as it was when the player joined.</param>
     /// <param name="reconnect">Opens a new connection to the same table when the old one drops.</param>
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
-        NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
+        Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null)
     {
+        RollFeed = rollFeed ?? new RollFeedViewModel();
+        // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
+        Dice = new DiceTrayViewModel(new Core.Dice.DiceRoller(), _ => { }, trayDelay, RollOnHostAsync);
+        // The host's board; this player drags only their own character, on its turn, and the move goes in their message.
+        Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
+            (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
         _lobby = lobby;
         _token = token;
         _reconnect = reconnect;
         _delay = delay ?? Task.Delay;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Apply(first, speak: false);
+        Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.TableKey(first.View.Title, first.View.Seat));
     }
 
+    /// <summary>This player's own notes about the campaign, on the back of the sheet. They stay on this PC.</summary>
+    public Notes.NotesViewModel Notes { get; }
+
     public NarratorViewModel Narrator { get; }
+
+    /// <summary>The combat board, as in the host's app.</summary>
+    public CombatBoardViewModel Board { get; }
+
+    /// <summary>The board last applied, as it came from the host, so a refresh that did not change it keeps a drag in place.</summary>
+    private string? _boardKey;
+
+    /// <summary>The dice tray, as in the host's app.</summary>
+    public DiceTrayViewModel Dice { get; }
+
+    /// <summary>Everyone's rolls at the table, this player's too, as the host makes them.</summary>
+    public RollFeedViewModel RollFeed { get; }
+
+    /// <summary>This player's rolls that go to the DM with their next message.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingRolls))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private IReadOnlyList<string> _pendingRolls = [];
+
+    public bool HasPendingRolls => PendingRolls.Count > 0;
 
     /// <summary>Raised when the player leaves or the table is gone and they go back home.</summary>
     public event Action? Left;
@@ -82,7 +113,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>The table is gone for this player (kicked, closed, or no connection); only going back is left.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RollFromSheetCommand), nameof(RollDieCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RollFromSheetCommand))]
     private bool _isEnded;
 
     [ObservableProperty]
@@ -97,8 +128,6 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     private bool _isSheetOpen;
 
     public string InputPrompt => Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
-
-    public IReadOnlyList<int> Dice => Core.Dice.DiceExpression.StandardDice;
 
     /// <summary>Starts following the table. Call it once, from the thread that shows it.</summary>
     public void Start() => _ = FollowAsync(_stop.Token);
@@ -172,6 +201,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         HostStatus = view.Status;
         Players = string.Join(" · ", view.Players);
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
+        PendingRolls = view.PendingRolls ?? [];
+        UpdateBoard(view.Board);
+        Board.IsLocked = view.DmBusy;
+        RollFeed.Show(view.Rolls);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
         if (!view.IsOpen)
@@ -201,6 +234,15 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         }
     }
 
+    private void UpdateBoard(LobbyBoard? board)
+    {
+        var key = board is null ? null : System.Text.Json.JsonSerializer.Serialize(board, LobbyRpc.Json);
+        if (key == _boardKey)
+            return;
+        _boardKey = key;
+        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
+    }
+
     private void UpdateSheet(Character? character)
     {
         if (character is null)
@@ -211,7 +253,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             Sheet.Update(character);
     }
 
-    private bool CanSend() => !IsEnded && !IsSending && !string.IsNullOrWhiteSpace(Input);
+    /// <summary>A message, or just the rolls made since the last one.</summary>
+    private bool CanSend() => !IsEnded && !IsSending && (!string.IsNullOrWhiteSpace(Input) || HasPendingRolls);
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
@@ -238,33 +281,23 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     private bool CanRoll() => !IsEnded;
 
-    /// <summary>The host rolls a number from the sheet; the result is added to the message being written.</summary>
+    /// <summary>Rolls a number from the sheet in the tray; the host makes the roll.</summary>
     [RelayCommand(CanExecute = nameof(CanRoll))]
     private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null ? Task.CompletedTask : RollAsync(roll.Expression.ToString(), roll.Label);
+        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
 
-    [RelayCommand(CanExecute = nameof(CanRoll))]
-    private Task RollDieAsync(int sides) => RollAsync($"1d{sides}", null);
-
-    /// <summary>The last roll, as it was added to the message.</summary>
-    [ObservableProperty]
-    private string? _lastRoll;
-
-    private async Task RollAsync(string expression, string? label)
+    private async Task<Core.Dice.DiceRoll> RollOnHostAsync(Core.Dice.DiceExpression expression, Core.Dice.RollMode mode, string? label)
     {
+        if (IsEnded)
+            throw new LobbyException("Ya no estás en la mesa.");
         Notice = null;
         try
         {
-            var line = await _lobby.RollAsync(_token, expression, label, _stop.Token);
-            LastRoll = line;
-            Input = string.IsNullOrWhiteSpace(Input) ? line : Input.TrimEnd() + "\n" + line;
+            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, _stop.Token)).ToDiceRoll();
         }
-        catch (LobbyException ex)
+        catch (OperationCanceledException ex)
         {
-            Notice = ex.Message;
-        }
-        catch (OperationCanceledException)
-        {
+            throw new LobbyException("Se cortó la conexión con la mesa.", ex);
         }
     }
 
@@ -298,6 +331,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     {
         if (_stop.IsCancellationRequested)
             return;
+        Notes.Flush();
         _stop.Cancel();
         IsEnded = true;
         Narrator.StopCommand.Execute(null);
