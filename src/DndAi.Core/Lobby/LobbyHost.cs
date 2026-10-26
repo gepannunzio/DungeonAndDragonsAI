@@ -430,7 +430,7 @@ public sealed class LobbyHost
                 .Concat(_pendingRolls.Select(r => new LobbyQueued(Speaker(r.From), r.Line))).ToList();
             return new LobbyView(_revision, Title, participant.Name, participant.Seat, sheet, _snapshot.Entries,
                 queued, _snapshot.DmBusy, _snapshot.Status, players, !_closed,
-                _rolls.ToList(), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList());
+                _rolls.ToList(), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList(), _snapshot.Board);
         }
     }
 

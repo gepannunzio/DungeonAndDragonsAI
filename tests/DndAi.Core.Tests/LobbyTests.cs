@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
+using DndAi.Core.Combat;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
@@ -819,5 +820,75 @@ public class RollFeedTests
         feed.Reset();
         feed.Show([Roll(4)]);
         Assert.Equal([1, 3], shown);
+    }
+}
+
+public class LobbyBoardTests
+{
+    private const string Fight = """
+        Los goblins salen de la niebla.
+
+        ```board
+        {
+          "map": { "width": 6, "height": 5, "terrain": [ { "area": "A1:F1", "kind": "wall" } ] },
+          "round": 2,
+          "turn": "lira",
+          "tokens": [
+            { "id": "bram", "name": "Bram", "side": "party", "pos": "B3", "hp": 12, "max_hp": 12, "initiative": 12, "speed": 30 },
+            { "id": "lira", "name": "Lira", "side": "party", "pos": "C4", "hp": 9, "max_hp": 10, "initiative": 15, "speed": 30 },
+            { "name": "Goblin 1", "side": "enemy", "pos": "E3", "hp": 7, "max_hp": 7, "initiative": 17, "conditions": ["prone"] }
+          ]
+        }
+        ```
+        """;
+
+    private static Campaign Campaign()
+    {
+        var campaign = TestData.NewCampaign();
+        campaign.Party.Add(CharacterTests.Bram());
+        campaign.Party.Add(CharacterTests.Bram() with { Name = "Lira" });
+        campaign.Transcript.Add(StoredMessage.UserText("kickoff", hidden: true));
+        campaign.Transcript.Add(new StoredMessage { Role = MessageRole.Assistant, Blocks = [StoredBlock.FromText(Fight)] });
+        return campaign;
+    }
+
+    [Fact]
+    public void The_board_survives_the_trip_to_a_joined_player()
+    {
+        var chat = new ChatViewModel(Campaign(), new FakeDmFactory(() => null));
+        var wire = LobbyBoard.From(chat.Board.State)!;
+
+        var json = System.Text.Json.JsonSerializer.Serialize(wire, LobbyRpc.Json);
+        var back = System.Text.Json.JsonSerializer.Deserialize<LobbyBoard>(json, LobbyRpc.Json)!.ToState();
+
+        Assert.Contains("\"side\":\"Enemy\"", json);
+        Assert.Equal(6, wire.Terrain.Count);
+        Assert.Equal(chat.Board.State!.Terrain.Count, back.Terrain.Count);
+        Assert.Equal(TerrainKind.Wall, back.TerrainAt(new GridPos(3, 0)));
+        Assert.Equal(new GridPos(2, 3), back.Tokens.Single(t => t.Id == "lira").Pos);
+        Assert.Equal(["prone"], back.Tokens.Single(t => t.Name == "Goblin 1").Conditions);
+        Assert.Equal("lira", back.Turn);
+        Assert.Equal(2, back.Round);
+        Assert.Null(LobbyBoard.From(null));
+    }
+
+    [Fact]
+    public async Task Once_someone_takes_a_character_the_host_can_no_longer_drag_it()
+    {
+        var chat = new ChatViewModel(Campaign(), new FakeDmFactory(() => null), lobbyServers: (_, _) => new FakeLobbyServer());
+        Assert.True(chat.Board.Tokens.Single(t => t.Name == "Lira").CanMove);
+
+        await chat.Lobby.OpenCommand.ExecuteAsync(null);
+        var host = chat.Lobby.Host!;
+        var ana = host.Join("Ana", host.Code, "Lira").Token;
+
+        var lira = chat.Board.Tokens.Single(t => t.Name == "Lira");
+        Assert.False(lira.IsPlayers);
+        Assert.False(chat.Board.TryMove(lira, 2, 2));
+        Assert.True(chat.Board.Tokens.Single(t => t.Name == "Bram").IsPlayers);
+        Assert.Equal("lira", host.View(ana)!.Board!.Turn);
+
+        host.Leave(ana);
+        Assert.True(chat.Board.Tokens.Single(t => t.Name == "Lira").CanMove);
     }
 }

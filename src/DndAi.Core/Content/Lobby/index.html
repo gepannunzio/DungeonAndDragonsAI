@@ -108,6 +108,29 @@ h3.lab { margin: 14px 0 4px; }
   main.chat #sheetPane, main.sheet #chatPane { display: none; }
   #players { display: none; }
 }
+/* Combat board: the host's map, a dark tabletop with round tokens */
+#board { border-bottom: 1px solid var(--line); padding: 10px 16px 12px; background: var(--panel); max-height: 55vh; overflow: auto; }
+#boardHead { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+#initiative { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#initiative span { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); }
+#initiative span.turn { border: 2px solid var(--accent); }
+#initiative span.down { opacity: .5; }
+#map { position: relative; display: inline-grid; gap: 0; background: #2b241d; border-radius: 6px; overflow: hidden; touch-action: manipulation; }
+#map .cell { width: var(--cell); height: var(--cell); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.08); background: #3a3128; }
+#map .cell.Wall { background: #15110d; } #map .cell.Difficult { background: #5a4a2a; } #map .cell.Water { background: #2a4a6a; }
+#map .cell.Door { background: #7a5a2a; } #map .cell.Hazard { background: #7a2a2a; }
+#map .cell.target { box-shadow: inset 0 0 0 1px rgba(232,137,60,.55); cursor: pointer; }
+#map .cell.target:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+#map .tok { position: absolute; width: calc(var(--cell) - 6px); height: calc(var(--cell) - 6px); margin: 3px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell) * .32); font-weight: 700; color: #fff;
+  border: 2px solid rgba(255,255,255,.85); box-shadow: 0 2px 6px rgba(0,0,0,.5); transition: left .2s, top .2s; padding: 0; }
+#map .tok.Party { background: #3f7fbf; } #map .tok.Enemy { background: #b33a3a; } #map .tok.Neutral { background: #8a8a5a; }
+#map .tok.turn { box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0,0,0,.5); }
+#map .tok.down { opacity: .45; }
+#map .tok.mine { cursor: pointer; }
+#map .tok.picked { outline: 3px dashed var(--accent); outline-offset: 2px; }
+#boardNote { font-size: 13px; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
+
 /* Rolls at the table, as they happen: a dark tray card like a virtual tabletop's */
 #tray { position: fixed; right: 444px; bottom: 150px; z-index: 5; min-width: 260px; max-width: min(420px, calc(100vw - 32px)); pointer-events: none;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
@@ -155,6 +178,7 @@ h3.lab { margin: 14px 0 4px; }
   <nav class="tabs"><button id="tabChat" class="on">Chat</button><button id="tabSheet">Mi hoja</button></nav>
   <main id="main" class="chat">
     <section id="chatPane">
+      <div id="board" class="hidden"><div id="boardHead"></div><div id="initiative"></div><div id="map"></div><div id="boardNote"></div></div>
       <div id="log" aria-live="polite"></div>
       <div id="status"></div>
       <div id="composer">
@@ -285,7 +309,7 @@ h3.lab { margin: 14px 0 4px; }
     $("join").classList.add("hidden");
     $("closed").classList.add("hidden");
     $("game").classList.remove("hidden");
-    revision = 0; lastEntries = -1; lastQueued = ""; lastRoll = null; trayQueue = []; pending = [];
+    revision = 0; lastEntries = -1; lastQueued = ""; lastRoll = null; trayQueue = []; pending = []; boardKey = ""; board = null;
     poll();
   }
 
@@ -331,6 +355,96 @@ h3.lab { margin: 14px 0 4px; }
     $("pending").textContent = pending.length ? "Van con tu próximo mensaje (si no tenés nada que agregar, tocá Enviar):\n" + pending.join("\n") : "";
     $("pending").classList.toggle("hidden", !pending.length);
     showRolls(v.rolls || []);
+    dmBusy = v.dmBusy;
+    renderBoard(v.board || null);
+  }
+
+  // ---- Combat board: the host's map; this player moves their own token on its turn ----
+  var boardKey = "", board = null, moved = {}, picked = null, moveLines = {}, dmBusy = false;
+  function slug(t) { return String(t).trim().toLowerCase(); }
+  function square(col, row) { return String.fromCharCode(65 + col) + (row + 1); }
+  function parseSquare(sq) { var m = /^([A-Za-z])(\d{1,2})$/.exec(sq || ""); return m ? { col: m[1].toUpperCase().charCodeAt(0) - 65, row: +m[2] - 1 } : null; }
+  function isTurn(t) { return board.turn && (board.turn === t.id || board.turn === slug(t.name)); }
+  function isMine(t) { return seat && (slug(t.name) === slug(seat) || t.id === slug(seat)); }
+  function posOf(t) { return moved[t.id] || parseSquare(t.square); }
+  function blocked(t) {
+    if (!isMine(t)) return "Solo podés mover a tu personaje.";
+    if (dmBusy) return "Esperá la respuesta del DM.";
+    if (board.awaitingRoll) return "El DM está esperando una tirada. Tirá antes de mover.";
+    if (board.turn && !isTurn(t)) return "No es el turno de " + t.name + ".";
+    return null;
+  }
+
+  function renderBoard(b) {
+    var key = JSON.stringify(b);
+    if (key !== boardKey) { boardKey = key; board = b; moved = {}; picked = null; moveLines = {}; $("boardNote").textContent = ""; }
+    $("board").classList.toggle("hidden", !board);
+    if (!board) return;
+    var turn = board.tokens.filter(isTurn)[0];
+    $("boardHead").textContent = "Ronda " + board.round + (turn ? " · Turno de " + turn.name : "");
+    var ini = $("initiative"); ini.textContent = "";
+    board.tokens.slice().sort(function (a, b) { return (b.initiative == null ? -1e9 : b.initiative) - (a.initiative == null ? -1e9 : a.initiative); })
+      .forEach(function (t) {
+        var chip = el("span", (isTurn(t) ? "turn" : "") + (t.hitPoints != null && t.hitPoints <= 0 ? " down" : ""), t.name + (t.hitPoints != null ? " " + t.hitPoints + (t.maxHitPoints != null ? "/" + t.maxHitPoints : "") + " PV" : ""));
+        ini.appendChild(chip);
+      });
+    drawMap();
+  }
+
+  function drawMap() {
+    var map = $("map"), cell = Math.max(22, Math.min(40, Math.floor(($("chatPane").clientWidth - 40) / board.width)));
+    map.style.setProperty("--cell", cell + "px");
+    map.style.gridTemplateColumns = "repeat(" + board.width + ", " + cell + "px)";
+    map.textContent = "";
+    var terrain = {};
+    board.terrain.forEach(function (t) { terrain[t.square.toUpperCase()] = t.kind; });
+    for (var row = 0; row < board.height; row++) {
+      for (var col = 0; col < board.width; col++) {
+        var sq = square(col, row), c = el("div", "cell " + (terrain[sq] || "Open"));
+        c.title = sq;
+        if (picked && terrain[sq] !== "Wall") c.classList.add("target");
+        (function (col, row) { c.addEventListener("click", function () { if (picked) moveTo(picked, col, row); }); })(col, row);
+        map.appendChild(c);
+      }
+    }
+    board.tokens.forEach(function (t) {
+      var p = posOf(t); if (!p) return;
+      var words = t.name.split(" ").filter(Boolean), last = words[words.length - 1];
+      var initials = words.length > 1 && /^\d+$/.test(last) ? words[0][0].toUpperCase() + last : words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : t.name.slice(0, 2);
+      var b = el("button", "tok " + t.side + (isTurn(t) ? " turn" : "") + (t.hitPoints != null && t.hitPoints <= 0 ? " down" : "") + (isMine(t) ? " mine" : "") + (picked === t ? " picked" : ""), initials);
+      b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px";
+      b.title = t.name + (t.hitPoints != null ? " · " + t.hitPoints + " PV" : "") + (t.armorClass != null ? " · CA " + t.armorClass : "") + (t.conditions && t.conditions.length ? " · " + t.conditions.join(", ") : "");
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (picked === t) { picked = null; drawMap(); return; }
+        if (picked && !isMine(t)) { var q = posOf(t); moveTo(picked, q.col, q.row); return; }
+        var why = blocked(t);
+        $("boardNote").textContent = why || "Tocá la casilla adonde va " + t.name + ".";
+        picked = why ? null : t;
+        drawMap();
+      });
+      map.appendChild(b);
+    });
+  }
+
+  function moveTo(t, col, row) {
+    var why = blocked(t);
+    if (why) { $("boardNote").textContent = why; picked = null; drawMap(); return; }
+    var terrain = board.terrain.filter(function (x) { return x.square.toUpperCase() === square(col, row); })[0];
+    if (terrain && terrain.kind === "Wall") { $("boardNote").textContent = "No se puede entrar en una pared."; return; }
+    var taken = board.tokens.some(function (o) { var q = posOf(o); return o !== t && q && q.col === col && q.row === row && !(o.hitPoints != null && o.hitPoints <= 0); });
+    if (taken) { $("boardNote").textContent = "Esa casilla está ocupada."; return; }
+    var from = parseSquare(t.square), feet = Math.max(Math.abs(from.col - col), Math.abs(from.row - row)) * 5;
+    var input = $("input"), previous = moveLines[t.id], lines = input.value.split("\n");
+    var line = feet === 0 ? "" : "🗺 " + t.name + ": " + t.square.toUpperCase() + " → " + square(col, row) + " (" + feet + " pies)";
+    var at = previous ? lines.indexOf(previous) : -1;
+    if (at >= 0) { if (line) lines[at] = line; else lines.splice(at, 1); input.value = lines.join("\n").trim(); }
+    else if (line) input.value = input.value.trim() ? input.value.replace(/\s+$/, "") + "\n" + line : line;
+    if (line) moveLines[t.id] = line; else delete moveLines[t.id];
+    moved[t.id] = { col: col, row: row };
+    picked = null;
+    $("boardNote").textContent = line ? (t.speed && feet > t.speed ? t.name + " se mueve " + feet + " pies y su velocidad es " + t.speed + ": el DM puede pedirte que corras o acortar el movimiento." : "Movimiento anotado en tu mensaje.") : "";
+    drawMap();
   }
 
   // ---- Rolls at the table: everyone's, as the host makes them ----

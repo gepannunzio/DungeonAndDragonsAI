@@ -1,4 +1,5 @@
 using DndAi.Core.Characters;
+using DndAi.Core.Combat;
 using DndAi.Core.ViewModels;
 
 namespace DndAi.Core.Lobby;
@@ -15,7 +16,8 @@ public sealed record LobbySnapshot(
     IReadOnlyDictionary<string, LobbySheet> Sheets,
     bool DmBusy,
     string? Status,
-    IReadOnlyDictionary<string, Character>? Characters = null)
+    IReadOnlyDictionary<string, Character>? Characters = null,
+    LobbyBoard? Board = null)
 {
     /// <summary>The page shows the latest lines only; the whole story stays in the host's app.</summary>
     public const int MaxEntries = 200;
@@ -35,7 +37,52 @@ public sealed record LobbySnapshot(
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters);
+        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State));
+    }
+}
+
+/// <summary>A terrain square on the wire: "C4" and what it is.</summary>
+public sealed record LobbyTerrain(string Square, TerrainKind Kind);
+
+/// <summary>A token on the wire, with its square written like "C4".</summary>
+public sealed record LobbyToken(string Id, string Name, TokenSide Side, string Square, int? HitPoints = null, int? MaxHitPoints = null,
+    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null);
+
+/// <summary>The combat board as the host's chat has it, for the players who joined. Null outside combat.</summary>
+public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
+    string? Turn, bool AwaitingRoll)
+{
+    public static LobbyBoard? From(BoardState? state) => state is null ? null : new(
+        state.Width, state.Height,
+        state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
+            .Select(t => new LobbyTerrain(t.Key.ToString(), t.Value)).ToList(),
+        state.Tokens.Select(t => new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
+            t.Initiative, t.Speed, t.Conditions)).ToList(),
+        state.Round, state.Turn, state.AwaitingRoll);
+
+    /// <summary>The board for a joined player's app; squares that do not parse are left out.</summary>
+    public BoardState ToState()
+    {
+        var terrain = new Dictionary<GridPos, TerrainKind>();
+        foreach (var t in Terrain ?? [])
+        {
+            if (GridPos.TryParse(t.Square, out var pos))
+                terrain[pos] = t.Kind;
+        }
+        var tokens = (Tokens ?? []).Where(t => GridPos.TryParse(t.Square, out _)).Select(t =>
+        {
+            GridPos.TryParse(t.Square, out var pos);
+            return new BoardToken
+            {
+                Id = t.Id, Name = t.Name, Side = t.Side, Pos = pos, HitPoints = t.HitPoints, MaxHitPoints = t.MaxHitPoints,
+                ArmorClass = t.ArmorClass, Initiative = t.Initiative, Speed = t.Speed, Conditions = t.Conditions ?? [],
+            };
+        }).ToList();
+        return new BoardState
+        {
+            Width = Math.Clamp(Width, 1, GridPos.MaxSize), Height = Math.Clamp(Height, 1, GridPos.MaxSize), Terrain = terrain, Tokens = tokens,
+            Round = Round, Turn = Turn, AwaitingRoll = AwaitingRoll,
+        };
     }
 }
 
@@ -56,7 +103,8 @@ public sealed record LobbyView(
     IReadOnlyList<string> Players,
     bool IsOpen,
     IReadOnlyList<LobbyDiceRoll>? Rolls = null,
-    IReadOnlyList<string>? PendingRolls = null);
+    IReadOnlyList<string>? PendingRolls = null,
+    LobbyBoard? Board = null);
 
 /// <summary>A roll the page offers with one click. <see cref="Expression"/> is sent back to the host, which rolls it.</summary>
 public sealed record LobbyRoll(string Name, string Label, string Expression, string Modifier, bool Proficient = false, string Detail = "");

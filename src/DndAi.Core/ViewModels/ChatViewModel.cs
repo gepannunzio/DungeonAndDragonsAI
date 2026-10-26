@@ -75,6 +75,11 @@ public sealed partial class ChatViewModel : ObservableObject
             lobbyServers, relays: lobbyRelays, seats: seats.Select(s => s.Name).ToList());
         Lobby.Changed += OnLobbyChanged;
         Entries.CollectionChanged += (_, _) => PublishToLobby();
+        Board.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CombatBoardViewModel.State))
+                PublishToLobby();
+        };
         // The host's own rolls show in their dice tray; the others see them in their roll feed.
         RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == HostRollerName());
         Dice.Rolled += (roll, label) => Lobby.Host?.RecordHostRoll(roll, label);
@@ -94,6 +99,7 @@ public sealed partial class ChatViewModel : ObservableObject
     private void OnLobbyChanged()
     {
         OnPropertyChanged(nameof(InputPrompt));
+        Board.RecheckControl();
         if (Lobby.Host is { } table)
             RollFeed.Show(table.Rolls);
         else
@@ -187,35 +193,19 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <summary>The DM's voice.</summary>
     public NarratorViewModel Narrator { get; }
 
-    /// <summary>The player moves the characters they control; campaigns without sheets let them move the whole party.</summary>
+    /// <summary>
+    /// The player moves the characters they control, except the ones another player took in the lobby; campaigns without
+    /// sheets let them move the whole party.
+    /// </summary>
     private bool IsPlayers(BoardToken token)
     {
         if (Campaign.Party.Count == 0)
             return token.Side == TokenSide.Party;
-        return Campaign.Party.Any(c => c.Controller == CharacterController.Player
-            && (string.Equals(c.Name, token.Name, StringComparison.OrdinalIgnoreCase) || BoardBlock.Slug(c.Name) == token.Id));
+        return Campaign.Party.Any(c => c.Controller == CharacterController.Player && BoardBlock.IsFor(token, c.Name) && PlayedByOther(c.Name) is null);
     }
 
     /// <summary>Writes a token's move into the message, replacing the line of an earlier drag of the same token.</summary>
-    private void SetMoveLine(string line, string? previous)
-    {
-        if (previous is not null && Input.Contains(previous, StringComparison.Ordinal))
-        {
-            var lines = Input.Split('\n').ToList();
-            var index = lines.IndexOf(previous);
-            if (index >= 0)
-            {
-                if (line.Length == 0)
-                    lines.RemoveAt(index);
-                else
-                    lines[index] = line;
-                Input = string.Join("\n", lines).Trim();
-                return;
-            }
-        }
-        if (line.Length > 0)
-            AppendToInput(line);
-    }
+    private void SetMoveLine(string line, string? previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous);
 
     public Campaign Campaign { get; }
 
@@ -283,7 +273,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
     /// <summary>Who plays a character in the lobby, when it is not the host.</summary>
     private string? PlayedByOther(string character) =>
-        Lobby.Host?.Participants.FirstOrDefault(p => string.Equals(p.Seat, character, StringComparison.OrdinalIgnoreCase))?.Name;
+        Lobby?.Host?.Participants.FirstOrDefault(p => string.Equals(p.Seat, character, StringComparison.OrdinalIgnoreCase))?.Name;
 
     /// <summary>Adds a dice result to the message being written, on its own line.</summary>
     private void AppendToInput(string line) =>

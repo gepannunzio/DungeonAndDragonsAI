@@ -32,6 +32,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
         Dice = new DiceTrayViewModel(new Core.Dice.DiceRoller(), _ => { }, trayDelay, RollOnHostAsync);
+        // The host's board; this player drags only their own character, on its turn, and the move goes in their message.
+        Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
+            (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
         _lobby = lobby;
         _token = token;
         _reconnect = reconnect;
@@ -41,6 +44,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     }
 
     public NarratorViewModel Narrator { get; }
+
+    /// <summary>The combat board, as in the host's app.</summary>
+    public CombatBoardViewModel Board { get; }
+
+    /// <summary>The board last applied, as it came from the host, so a refresh that did not change it keeps a drag in place.</summary>
+    private string? _boardKey;
 
     /// <summary>The dice tray, as in the host's app.</summary>
     public DiceTrayViewModel Dice { get; }
@@ -189,6 +198,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Players = string.Join(" · ", view.Players);
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
         PendingRolls = view.PendingRolls ?? [];
+        UpdateBoard(view.Board);
+        Board.IsLocked = view.DmBusy;
         RollFeed.Show(view.Rolls);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
@@ -217,6 +228,15 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             if (speak && entry.Author == ChatAuthor.DungeonMaster)
                 _ = Narrator.ReadNewAsync(entry.Text);
         }
+    }
+
+    private void UpdateBoard(LobbyBoard? board)
+    {
+        var key = board is null ? null : System.Text.Json.JsonSerializer.Serialize(board, LobbyRpc.Json);
+        if (key == _boardKey)
+            return;
+        _boardKey = key;
+        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
     }
 
     private void UpdateSheet(Character? character)

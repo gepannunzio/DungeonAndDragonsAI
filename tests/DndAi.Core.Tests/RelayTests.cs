@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
+using DndAi.Core.Combat;
 using DndAi.Core.Dice;
 using DndAi.Core.Lobby;
 using DndAi.Core.Settings;
@@ -530,6 +531,48 @@ public class RemoteTableTests
         Assert.Equal("Un lobo aúlla.", table.Entries[1].Text);
         Assert.Same(sheet, table.Sheet);
         Assert.Equal(4, table.Sheet!.HitPoints);
+        await table.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task The_joined_player_sees_the_board_and_moves_only_their_character_on_its_turn()
+    {
+        var host = NewHost();
+        var (table, lobby, _) = await Table(host);
+        Assert.False(table.Board.IsActive);
+        var state = new BoardState
+        {
+            Width = 6, Height = 5, Turn = "lira",
+            Terrain = new Dictionary<GridPos, TerrainKind> { [new GridPos(3, 2)] = TerrainKind.Wall },
+            Tokens =
+            [
+                new BoardToken { Id = "lira", Name = "Lira", Side = TokenSide.Party, Pos = new GridPos(1, 1), Speed = 30 },
+                new BoardToken { Id = "bram", Name = "Bram", Side = TokenSide.Party, Pos = new GridPos(0, 0) },
+                new BoardToken { Id = "goblin 1", Name = "Goblin 1", Side = TokenSide.Enemy, Pos = new GridPos(4, 4) },
+            ],
+        };
+        table.Start();
+        host.Publish(Snapshot("La niebla cubre el valle.") with { Board = LobbyBoard.From(state) });
+        await Until(() => table.Board.IsActive);
+
+        var lira = table.Board.Tokens.Single(t => t.Name == "Lira");
+        Assert.True(lira.CanMove);
+        Assert.False(table.Board.Tokens.Single(t => t.Name == "Bram").IsPlayers);
+        Assert.False(table.Board.TryMove(lira, 3, 2));
+        Assert.True(table.Board.TryMove(lira, 2, 3));
+        Assert.Equal("🗺 Lira: B2 → C4 (10 pies)", table.Input);
+
+        // Another change at the table does not undo the drag; the DM thinking locks the board.
+        host.Publish(Snapshot("La niebla cubre el valle.", "Un lobo aúlla.") with { Board = LobbyBoard.From(state), DmBusy = true });
+        await Until(() => table.Entries.Count == 2);
+        Assert.Equal(new GridPos(2, 3), table.Board.Tokens.Single(t => t.Name == "Lira").Pos);
+        Assert.False(table.Board.Tokens.Single(t => t.Name == "Lira").CanMove);
+
+        await table.SendCommand.ExecuteAsync(null);
+        Assert.Contains("Lira (Ana): 🗺 Lira: B2 → C4 (10 pies)", host.TakeBatch());
+
+        host.Publish(Snapshot("La niebla cubre el valle.", "Un lobo aúlla.", "Fin del combate."));
+        await Until(() => !table.Board.IsActive);
         await table.DisposeAsync();
     }
 

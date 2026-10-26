@@ -22,6 +22,9 @@
             </DockPanel>
         </Border>
 
+        <!-- The host's combat board: this player drags their own character on its turn -->
+        <views:CombatBoardView DockPanel.Dock="Top" DataContext="{Binding Board}" />
+
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />

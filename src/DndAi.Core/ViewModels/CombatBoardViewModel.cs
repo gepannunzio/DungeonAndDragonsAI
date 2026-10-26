@@ -53,8 +53,9 @@ public sealed partial class BoardTokenViewModel : ObservableObject
         }
     }
 
-    /// <summary>The player controls this token.</summary>
-    public bool IsPlayers { get; }
+    /// <summary>The player controls this token. It changes when someone takes or leaves the character at a shared table.</summary>
+    [ObservableProperty]
+    private bool _isPlayers;
 
     /// <summary>The player may drag it now: it is theirs, it is its turn and the DM is not waiting on a roll.</summary>
     [ObservableProperty]
@@ -247,6 +248,38 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         if (State.Turn is not null && !token.IsTurn)
             return $"No es el turno de {token.Name}.";
         return null;
+    }
+
+    /// <summary>Asks again who controls each token, after someone took or left a character at a shared table.</summary>
+    public void RecheckControl()
+    {
+        foreach (var token in Tokens)
+            token.IsPlayers = _isPlayers(token.Token);
+        RefreshCanMove();
+    }
+
+    /// <summary>
+    /// The message with a token's move line in it: replaces the earlier line for the same token (<paramref name="previous"/>),
+    /// drops it when <paramref name="line"/> is empty, or adds it on a line of its own.
+    /// </summary>
+    public static string WithMoveLine(string input, string line, string? previous)
+    {
+        if (previous is not null && input.Contains(previous, StringComparison.Ordinal))
+        {
+            var lines = input.Split('\n').ToList();
+            var index = lines.IndexOf(previous);
+            if (index >= 0)
+            {
+                if (line.Length == 0)
+                    lines.RemoveAt(index);
+                else
+                    lines[index] = line;
+                return string.Join("\n", lines).Trim();
+            }
+        }
+        if (line.Length == 0)
+            return input;
+        return string.IsNullOrWhiteSpace(input) ? line : input.TrimEnd() + "\n" + line;
     }
 
     private void RefreshCanMove()

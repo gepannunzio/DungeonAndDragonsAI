@@ -138,6 +138,10 @@ public static partial class BoardBlock
 
     internal static string Slug(string text) => text.Trim().ToLowerInvariant();
 
+    /// <summary>Whether a token is a given character: same name, or the id the DM gave from that name.</summary>
+    public static bool IsFor(BoardToken token, string character) =>
+        string.Equals(token.Name, character, StringComparison.OrdinalIgnoreCase) || token.Id == Slug(character);
+
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
