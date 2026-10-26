@@ -107,6 +107,23 @@ h3.lab { margin: 14px 0 4px; }
   main.chat #sheetPane, main.sheet #chatPane { display: none; }
   #players { display: none; }
 }
+/* Rolls at the table, as they happen: a dark tray card like a virtual tabletop's */
+#tray { position: fixed; right: 444px; bottom: 150px; z-index: 5; min-width: 260px; max-width: min(420px, calc(100vw - 32px)); pointer-events: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+#tray .t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tray .r { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+#tray .faces { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+#tray .die { width: 42px; height: 46px; position: relative; background: var(--accent); clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%); }
+#tray .die span { position: absolute; inset: 2px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px;
+  background: var(--raised); clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%); }
+#tray.tumbling .die { animation: wobble .12s linear infinite alternate; }
+@keyframes wobble { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+#tray .total { width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: flex; align-items: center;
+  justify-content: center; font-size: 24px; font-weight: 700; flex: none; }
+#tray .d { font-size: 12px; color: var(--muted); margin-top: 4px; }
+@media (max-width: 860px) { #tray { right: 16px; left: 16px; top: 104px; bottom: auto; min-width: 0; } }
+@media (prefers-reduced-motion: reduce) { #tray.tumbling .die { animation: none; } }
+#pending { font-size: 13px; color: var(--muted); margin: 6px 0 0; white-space: pre-wrap; }
 #closed { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 16px; }
 #closed div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; max-width: 380px; text-align: center; }
 </style>
@@ -151,12 +168,15 @@ h3.lab { margin: 14px 0 4px; }
           <button data-e="1d100">d100</button>
           <input id="expr" placeholder="2d6+3" aria-label="Otra tirada"><button id="rollExpr">Tirar</button>
         </div>
+        <p id="pending" class="hidden"></p>
         <p class="error" id="sendError"></p>
       </div>
     </section>
     <aside id="sheetPane"></aside>
   </main>
 </section>
+
+<div id="tray" class="hidden" aria-live="polite"><div class="t" id="trayTitle"></div><div class="r"><div class="faces" id="trayFaces"></div><div class="total" id="trayTotal"></div></div><div class="d" id="trayDetail"></div></div>
 
 <div id="closed" class="hidden"><div><p id="closedText">El anfitrión cerró el lobby.</p><button id="again">Volver a entrar</button></div></div>
 
@@ -263,7 +283,7 @@ h3.lab { margin: 14px 0 4px; }
     $("join").classList.add("hidden");
     $("closed").classList.add("hidden");
     $("game").classList.remove("hidden");
-    revision = 0; lastEntries = -1; lastQueued = "";
+    revision = 0; lastEntries = -1; lastQueued = ""; lastRoll = null; trayQueue = []; pending = [];
     poll();
   }
 
@@ -305,6 +325,49 @@ h3.lab { margin: 14px 0 4px; }
     var queuedKey = JSON.stringify(v.queued);
     if (v.entries.length !== lastEntries || queuedKey !== lastQueued) renderLog(v);
     renderSheet(v.sheet);
+    pending = v.pendingRolls || [];
+    $("pending").textContent = pending.length ? "Van con tu próximo mensaje (si no tenés nada que agregar, tocá Enviar):\n" + pending.join("\n") : "";
+    $("pending").classList.toggle("hidden", !pending.length);
+    showRolls(v.rolls || []);
+  }
+
+  // ---- Rolls at the table: everyone's, as the host makes them ----
+  var lastRoll = null, trayQueue = [], trayBusy = false, pending = [];
+  function showRolls(rolls) {
+    var newest = rolls.reduce(function (m, r) { return Math.max(m, r.id); }, 0);
+    if (lastRoll === null) { lastRoll = newest; return; }
+    rolls.forEach(function (r) { if (r.id > lastRoll) trayQueue.push(r); });
+    lastRoll = Math.max(lastRoll, newest);
+    if (!trayBusy) nextRoll();
+  }
+
+  function sidesOf(expression) { var m = /d(\d+)/.exec(expression); return m ? +m[1] : 20; }
+
+  function nextRoll() {
+    var r = trayQueue.shift();
+    if (!r) { trayBusy = false; $("tray").classList.add("hidden"); return; }
+    trayBusy = true;
+    var sides = sidesOf(r.expression), count = Math.max(1, Math.min(r.dice.length, 10)), frame = 0;
+    $("trayTitle").textContent = r.label ? r.roller + " · " + r.label : r.roller + " tira";
+    $("trayTotal").textContent = "…";
+    $("trayDetail").textContent = "";
+    $("tray").classList.remove("hidden");
+    $("tray").classList.add("tumbling");
+    function faces(values) {
+      var box = $("trayFaces"); box.textContent = "";
+      values.forEach(function (v) { var die = el("div", "die"); die.appendChild(el("span", null, String(v))); box.appendChild(die); });
+    }
+    var timer = setInterval(function () {
+      var values = []; for (var i = 0; i < count; i++) values.push(1 + Math.floor(Math.random() * sides));
+      faces(values);
+      if (++frame < 10) return;
+      clearInterval(timer);
+      $("tray").classList.remove("tumbling");
+      faces(r.manual ? [r.total] : r.dice.slice(0, 10));
+      $("trayTotal").textContent = String(r.total);
+      $("trayDetail").textContent = r.line.replace("🎲 ", "");
+      setTimeout(nextRoll, trayQueue.length ? 1500 : 4000);
+    }, 60);
   }
 
   function renderLog(v) {
@@ -430,24 +493,17 @@ h3.lab { margin: 14px 0 4px; }
     pane.appendChild(p);
   }
 
-  function addLine(line) {
-    var input = $("input");
-    input.value = input.value.trim() ? input.value.replace(/\s+$/, "") + "\n" + line : line;
-    $("tabChat").click();
-    input.focus();
-  }
-
+  // The host rolls; everyone sees it and it goes to the DM with this player's next message, so it cannot be changed.
   function roll(expression, label) {
     $("sendError").textContent = "";
     api("POST", "/api/roll", { expression: expression, label: label || null }).then(function (r) {
-      if (!r.ok) { $("sendError").textContent = (r.data && r.data.error) || "No se pudo tirar."; if (r.status === 401) backToJoin(); return; }
-      addLine(r.data.line);
+      if (!r.ok) { $("sendError").textContent = (r.data && r.data.error) || "No se pudo tirar."; if (r.status === 401) backToJoin(); }
     });
   }
 
   function send() {
     var text = $("input").value.trim();
-    if (!text) return;
+    if (!text && !pending.length) return;
     $("send").disabled = true;
     $("sendError").textContent = "";
     api("POST", "/api/say", { text: text }).then(function (r) {

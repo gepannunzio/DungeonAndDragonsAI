@@ -440,6 +440,9 @@
         </ScrollViewer>
     </DockPanel>
 
+    <!-- Rolls at the shared table, as they happen -->
+    <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" />
+
     <!-- Side panel: the party's sheets and the dice tray -->
     <Border Grid.Column="1" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
     <DockPanel>

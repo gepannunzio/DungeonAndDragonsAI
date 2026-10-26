@@ -26,8 +26,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <param name="first">The table as it was when the player joined.</param>
     /// <param name="reconnect">Opens a new connection to the same table when the old one drops.</param>
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
-        NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null)
     {
+        RollFeed = rollFeed ?? new RollFeedViewModel();
         _lobby = lobby;
         _token = token;
         _reconnect = reconnect;
@@ -37,6 +38,17 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     }
 
     public NarratorViewModel Narrator { get; }
+
+    /// <summary>Everyone's rolls at the table, this player's too, as the host makes them.</summary>
+    public RollFeedViewModel RollFeed { get; }
+
+    /// <summary>This player's rolls that go to the DM with their next message.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingRolls))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private IReadOnlyList<string> _pendingRolls = [];
+
+    public bool HasPendingRolls => PendingRolls.Count > 0;
 
     /// <summary>Raised when the player leaves or the table is gone and they go back home.</summary>
     public event Action? Left;
@@ -172,6 +184,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         HostStatus = view.Status;
         Players = string.Join(" · ", view.Players);
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
+        PendingRolls = view.PendingRolls ?? [];
+        RollFeed.Show(view.Rolls);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
         if (!view.IsOpen)
@@ -211,7 +225,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             Sheet.Update(character);
     }
 
-    private bool CanSend() => !IsEnded && !IsSending && !string.IsNullOrWhiteSpace(Input);
+    /// <summary>A message, or just the rolls made since the last one.</summary>
+    private bool CanSend() => !IsEnded && !IsSending && (!string.IsNullOrWhiteSpace(Input) || HasPendingRolls);
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
@@ -238,7 +253,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     private bool CanRoll() => !IsEnded;
 
-    /// <summary>The host rolls a number from the sheet; the result is added to the message being written.</summary>
+    /// <summary>The host rolls a number from the sheet; everyone sees it and it goes to the DM with this player's next message.</summary>
     [RelayCommand(CanExecute = nameof(CanRoll))]
     private Task RollFromSheetAsync(SheetRoll? roll) =>
         roll is null ? Task.CompletedTask : RollAsync(roll.Expression.ToString(), roll.Label);
@@ -246,7 +261,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     [RelayCommand(CanExecute = nameof(CanRoll))]
     private Task RollDieAsync(int sides) => RollAsync($"1d{sides}", null);
 
-    /// <summary>The last roll, as it was added to the message.</summary>
+    /// <summary>The last roll this player made.</summary>
     [ObservableProperty]
     private string? _lastRoll;
 
@@ -255,9 +270,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            var line = await _lobby.RollAsync(_token, expression, label, _stop.Token);
-            LastRoll = line;
-            Input = string.IsNullOrWhiteSpace(Input) ? line : Input.TrimEnd() + "\n" + line;
+            LastRoll = await _lobby.RollAsync(_token, expression, label, _stop.Token);
         }
         catch (LobbyException ex)
         {

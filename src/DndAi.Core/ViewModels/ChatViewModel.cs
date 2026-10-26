@@ -75,7 +75,15 @@ public sealed partial class ChatViewModel : ObservableObject
             lobbyServers, relays: lobbyRelays, seats: seats.Select(s => s.Name).ToList());
         Lobby.Changed += OnLobbyChanged;
         Entries.CollectionChanged += (_, _) => PublishToLobby();
+        // The host's own rolls show in their dice tray; the others see them in their roll feed.
+        RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == HostRollerName());
+        Dice.Rolled += (roll, label) => Lobby.Host?.RecordHostRoll(roll, label);
     }
+
+    /// <summary>The rolls the other players make, shown as they happen.</summary>
+    public RollFeedViewModel RollFeed { get; }
+
+    private string HostRollerName() => Lobby.Host?.HostSeat is { } seat ? $"{seat} (anfitrión)" : "Anfitrión";
 
     /// <summary>The table other players join from their browsers.</summary>
     public LobbyViewModel Lobby { get; }
@@ -86,6 +94,10 @@ public sealed partial class ChatViewModel : ObservableObject
     private void OnLobbyChanged()
     {
         OnPropertyChanged(nameof(InputPrompt));
+        if (Lobby.Host is { } table)
+            RollFeed.Show(table.Rolls);
+        else
+            RollFeed.Reset();
         PublishToLobby();
         SendLobbyMessages();
     }
@@ -255,10 +267,23 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
-    /// <summary>Rolls a check or save from the selected character's sheet.</summary>
+    /// <summary>Rolls a check or save from the selected character's sheet. A character another player took is theirs to roll for.</summary>
     [RelayCommand]
-    private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
+    private Task RollFromSheetAsync(SheetRoll? roll)
+    {
+        if (roll is null || Dice.IsRolling)
+            return Task.CompletedTask;
+        if (SelectedMember is { } member && PlayedByOther(member.Name) is { } other)
+        {
+            Status = $"A {member.Name} lo juega {other}: las tiradas de su hoja las hace desde su lugar en la mesa.";
+            return Task.CompletedTask;
+        }
+        return Dice.RollForAsync(roll.Label, roll.Expression);
+    }
+
+    /// <summary>Who plays a character in the lobby, when it is not the host.</summary>
+    private string? PlayedByOther(string character) =>
+        Lobby.Host?.Participants.FirstOrDefault(p => string.Equals(p.Seat, character, StringComparison.OrdinalIgnoreCase))?.Name;
 
     /// <summary>Adds a dice result to the message being written, on its own line.</summary>
     private void AppendToInput(string line) =>
@@ -305,9 +330,23 @@ public sealed partial class ChatViewModel : ObservableObject
         await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: text);
     }
 
-    /// <summary>The sheets as they stand, so the DM can see and fix what it forgot to write down.</summary>
-    private string? SheetsNote() => SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
-        Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
+    /// <summary>
+    /// The sheets as they stand, so the DM can see and fix what it forgot to write down. With other players at the table, also
+    /// who plays whom, so the DM resolves each character only with what its own player said and rolled.
+    /// </summary>
+    private string? SheetsNote()
+    {
+        var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
+            Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
+        var table = Lobby.Host is { } host && host.Participants.Count > 0 ? LobbyHost.TableNote(host) : null;
+        return (sheets, table) switch
+        {
+            (null, null) => null,
+            (_, null) => sheets,
+            (null, _) => table,
+            _ => sheets + "\n\n" + table,
+        };
+    }
 
     private bool CanRetryNow() => !IsBusy && CanRetry;
 

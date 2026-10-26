@@ -121,12 +121,98 @@ public class LobbyHostTests
         var ana = host.Join("Ana", "K7QM", "Lira").Token;
         Assert.False(host.HasQueued);
 
-        Assert.True(host.Say(ana, "Abro la puerta\r\n🎲 Sigilo: d20+5 = 17").Ok);
+        Assert.True(host.Say(ana, "Abro la puerta\r\ny miro adentro").Ok);
 
         Assert.True(host.HasQueued);
-        Assert.Equal("[Mesa: Ana se sumó a la mesa y juega a Lira.]\n\nLira (Ana): Abro la puerta\n🎲 Sigilo: d20+5 = 17", host.TakeBatch());
+        Assert.Equal("[Mesa: Ana se sumó a la mesa y juega a Lira.]\n\nLira (Ana): Abro la puerta\ny miro adentro", host.TakeBatch());
         Assert.False(host.HasQueued);
         Assert.Null(host.TakeBatch());
+    }
+
+    [Fact]
+    public void A_participants_rolls_are_made_by_the_host_shown_to_all_and_go_with_their_next_message()
+    {
+        var host = Host(roller: new DiceRoller(_ => 12));
+        var ana = host.Join("Ana", "K7QM", "Lira").Token;
+        var beto = host.Join("Beto", "K7QM", "Bram").Token;
+
+        var rolled = host.Roll(ana, "1d20+5", "Lira, Sigilo");
+
+        Assert.Equal("🎲 Lira, Sigilo: d20+5 = 17 (12+5)", rolled.Line);
+        // A roll alone does not wake the DM, but everyone sees it with who rolled.
+        Assert.False(host.HasQueued);
+        var seen = Assert.Single(host.View(beto)!.Rolls!);
+        Assert.Equal("Lira (Ana)", seen.Roller);
+        Assert.Equal([12], seen.Dice);
+        Assert.Equal(17, seen.Total);
+        Assert.Equal(["🎲 Lira, Sigilo: d20+5 = 17 (12+5)"], host.View(ana)!.PendingRolls);
+        Assert.Empty(host.View(beto)!.PendingRolls!);
+        Assert.Contains(host.View(beto)!.Queued, q => q.Speaker == "Lira (Ana)" && q.Text == rolled.Line);
+
+        // Typing a roll is refused: it would not be the table's.
+        Assert.Equal(LobbyHost.TypedRollError, host.Say(ana, "🎲 1d20 = 20").Error);
+
+        Assert.True(host.Say(ana, "Me escondo tras la columna").Ok);
+        Assert.Empty(host.View(ana)!.PendingRolls!);
+        host.Roll(beto, "1d8", null);
+        Assert.Equal(
+            "[Mesa: Ana se sumó a la mesa y juega a Lira. Beto se sumó a la mesa y juega a Bram.]\n\n" +
+            "Lira (Ana): Me escondo tras la columna\n🎲 Lira, Sigilo: d20+5 = 17 (12+5)\n\nBram (Beto): 🎲 d8 = 12",
+            host.TakeBatch());
+        Assert.Empty(host.View(beto)!.PendingRolls!);
+    }
+
+    [Fact]
+    public void Rolls_alone_can_be_sent_and_are_capped_until_then()
+    {
+        var host = Host(roller: new DiceRoller(_ => 3));
+        var ana = host.Join("Ana", "K7QM", "Lira").Token;
+        Assert.Equal("El mensaje está vacío.", host.Say(ana, " ").Error);
+
+        for (var i = 0; i < LobbyHost.MaxPendingRolls; i++)
+            Assert.True(host.Roll(ana, "1d6", null).Ok);
+        Assert.False(host.Roll(ana, "1d6", null).Ok);
+
+        Assert.True(host.Say(ana, "").Ok);
+        Assert.EndsWith("Lira (Ana): " + string.Join("\n", Enumerable.Repeat("🎲 d6 = 3", LobbyHost.MaxPendingRolls)), host.TakeBatch());
+        Assert.True(host.Roll(ana, "1d6", null).Ok);
+    }
+
+    [Fact]
+    public void The_hosts_rolls_are_shown_as_theirs_and_only_the_latest_are_kept()
+    {
+        var host = new LobbyHost("La cripta", Seats, code: "K7QM", hostSeat: "Bram", roller: new DiceRoller(_ => 4));
+        var ana = host.Join("Ana", "K7QM", "Lira").Token;
+
+        var shown = host.RecordHostRoll(new DiceRoller(_ => 20).Roll(new DiceExpression(1, 20, 2)), "Bram, Ataque");
+
+        Assert.Equal("Bram (anfitrión)", shown.Roller);
+        Assert.True(shown.Critical);
+        Assert.Same(shown, Assert.Single(host.View(ana)!.Rolls!));
+        // The host's roll is already in the host's message, so it does not queue again.
+        Assert.Null(host.TakeBatch());
+
+        for (var i = 0; i < LobbyHost.RecentRolls + 3; i++)
+        {
+            Assert.True(host.Roll(ana, "1d4", null).Ok);
+            host.Say(ana, "");
+            host.TakeBatch();
+        }
+        Assert.Equal(LobbyHost.RecentRolls, host.Rolls.Count);
+        Assert.Equal(LobbyHost.RecentRolls + 4, host.Rolls[^1].Id);
+    }
+
+    [Fact]
+    public void The_table_note_says_who_plays_whom_and_that_each_acts_only_on_their_own_words()
+    {
+        var host = new LobbyHost("La cripta", Seats, code: "K7QM", hostSeat: "Bram");
+        host.Join("Ana", "K7QM", "Lira");
+
+        var note = LobbyHost.TableNote(host);
+
+        Assert.StartsWith("[App note, not written by the player: several people play at this table. Who plays whom: Bram: the host; Lira: Ana.", note);
+        Assert.Contains("only from what its own player wrote", note);
+        Assert.EndsWith("]", note);
     }
 
     [Fact]
@@ -404,6 +490,8 @@ internal sealed class GatedDm : IDungeonMaster
 {
     public List<string> Sent { get; } = [];
 
+    public List<string?> Notes { get; } = [];
+
     public Queue<TaskCompletionSource<DmTurnResult>> Pending { get; } = new();
 
     public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default) =>
@@ -412,6 +500,7 @@ internal sealed class GatedDm : IDungeonMaster
     public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default)
     {
         Sent.Add(text);
+        Notes.Add(appNote);
         var reply = new TaskCompletionSource<DmTurnResult>();
         Pending.Enqueue(reply);
         return reply.Task;
@@ -480,6 +569,45 @@ public class LobbyChatTests
         var send = chat.SendCommand.ExecuteAsync(null);
         Assert.Equal("[Mesa: Ana se sumó a la mesa y juega a Bram.]\n\nLira: Vigilo la puerta", Assert.Single(dm.Sent));
         dm.Answer("Nadie entra.");
+        await send;
+    }
+
+    [Fact]
+    public async Task The_host_rolls_only_for_their_own_characters_and_the_others_see_those_rolls()
+    {
+        var dm = new GatedDm();
+        var chat = new ChatViewModel(Campaign(), new FakeDmFactory(() => dm), new DiceRoller(_ => 10), _ => Task.CompletedTask,
+            lobbyServers: (_, _) => new FakeLobbyServer());
+        await chat.Lobby.OpenCommand.ExecuteAsync(null);
+        var host = chat.Lobby.Host!;
+        var ana = host.Join("Ana", host.Code, "Lira").Token;
+
+        chat.SelectedMember = chat.Party.Single(p => p.Name == "Lira");
+        await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember.Skills[0]);
+        Assert.Empty(host.Rolls);
+        Assert.StartsWith("A Lira lo juega Ana", chat.Status);
+        Assert.Equal("", chat.Input);
+
+        chat.SelectedMember = chat.Party.Single(p => p.Name == "Bram");
+        await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember.Skills[0]);
+        var shown = Assert.Single(host.View(ana)!.Rolls!);
+        Assert.Equal("Bram (anfitrión)", shown.Roller);
+        Assert.StartsWith("🎲 ", chat.Input);
+        // The host already saw their own roll in the tray; the feed shows the others' only.
+        Assert.False(chat.RollFeed.IsVisible);
+
+        host.Roll(ana, "1d20+2", "Lira, Percepción");
+        Assert.True(chat.RollFeed.IsVisible || chat.RollFeed.Current is null);
+        await chat.RollFeed.Running;
+        Assert.False(chat.RollFeed.IsVisible);
+
+        // The DM learns who plays whom with the message, without it showing in the chat.
+        chat.Input = "Ataco";
+        var send = chat.SendCommand.ExecuteAsync(null);
+        Assert.Contains("Lira (Ana): 🎲 Lira, Percepción: d20+2 = 12 (10+2)", dm.Sent[^1]);
+        Assert.Contains("Who plays whom: Bram: the host; Lira: Ana.", dm.Notes[^1]);
+        Assert.Contains("the party's sheets", dm.Notes[^1]);
+        dm.Answer("El orco cae.");
         await send;
     }
 
@@ -635,5 +763,61 @@ public class LobbyChatTests
     private sealed class ApiKeyProviderStub
     {
         public Settings.ApiKeyProvider Provider { get; } = new(new InMemorySettingsStore(), new ReverseProtector(), () => null);
+    }
+}
+
+public class RollFeedTests
+{
+    private static LobbyDiceRoll Roll(long id, string roller = "Lira (Ana)", int face = 14) =>
+        new(id, roller, "Lira, Ataque", "d20+5", [face], face + 5, $"🎲 Lira, Ataque: d20+5 = {face + 5} ({face}+5)");
+
+    [Fact]
+    public async Task New_rolls_tumble_land_on_the_hosts_faces_and_go_away()
+    {
+        var frames = new List<IReadOnlyList<string>>();
+        var gate = new TaskCompletionSource();
+        var feed = new RollFeedViewModel(async t =>
+        {
+            if (t == RollFeedViewModel.HoldDelay)
+                await gate.Task;
+        }, new DiceRoller(_ => 7));
+        feed.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(feed.Faces)) frames.Add(feed.Faces); };
+
+        // What was rolled before this screen opened is not replayed.
+        feed.Show([Roll(1)]);
+        Assert.False(feed.IsVisible);
+
+        feed.Show([Roll(1), Roll(2, face: 20)]);
+
+        Assert.True(feed.IsVisible);
+        Assert.True(feed.IsLanded);
+        Assert.Equal(["20"], feed.Faces);
+        Assert.Equal("25", feed.TotalText);
+        Assert.Equal("Lira (Ana) · Lira, Ataque", feed.Title);
+        Assert.Equal("Lira, Ataque: d20+5 = 25 (20+5)", feed.Detail);
+        Assert.Equal("d20", feed.Sides);
+        Assert.Equal(RollFeedViewModel.TumbleFrames, frames.Count(f => f.SequenceEqual(["7"])));
+
+        gate.SetResult();
+        await feed.Running;
+        Assert.False(feed.IsVisible);
+        Assert.Empty(feed.Faces);
+    }
+
+    [Fact]
+    public async Task Rolls_wait_their_turn_and_skipped_ones_are_not_shown()
+    {
+        var shown = new List<long>();
+        var feed = new RollFeedViewModel(_ => Task.CompletedTask, skip: r => r.Roller == "Bram (anfitrión)");
+        feed.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(feed.Current) && feed.Current is { } c) shown.Add(c.Id); };
+        feed.Show([]);
+
+        feed.Show([Roll(1), Roll(2, "Bram (anfitrión)"), Roll(3)]);
+        await feed.Running;
+
+        Assert.Equal([1, 3], shown);
+        feed.Reset();
+        feed.Show([Roll(4)]);
+        Assert.Equal([1, 3], shown);
     }
 }

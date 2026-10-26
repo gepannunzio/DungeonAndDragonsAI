@@ -39,7 +39,10 @@ public sealed record LobbySnapshot(
     }
 }
 
-/// <summary>What one participant's page gets on each refresh.</summary>
+/// <summary>
+/// What one participant's page gets on each refresh. <see cref="Rolls"/> are the latest rolls at the table, for everyone to
+/// watch; <see cref="PendingRolls"/> this participant's rolls that go to the DM with their next message.
+/// </summary>
 public sealed record LobbyView(
     long Revision,
     string Title,
@@ -51,7 +54,9 @@ public sealed record LobbyView(
     bool DmBusy,
     string? Status,
     IReadOnlyList<string> Players,
-    bool IsOpen);
+    bool IsOpen,
+    IReadOnlyList<LobbyDiceRoll>? Rolls = null,
+    IReadOnlyList<string>? PendingRolls = null);
 
 /// <summary>A roll the page offers with one click. <see cref="Expression"/> is sent back to the host, which rolls it.</summary>
 public sealed record LobbyRoll(string Name, string Label, string Expression, string Modifier, bool Proficient = false, string Detail = "");

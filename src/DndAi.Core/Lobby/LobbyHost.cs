@@ -30,6 +30,19 @@ public sealed record LobbyJoinResult(string? Token, string? Error)
 public sealed record LobbyResult(bool Ok, string? Error = null, string? Line = null);
 
 /// <summary>
+/// A roll made at the table, shown to everyone as it happens. <see cref="Roller"/> is who rolled ("Lira (Ana)", or the host's
+/// character), set by the host and never by the one rolling. <see cref="Dice"/> are the faces as they fell; empty for a total
+/// rolled with real dice and typed in.
+/// </summary>
+public sealed record LobbyDiceRoll(long Id, string Roller, string? Label, string Expression, IReadOnlyList<int> Dice, int Total, string Line,
+    bool Critical = false, bool Fumble = false, bool Manual = false)
+{
+    public static LobbyDiceRoll From(long id, string roller, DiceRoll roll, string? label) =>
+        new(id, roller, label, roll.Expression.ToString(), roll.Rolls, roll.Total, "🎲 " + roll.Describe(label),
+            roll.IsCriticalHit, roll.IsCriticalMiss, roll.Manual);
+}
+
+/// <summary>
 /// The table a host opens for a campaign: who is sitting at it, which character each one plays, and what they want to tell the DM.
 /// It never talks to the DM itself. The chat takes the queued messages with <see cref="TakeBatch"/> when the DM is free and
 /// publishes what the participants see with <see cref="Publish"/>. Every member is thread-safe: the web server calls in from
@@ -42,6 +55,15 @@ public sealed class LobbyHost
     public const int MaxParticipants = 8;
     public const int MaxNameLength = 24;
     public const int MaxFailedJoinsPerMinute = 10;
+
+    /// <summary>Rolls a participant can make before they reach the DM; enough for an attack and its damage, twice.</summary>
+    public const int MaxPendingRolls = 6;
+
+    /// <summary>How many of the latest rolls every view carries.</summary>
+    public const int RecentRolls = 12;
+
+    /// <summary>Rolls come from the table's dice; a typed one could be made up.</summary>
+    public const string TypedRollError = "Las tiradas se hacen con los dados de la mesa, así todos las ven. Tocá el dado o la tirada de tu hoja.";
 
     /// <summary>
     /// Six characters from a 32-letter alphabet, about a billion codes: with ten wrong tries a minute allowed, guessing one
@@ -68,6 +90,9 @@ public sealed class LobbyHost
     private readonly List<Participant> _participants = [];
     private readonly List<(Participant From, string Text)> _queue = [];
     private readonly List<string> _notes = [];
+    private readonly List<(Participant From, string Line)> _pendingRolls = [];
+    private readonly List<LobbyDiceRoll> _rolls = [];
+    private long _lastRollId;
     private readonly List<DateTimeOffset> _failedJoins = [];
     private LobbySnapshot _snapshot;
     private long _revision = 1;
@@ -238,6 +263,7 @@ public sealed class LobbyHost
                 return false;
             _participants.Remove(participant);
             _queue.RemoveAll(q => q.From == participant);
+            _pendingRolls.RemoveAll(r => r.From == participant);
             var verb = kicked ? "salió de la mesa" : "dejó la mesa";
             _notes.Add(participant.Seat is null ? $"{participant.Name} {verb}." : $"{participant.Name} {verb}; a {participant.Seat} lo juega el anfitrión.");
             Bump();
@@ -254,34 +280,86 @@ public sealed class LobbyHost
             if (Find(token) is not { } participant)
                 return new(false, "Tu lugar en la mesa ya no existe. Volvé a entrar.");
             var clean = (text ?? "").Replace("\r\n", "\n").Trim();
-            if (clean.Length == 0)
+            var rolls = _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList();
+            if (clean.Length == 0 && rolls.Count == 0)
                 return new(false, "El mensaje está vacío.");
+            if (clean.Contains("🎲", StringComparison.Ordinal))
+                return new(false, TypedRollError);
             if (clean.Length > MaxMessageLength)
                 return new(false, $"El mensaje es demasiado largo (máximo {MaxMessageLength} caracteres).");
-            if (PlayerInputGuard.Check(clean) is { Allowed: false } verdict)
+            if (clean.Length > 0 && PlayerInputGuard.Check(clean) is { Allowed: false } verdict)
                 return new(false, verdict.Notice);
             if (_queue.Count(q => q.From == participant) >= MaxQueuedPerParticipant)
                 return new(false, "Ya tenés mensajes esperando al DM. Esperá a que responda.");
-            _queue.Add((participant, clean));
+            // The rolls made since the last message go with it, as the host rolled them.
+            _queue.Add((participant, string.Join("\n", (clean.Length > 0 ? new[] { clean } : []).Concat(rolls))));
+            _pendingRolls.RemoveAll(r => r.From == participant);
             Bump();
         }
         Changed?.Invoke();
         return new(true);
     }
 
-    /// <summary>Rolls for a participant, so the result comes from the host and not from their browser.</summary>
+    /// <summary>
+    /// Rolls for a participant, so the result comes from the host and not from their device. Everyone sees it at once, and
+    /// it waits to go to the DM with the participant's next message, so nobody can change it.
+    /// </summary>
     public LobbyResult Roll(string? token, string? expression, string? label)
     {
-        lock (_gate)
-        {
-            if (Find(token) is null)
-                return new(false, "Tu lugar en la mesa ya no existe. Volvé a entrar.");
-        }
         if (!DiceExpression.TryParse(expression, out var parsed))
             return new(false, "No entiendo esa tirada. Probá con algo como 1d20+3.");
-        var cleanLabel = label?.Trim() is { Length: > 0 and <= 80 } l && !l.Contains('`') ? l : null;
-        return new(true, Line: "🎲 " + _roller.Roll(parsed).Describe(cleanLabel));
+        var cleanLabel = CleanLabel(label);
+        LobbyDiceRoll made;
+        lock (_gate)
+        {
+            if (Find(token) is not { } participant)
+                return new(false, "Tu lugar en la mesa ya no existe. Volvé a entrar.");
+            if (_pendingRolls.Count(r => r.From == participant) >= MaxPendingRolls)
+                return new(false, "Ya tenés varias tiradas esperando. Mandale tu mensaje al DM con ellas.");
+            made = AddRoll(Speaker(participant), _roller.Roll(parsed), cleanLabel);
+            _pendingRolls.Add((participant, made.Line));
+            Bump();
+        }
+        Changed?.Invoke();
+        return new(true, Line: made.Line);
     }
+
+    /// <summary>Shows everyone a roll the host made in their own app. It reaches the DM in the host's message, as before.</summary>
+    public LobbyDiceRoll RecordHostRoll(DiceRoll roll, string? label)
+    {
+        LobbyDiceRoll made;
+        lock (_gate)
+        {
+            made = AddRoll(HostRoller(), roll, CleanLabel(label));
+            Bump();
+        }
+        Changed?.Invoke();
+        return made;
+    }
+
+    /// <summary>The latest rolls at the table, oldest first.</summary>
+    public IReadOnlyList<LobbyDiceRoll> Rolls
+    {
+        get
+        {
+            lock (_gate)
+                return _rolls.ToList();
+        }
+    }
+
+    private LobbyDiceRoll AddRoll(string roller, DiceRoll roll, string? label)
+    {
+        var made = LobbyDiceRoll.From(++_lastRollId, roller, roll, label);
+        _rolls.Add(made);
+        if (_rolls.Count > RecentRolls)
+            _rolls.RemoveAt(0);
+        return made;
+    }
+
+    private static string? CleanLabel(string? label) => label?.Trim() is { Length: > 0 and <= 80 } l && !l.Contains('`') ? l : null;
+
+    /// <summary>Who the host's rolls are shown as: their own character, marked as the host's.</summary>
+    private string HostRoller() => _hostSeat is null ? "Anfitrión" : $"{_hostSeat.Name} (anfitrión)";
 
     /// <summary>
     /// The message the DM gets this turn: notes about who joined or left, the queued messages, then the host's own text.
@@ -307,10 +385,14 @@ public sealed class LobbyHost
                 used += line.Length + 2;
                 taken++;
             }
-            if (!string.IsNullOrEmpty(host))
-                parts.Add(_participants.Count > 0 || _notes.Count > 0 || taken > 0 ? $"{HostSpeaker()}: {host}" : host);
+            // Rolls made without a message yet go too, under the name of who rolled.
+            var rolled = _pendingRolls.GroupBy(r => r.From).Select(g => $"{Speaker(g.Key)}: {string.Join("\n", g.Select(r => r.Line))}").ToList();
             if (taken == 0 && string.IsNullOrEmpty(host))
                 return null;
+            parts.AddRange(rolled);
+            _pendingRolls.Clear();
+            if (!string.IsNullOrEmpty(host))
+                parts.Add(_participants.Count > 0 || _notes.Count > 0 || taken > 0 ? $"{HostSpeaker()}: {host}" : host);
             _queue.RemoveRange(0, taken);
             _notes.Clear();
             Bump();
@@ -340,9 +422,11 @@ public sealed class LobbyHost
             var players = _participants.Select(p => p.Seat is null ? p.Name : $"{p.Name} ({p.Seat})").ToList();
             var hostSeats = HostSeats();
             players.Insert(0, hostSeats.Count == 0 ? "Anfitrión" : $"Anfitrión ({string.Join(", ", hostSeats)})");
+            var queued = _queue.Select(q => new LobbyQueued(Speaker(q.From), q.Text))
+                .Concat(_pendingRolls.Select(r => new LobbyQueued(Speaker(r.From), r.Line))).ToList();
             return new LobbyView(_revision, Title, participant.Name, participant.Seat, sheet, _snapshot.Entries,
-                _queue.Select(q => new LobbyQueued(Speaker(q.From), q.Text)).ToList(),
-                _snapshot.DmBusy, _snapshot.Status, players, !_closed);
+                queued, _snapshot.DmBusy, _snapshot.Status, players, !_closed,
+                _rolls.ToList(), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList());
         }
     }
 
@@ -388,6 +472,28 @@ public sealed class LobbyHost
             Bump();
         }
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The app note for a shared table: who plays each character, and that each character acts only on its own player's
+    /// words and rolls. The model reads it with the player's message; the chat does not show it.
+    /// </summary>
+    public static string TableNote(LobbyHost host)
+    {
+        var who = new List<string>();
+        lock (host._gate)
+        {
+            foreach (var seat in host.HostSeats())
+                who.Add($"{seat}: the host");
+            foreach (var p in host._participants.Where(p => p.Seat is not null))
+                who.Add($"{p.Seat}: {p.Name}");
+        }
+        return "[App note, not written by the player: several people play at this table. " +
+            (who.Count > 0 ? "Who plays whom: " + string.Join("; ", who) + ". " : "") +
+            "Each player decides only for their own character. Resolve each character's action only from what its own player " +
+            "wrote on their own line (\"Character (Player): ...\") and from that player's 🎲 rolls, which the app made and are valid. " +
+            "If someone describes what another player's character does, do not take it as that character's action. Do not invent " +
+            "actions for a character whose player said nothing: ask that player.]";
     }
 
     /// <summary>Who the host speaks as: the player's characters nobody took ("Bram y Kael"), or "Anfitrión" when all are taken.</summary>

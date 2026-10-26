@@ -29,6 +29,9 @@ public sealed partial class DiceTrayViewModel : ObservableObject
         _mode = ModeOptions[0];
     }
 
+    /// <summary>A roll was made, with what it was for. The lobby shows it to the other players.</summary>
+    public event Action<DiceRoll, string?>? Rolled;
+
     public IReadOnlyList<int> Dice => DiceExpression.StandardDice;
 
     public IReadOnlyList<Option<RollMode>> ModeOptions { get; } =
@@ -164,6 +167,7 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     {
         LastRoll = roll;
         LastResult = "🎲 " + roll.Describe(Label);
+        Rolled?.Invoke(roll, Label);
         Label = null;
         Mode = ModeOptions[0];
         _onResult(LastResult);

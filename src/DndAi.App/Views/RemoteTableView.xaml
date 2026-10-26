@@ -127,6 +127,9 @@
         </ScrollViewer>
     </DockPanel>
 
+    <!-- Rolls at the shared table, as they happen -->
+    <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" />
+
     <!-- Side panel: this player's sheet and dice rolled by the host -->
     <Border Grid.Column="1" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
     <DockPanel>
@@ -148,7 +151,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock Margin="0,8,0,0" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
-                           Text="{Binding LastRoll, TargetNullValue='Los dados los tira la PC del anfitrión, para que nadie haga trampa. El resultado se suma a tu mensaje.'}" />
+                           Text="Los dados los tira la PC del anfitrión y todos ven el resultado, para que nadie haga trampa. Tus tiradas van con tu próximo mensaje; si no tenés nada que agregar, tocá Enviar." />
             </StackPanel>
         </Border>
 

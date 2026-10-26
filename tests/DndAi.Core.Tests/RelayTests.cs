@@ -534,15 +534,28 @@ public class RemoteTableTests
     {
         var (table, lobby, _) = await Table();
 
+        Assert.False(table.SendCommand.CanExecute(null));
         await table.RollFromSheetCommand.ExecuteAsync(table.Sheet!.Skills[0]);
-        Assert.StartsWith("🎲 ", table.Input);
+        Assert.StartsWith("🎲 ", table.LastRoll);
+        // The roll is the host's: it is not put in the box, where it could be changed.
+        Assert.Equal("", table.Input);
         await table.RollDieCommand.ExecuteAsync(20);
-        Assert.Equal(2, table.Input.Split('\n').Length);
+        Assert.Equal(2, lobby.Host.Rolls.Count);
+        Assert.All(lobby.Host.Rolls, r => Assert.Equal("Lira (Ana)", r.Roller));
 
+        table.Start();
+        await Until(() => table.HasPendingRolls && table.PendingRolls.Count == 2);
         table.Input = "Me escondo detrás del carro.";
         await table.SendCommand.ExecuteAsync(null);
         Assert.Equal("", table.Input);
-        Assert.Contains("Lira (Ana): Me escondo detrás del carro.", lobby.Host.TakeBatch());
+        var batch = lobby.Host.TakeBatch();
+        Assert.Contains("Lira (Ana): Me escondo detrás del carro.\n🎲 ", batch);
+        Assert.Equal(3, batch!.Split('\n').Count(l => l.Length > 0 && !l.StartsWith('[')));
+
+        table.Input = "🎲 d20 = 20";
+        await table.SendCommand.ExecuteAsync(null);
+        Assert.Equal(LobbyHost.TypedRollError, table.Notice);
+        await table.DisposeAsync();
 
         table.Input = "```board\n{}\n```";
         await table.SendCommand.ExecuteAsync(null);
