@@ -415,6 +415,14 @@
                                                                              Width="60" TextAlignment="Center" Margin="0,6,0,2" Padding="2" />
                                                                     <TextBlock Text="{Binding BonusText}" Style="{StaticResource SheetText}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" TextAlignment="Center" />
                                                                     <TextBlock Text="{Binding ModifierText}" Style="{StaticResource SheetNumber}" FontSize="26" Margin="0,4,0,0" />
+                                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0"
+                                                                                Visibility="{Binding DataContext.HasImprovements, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibility}}">
+                                                                        <Button Content="−" Style="{StaticResource PaperButton}" Padding="8,0" FontSize="13" ToolTip="Sacar un punto de mejora"
+                                                                                Command="{Binding DataContext.LowerAbilityCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                                                        <TextBlock Text="{Binding LevelBonusText}" Style="{StaticResource SheetText}" FontSize="12" Margin="6,0" VerticalAlignment="Center" />
+                                                                        <Button Content="+" Style="{StaticResource PaperButton}" Padding="8,0" FontSize="13" ToolTip="Poner un punto de mejora"
+                                                                                Command="{Binding DataContext.RaiseAbilityCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                                                    </StackPanel>
                                                                     <Button Content="⇄ Cambiar" Style="{StaticResource PaperButton}" HorizontalAlignment="Center" Padding="8,2" FontSize="12" Margin="0,6,0,0"
                                                                             Command="{Binding DataContext.SwapCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                                                                 </StackPanel>
@@ -435,6 +443,10 @@
                                                     <TextBlock Style="{StaticResource SheetText}" FontSize="14">
                                                         <Run Text="★ Los que más usa tu clase." /> <Run Text="{Binding RaceBonusHint, Mode=OneWay}" />
                                                     </TextBlock>
+                                                </Border>
+                                                <Border BorderBrush="{DynamicResource MarkBrush}" BorderThickness="3,0,0,0" Background="{DynamicResource PaperAltBrush}" Padding="12,8" Margin="0,8,0,0"
+                                                        Visibility="{Binding HasImprovements, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="{Binding ImprovementsHint}" Style="{StaticResource SheetText}" FontSize="14" TextWrapping="Wrap" />
                                                 </Border>
                                             </StackPanel>
                                         </Grid>

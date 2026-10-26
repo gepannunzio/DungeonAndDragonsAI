@@ -23,8 +23,8 @@ public static class CharacterPrompt
     public const string SystemPrompt =
         "You create player characters for Dungeons & Dragons 5th Edition using only the races, classes and skills of the System Reference Document. " +
         "Build a legal, effective character for the requested level: assign the standard array (15, 14, 13, 12, 10, 8) to the abilities that suit the class, " +
-        "then add the racial ability score increases. Pick the class's skill proficiencies plus two from a background. " +
-        "Give starting equipment as a short list and an armor class that matches it. " +
+        "then add the racial ability score increases, and stop there: the app adds the ability score improvements of higher levels itself. Pick the class's skill proficiencies plus two from a background. " +
+        "Give equipment as a short list that fits the level (a seasoned adventurer carries better gear and more supplies than a beginner) and an armor class that matches it. " +
         "Keep the backstory to three to five sentences with a hook the Dungeon Master can use. " +
         "Pick an alignment that fits, and write one or two short sentences each for personality traits, ideals, bonds and flaws. " +
         "Write the name in a style that fits the setting, and the background, equipment and backstory in the language you are told. " +
@@ -42,6 +42,8 @@ public static class CharacterPrompt
         var s = request.Campaign;
         var sb = new StringBuilder();
         sb.AppendLine($"Create a level {s.StartingLevel} character for the campaign \"{s.Name}\".");
+        if (s.StartingLevel > 1)
+            sb.AppendLine($"The backstory should explain how they reached level {s.StartingLevel}. The app adds the class features, spell slots and ability score improvements for that level.");
         if (!string.IsNullOrWhiteSpace(s.Premise))
             sb.AppendLine($"Campaign premise: {s.Premise.Trim()}");
         sb.AppendLine($"Tone: {s.Tone}. Difficulty: {s.Difficulty}.");
@@ -127,7 +129,11 @@ public static class CharacterPrompt
             var skills = root.TryGetProperty("skills", out var list) && list.ValueKind == JsonValueKind.Array
                 ? list.EnumerateArray().Select(s => s.GetString()).Where(s => Srd5e.SkillById(s) is not null).Select(s => s!).Distinct().Take(cls.SkillChoices + 2).ToList()
                 : [];
-            var level = request.Campaign.StartingLevel;
+            var level = Math.Clamp(request.Campaign.StartingLevel, 1, 20);
+            var improvements = ClassProgression.DistributeImprovements(abilities, ClassProgression.AbilityPriority(cls.Id),
+                2 * ClassProgression.AbilityScoreImprovements(cls.Id, level));
+            foreach (var ability in Enum<Ability>())
+                abilities = abilities.With(ability, abilities[ability] + improvements[ability]);
             var name = Text("name");
             if (name.Length == 0)
                 throw new FormatException("name");
@@ -138,6 +144,7 @@ public static class CharacterPrompt
                 Race = race.Id,
                 Class = cls.Id,
                 Level = level,
+                Experience = Srd5e.ExperienceAtLevel(level),
                 Background = Text("background"),
                 Abilities = abilities,
                 MaxHitPoints = Srd5e.SuggestedHitPoints(cls.Id, level, abilities.Constitution),
@@ -153,7 +160,7 @@ public static class CharacterPrompt
                 Ideals = Text("ideals"),
                 Bonds = Text("bonds"),
                 Flaws = Text("flaws"),
-                Features = Srd5e.DefaultFeatures(race.Id, cls.Id),
+                Features = Srd5e.DefaultFeatures(race.Id, cls.Id, level),
             };
         }
         catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)

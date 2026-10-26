@@ -35,6 +35,11 @@ public sealed partial class AbilityScoreViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Score), nameof(ModifierText), nameof(BonusText))]
     private int _racialBonus;
 
+    /// <summary>What the ability score improvements of the starting level add.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Score), nameof(ModifierText), nameof(BonusText), nameof(LevelBonusText))]
+    private int _levelBonus;
+
     /// <summary>One the class leans on, marked with a star.</summary>
     [ObservableProperty]
     private bool _isKey;
@@ -43,11 +48,24 @@ public sealed partial class AbilityScoreViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSwapSource;
 
-    public int Score => BaseScore + RacialBonus;
+    public int Score => BaseScore + RacialBonus + LevelBonus;
 
     public string ModifierText => Signed(AbilityScores.Modifier(Score));
 
-    public string BonusText => RacialBonus == 0 ? "" : $"{Signed(RacialBonus)} raza = {Score}";
+    public string BonusText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (RacialBonus != 0)
+                parts.Add($"{Signed(RacialBonus)} raza");
+            if (LevelBonus != 0)
+                parts.Add($"{Signed(LevelBonus)} nivel");
+            return parts.Count == 0 ? "" : $"{string.Join(" ", parts)} = {Score}";
+        }
+    }
+
+    public string LevelBonusText => $"nivel {Signed(LevelBonus)}";
 
     internal static string Signed(int value) => value >= 0 ? $"+{value}" : value.ToString();
 }
@@ -135,23 +153,6 @@ public sealed partial class CreationStepViewModel : ObservableObject
 /// <summary>One party slot in the new campaign form, filled in step by step like a paper sheet, by hand or by Claude.</summary>
 public sealed partial class CharacterEditorViewModel : ObservableObject
 {
-    /// <summary>Where each class puts its best scores, best first.</summary>
-    private static readonly Dictionary<string, Ability[]> AbilityPriority = new()
-    {
-        ["barbarian"] = [Ability.Strength, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Charisma, Ability.Intelligence],
-        ["bard"] = [Ability.Charisma, Ability.Dexterity, Ability.Constitution, Ability.Wisdom, Ability.Intelligence, Ability.Strength],
-        ["cleric"] = [Ability.Wisdom, Ability.Constitution, Ability.Strength, Ability.Charisma, Ability.Dexterity, Ability.Intelligence],
-        ["druid"] = [Ability.Wisdom, Ability.Constitution, Ability.Dexterity, Ability.Intelligence, Ability.Charisma, Ability.Strength],
-        ["fighter"] = [Ability.Strength, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Charisma, Ability.Intelligence],
-        ["monk"] = [Ability.Dexterity, Ability.Wisdom, Ability.Constitution, Ability.Strength, Ability.Intelligence, Ability.Charisma],
-        ["paladin"] = [Ability.Strength, Ability.Charisma, Ability.Constitution, Ability.Wisdom, Ability.Dexterity, Ability.Intelligence],
-        ["ranger"] = [Ability.Dexterity, Ability.Wisdom, Ability.Constitution, Ability.Strength, Ability.Intelligence, Ability.Charisma],
-        ["rogue"] = [Ability.Dexterity, Ability.Constitution, Ability.Intelligence, Ability.Wisdom, Ability.Charisma, Ability.Strength],
-        ["sorcerer"] = [Ability.Charisma, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Intelligence, Ability.Strength],
-        ["warlock"] = [Ability.Charisma, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Intelligence, Ability.Strength],
-        ["wizard"] = [Ability.Intelligence, Ability.Constitution, Ability.Dexterity, Ability.Wisdom, Ability.Charisma, Ability.Strength],
-    };
-
     /// <summary>Common backgrounds, offered as quick picks; any text works.</summary>
     public IReadOnlyList<string> BackgroundIdeas { get; } =
         ["Acólito", "Soldado", "Criminal", "Sabio", "Noble", "Forastero", "Artesano", "Artista", "Ermitaño", "Héroe del pueblo", "Huérfano", "Marinero"];
@@ -164,6 +165,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     private bool _featuresEdited;
     private bool _settingDerived;
     private bool _loading;
+    private bool _keepImprovements;
 
     /// <param name="campaign">The campaign settings as currently filled in.</param>
     /// <param name="otherMembers">The rest of the party, so Claude can complement it.</param>
@@ -391,7 +393,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     partial void OnClassChanged(ClassChoice value)
     {
         UpdateClassOptions();
-        UpdateDerived();
+        UpdateRacialBonuses();
         OnPropertyChanged(nameof(SkillHint));
         OnPropertyChanged(nameof(SkillCountText));
     }
@@ -410,7 +412,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     private static readonly HashSet<string> NotSheetProperties =
         [nameof(Preview), nameof(DetectedAttacks), nameof(Status), nameof(IsBusy), nameof(CurrentStep), nameof(IsLastStep), nameof(IsFirstStep),
-         nameof(NextStepLabel), nameof(Concept), nameof(HasRolls), nameof(TabLabel), nameof(SkillHint), nameof(SkillCountText), nameof(RaceBonusHint)];
+         nameof(NextStepLabel), nameof(Concept), nameof(HasRolls), nameof(TabLabel), nameof(SkillHint), nameof(SkillCountText), nameof(RaceBonusHint),
+         nameof(ImprovementPoints), nameof(ImprovementPointsLeft), nameof(HasImprovements), nameof(ImprovementsHint)];
 
     private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -467,7 +470,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         var options = Srd5e.ClassById(Class.Value)?.SkillOptions ?? [];
         foreach (var skill in Skills)
             skill.IsClassOption = options.Contains(skill.Skill.Id);
-        var key = AbilityPriority.GetValueOrDefault(Class.Value)?.Take(2).ToHashSet() ?? [];
+        var key = ClassProgression.AbilityPriority(Class.Value).Take(2).ToHashSet() ?? [];
         foreach (var ability in Abilities)
             ability.IsKey = key.Contains(ability.Ability);
     }
@@ -477,7 +480,62 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         var bonuses = Srd5e.RacialBonuses(Race.Value, BaseScores());
         foreach (var ability in Abilities)
             ability.RacialBonus = bonuses[ability.Ability];
+        if (!_keepImprovements)
+            DistributeImprovements();
         UpdateDerived();
+    }
+
+    /// <summary>Two points per ability score improvement of the starting level: 0 at level 1 to 3, 10 at level 19.</summary>
+    public int ImprovementPoints => 2 * ClassProgression.AbilityScoreImprovements(Class.Value, Level);
+
+    public int ImprovementPointsLeft => ImprovementPoints - Abilities.Sum(a => a.LevelBonus);
+
+    public bool HasImprovements => ImprovementPoints > 0;
+
+    public string? ImprovementsHint => HasImprovements
+        ? $"Nivel {Level}: {ImprovementPoints / 2} mejoras de característica (+{ImprovementPoints} en total), ya repartidas en lo que más usa tu clase. "
+          + (ImprovementPointsLeft > 0 ? $"Te quedan {ImprovementPointsLeft} por poner con «+». " : "Movelas con «−» y «+». ")
+          + "Ningún atributo pasa de 20."
+        : null;
+
+    /// <summary>Puts the improvement points where the class needs them most, as a player usually would.</summary>
+    private void DistributeImprovements()
+    {
+        var before = BaseScores();
+        foreach (var ability in Abilities)
+            before = before.With(ability.Ability, ability.BaseScore + ability.RacialBonus);
+        var bonus = ClassProgression.DistributeImprovements(before, Priority(), ImprovementPoints);
+        foreach (var ability in Abilities)
+            ability.LevelBonus = bonus[ability.Ability];
+        OnImprovementsChanged();
+    }
+
+    private void OnImprovementsChanged()
+    {
+        OnPropertyChanged(nameof(ImprovementPoints));
+        OnPropertyChanged(nameof(ImprovementPointsLeft));
+        OnPropertyChanged(nameof(HasImprovements));
+        OnPropertyChanged(nameof(ImprovementsHint));
+    }
+
+    /// <summary>Puts one improvement point on an ability, up to 20.</summary>
+    [RelayCommand]
+    private void RaiseAbility(AbilityScoreViewModel? ability)
+    {
+        if (ability is null || ImprovementPointsLeft <= 0 || ability.Score >= 20)
+            return;
+        ability.LevelBonus++;
+        OnImprovementsChanged();
+    }
+
+    /// <summary>Takes one improvement point back, to put it somewhere else.</summary>
+    [RelayCommand]
+    private void LowerAbility(AbilityScoreViewModel? ability)
+    {
+        if (ability is null || ability.LevelBonus <= 0)
+            return;
+        ability.LevelBonus--;
+        OnImprovementsChanged();
     }
 
     /// <summary>Hit points and features follow the class, race, level and Constitution until the player types their own.</summary>
@@ -487,7 +545,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         if (!_hitPointsEdited)
             MaxHitPoints = Srd5e.SuggestedHitPoints(Class.Value, Level, Score(Ability.Constitution));
         if (!_featuresEdited)
-            Features = Srd5e.DefaultFeatures(Race.Value, Class.Value);
+            Features = Srd5e.DefaultFeatures(Race.Value, Class.Value, Level);
         _settingDerived = false;
     }
 
@@ -547,7 +605,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         HasRolls = true;
     }
 
-    private Ability[] Priority() => AbilityPriority.GetValueOrDefault(Class.Value) ?? Enum.GetValues<Ability>();
+    private IReadOnlyList<Ability> Priority() => ClassProgression.AbilityPriority(Class.Value);
 
     /// <summary>Gives the scores, highest first, to the abilities the class needs most.</summary>
     private void Assign(IReadOnlyList<int> scores)
@@ -555,7 +613,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         var order = Priority();
         var sorted = scores.OrderByDescending(s => s).ToList();
         _loading = true;
-        for (var i = 0; i < order.Length; i++)
+        for (var i = 0; i < order.Count; i++)
             Abilities.First(a => a.Ability == order[i]).BaseScore = sorted[i];
         _loading = false;
         UpdateRacialBonuses();
@@ -695,10 +753,20 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         RollResults.Clear();
         HasRolls = false;
         _loading = false;
+        // Stored scores also include the starting level's improvements: take them back off so they can be moved around.
+        _keepImprovements = true;
+        var improvements = ClassProgression.TakeOffImprovements(character.Abilities, bonuses, Priority(), ImprovementPoints);
+        foreach (var ability in Abilities)
+        {
+            ability.LevelBonus = improvements[ability.Ability];
+            ability.BaseScore = Math.Max(1, character.Abilities[ability.Ability] - bonuses[ability.Ability] - ability.LevelBonus);
+        }
         UpdateRacialBonuses();
         // The racial bonus is recomputed from the base scores; keep the stored totals exactly.
         foreach (var ability in Abilities.Where(a => a.Score != character.Abilities[a.Ability]))
-            ability.BaseScore = character.Abilities[ability.Ability] - ability.RacialBonus;
+            ability.BaseScore = character.Abilities[ability.Ability] - ability.RacialBonus - ability.LevelBonus;
+        _keepImprovements = false;
+        OnImprovementsChanged();
         OnSheetChanged();
     }
 
@@ -713,6 +781,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             Race = Race.Value,
             Class = Class.Value,
             Level = Level,
+            Experience = Srd5e.ExperienceAtLevel(Level),
             Background = Background.Trim(),
             Abilities = abilities,
             MaxHitPoints = MaxHitPoints,
@@ -735,7 +804,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     /// <summary>Called when the starting level changes in the campaign form.</summary>
     public void OnLevelChanged()
     {
-        UpdateDerived();
+        UpdateRacialBonuses();
         OnSheetChanged();
     }
 }

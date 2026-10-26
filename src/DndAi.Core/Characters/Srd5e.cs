@@ -145,9 +145,9 @@ public static class Srd5e
         ["wizard"] = ["Lanzamiento de conjuros (Inteligencia), con libro de conjuros.", "Recuperación arcana: una vez por día, tras un descanso corto, recuperás espacios de conjuro."],
     };
 
-    /// <summary>The starting features text: racial traits, then class features.</summary>
-    public static string DefaultFeatures(string raceId, string classId) =>
-        string.Join("\n", (RaceTraits.GetValueOrDefault(raceId) ?? []).Concat(ClassFeatures.GetValueOrDefault(classId) ?? []));
+    /// <summary>The starting features text: racial traits, then the class features up to the level.</summary>
+    public static string DefaultFeatures(string raceId, string classId, int level = 1) =>
+        string.Join("\n", (RaceTraits.GetValueOrDefault(raceId) ?? []).Concat(ClassProgression.Features(classId, level)));
 
     public sealed record ClassBlurb(string Summary, Ability KeyAbility);
 
@@ -187,6 +187,9 @@ public static class Srd5e
 
     private static readonly int[] XpThresholds = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
 
+    /// <summary>The experience a character starts with at a level: the least that level needs.</summary>
+    public static int ExperienceAtLevel(int level) => XpThresholds[Math.Clamp(level, 1, 20) - 1];
+
     /// <summary>Experience needed to reach the next level, or null at level 20.</summary>
     public static int? ExperienceForNextLevel(int level) => level is >= 1 and < 20 ? XpThresholds[level] : null;
 
@@ -204,12 +207,17 @@ public static class Srd5e
 
     public static int ProficiencyBonus(int level) => 2 + (Math.Clamp(level, 1, 20) - 1) / 4;
 
-    /// <summary>Hit points with the class's hit die: the maximum at level 1, then the rounded-up average per level.</summary>
+    /// <summary>
+    /// Hit points with the class's hit die: the maximum at level 1, then the rounded-up average per level. The SRD sorcerer
+    /// (draconic bloodline) adds one per level.
+    /// </summary>
     public static int SuggestedHitPoints(string classId, int level, int constitutionScore)
     {
         var hitDie = ClassById(classId)?.HitDie ?? 8;
         var con = AbilityScores.Modifier(constitutionScore);
         var perLevel = hitDie / 2 + 1;
-        return Math.Max(1, hitDie + con + (Math.Clamp(level, 1, 20) - 1) * Math.Max(1, perLevel + con));
+        level = Math.Clamp(level, 1, 20);
+        var bloodline = classId == "sorcerer" ? level : 0;
+        return Math.Max(1, hitDie + con + (level - 1) * Math.Max(1, perLevel + con) + bloodline);
     }
 }
