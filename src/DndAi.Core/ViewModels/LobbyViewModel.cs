@@ -42,7 +42,7 @@ public sealed partial class LobbyViewModel : ObservableObject
         Func<int, IReadOnlyList<string>>? urls = null, LobbyRelayFactory? relays = null, IReadOnlyList<string>? seats = null)
     {
         _newHost = newHost;
-        Seats = seats ?? [];
+        _seats = seats ?? [];
         _hostSeat = Seats.FirstOrDefault();
         _relays = relays;
         _servers = servers ?? ((host, p) => new LobbyServer(host, p));
@@ -119,14 +119,62 @@ public sealed partial class LobbyViewModel : ObservableObject
     /// <summary>The open table's invite for players far away is shown.</summary>
     public bool ShowOnline => IsOpen && Mode == LobbyMode.Online;
 
-    /// <summary>The characters the host can play at this table.</summary>
-    public IReadOnlyList<string> Seats { get; }
+    /// <summary>The characters the host can play at this table. A room gets them from each campaign the host opens in it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSeats), nameof(CanChangeHostSeat))]
+    private IReadOnlyList<string> _seats;
 
     public bool HasSeats => Seats.Count > 0;
 
     /// <summary>The character the host plays; the others pick from the rest.</summary>
     [ObservableProperty]
     private string? _hostSeat;
+
+    private bool _syncingSeats;
+
+    /// <summary>
+    /// The online room the host opens from the main window before picking a campaign. It stays open from campaign to
+    /// campaign; only the host's own button closes it.
+    /// </summary>
+    public static LobbyViewModel Room(LobbyRelayFactory? relays, Func<LobbyHost> newRoom) =>
+        new(_ => newRoom(), relays: relays) { IsRoom = true, Mode = LobbyMode.Online };
+
+    /// <summary>Opened before the campaign, from the main window; see <see cref="Room"/>.</summary>
+    public bool IsRoom { get; private init; }
+
+    /// <summary>A table opened for a campaign lets the host pick how the others join; a room is always online.</summary>
+    public bool ShowModeChoice => !IsRoom;
+
+    public string OpenLabel => IsRoom ? "Abrir sala online" : "Abrir lobby";
+
+    public string CloseLabel => IsRoom ? "Cerrar sala" : "Cerrar lobby";
+
+    public string CloseHint => IsRoom ? "La sala sigue abierta al salir de la campaña; se cierra con este botón." : "El lobby se cierra al salir de la campaña.";
+
+    /// <summary>In an open room the host can switch to another character nobody took.</summary>
+    public bool CanChangeHostSeat => IsRoom && IsOpen && HasSeats;
+
+    /// <summary>The "Vos jugás a" line of a table opened for a campaign, where the character is picked before opening.</summary>
+    public bool ShowHostSeatLine => !IsRoom && HostSeat is not null;
+
+    /// <summary>The campaign open in the room offers these characters; the host plays <paramref name="hostSeat"/>.</summary>
+    public void UseSeats(IReadOnlyList<string> seats, string? hostSeat)
+    {
+        _syncingSeats = true;
+        Seats = seats;
+        HostSeat = hostSeat;
+        _syncingSeats = false;
+    }
+
+    partial void OnHostSeatChanged(string? value)
+    {
+        OnPropertyChanged(nameof(ShowHostSeatLine));
+        if (_syncingSeats || Host is not { IsRoom: true } host || value is null || value == host.HostSeat)
+            return;
+        // Someone else may have taken it a moment ago.
+        if (!host.SetHostSeat(value))
+            UseSeats(Seats, host.HostSeat);
+    }
 
     /// <summary>The invite for players outside the host's network, such as "https://dndai-relay.ana.workers.dev/r/K7QM2X".</summary>
     [ObservableProperty]
@@ -148,11 +196,14 @@ public sealed partial class LobbyViewModel : ObservableObject
     public bool HasParticipants => Participants.Count > 0;
 
     /// <summary>The header button: "Lobby" when closed, "Lobby · 2" with two people at the table.</summary>
-    public string ButtonText => !IsOpen ? "Abrir lobby" : Participants.Count == 0 ? "Lobby abierto" : $"Lobby · {Participants.Count}";
+    public string ButtonText => IsRoom
+        ? !IsOpen ? "Sala cerrada" : Participants.Count == 0 ? "Sala online" : $"Sala · {Participants.Count}"
+        : !IsOpen ? "Abrir lobby" : Participants.Count == 0 ? "Lobby abierto" : $"Lobby · {Participants.Count}";
 
     partial void OnIsOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(ButtonText));
+        OnPropertyChanged(nameof(CanChangeHostSeat));
         OnPropertyChanged(nameof(ShowLan));
         OnPropertyChanged(nameof(ShowOnline));
         GoOnlineCommand.NotifyCanExecuteChanged();

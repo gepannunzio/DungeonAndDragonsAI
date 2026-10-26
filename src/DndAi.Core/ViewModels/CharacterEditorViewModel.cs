@@ -172,7 +172,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     public CharacterEditorViewModel(int number, ICharacterGeneratorFactory generators, DiceRoller roller,
         Func<CampaignSettings> campaign, Func<IReadOnlyList<Character>> otherMembers, CharacterController controller)
     {
-        Number = number;
+        _number = number;
         _generators = generators;
         _roller = roller;
         _campaign = campaign;
@@ -242,12 +242,57 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         PropertyChanged += OnOwnPropertyChanged;
     }
 
-    public int Number { get; }
+    /// <summary>The place in the party; it moves when the host changes how many characters this PC makes.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Heading), nameof(TabLabel), nameof(RemoteHeading))]
+    private int _number;
 
     public string Heading => $"Personaje {Number}";
 
-    /// <summary>The tab label in the party bar: "1 · Bram".</summary>
-    public string TabLabel => string.IsNullOrWhiteSpace(Name) ? $"{Number} · Sin nombre" : $"{Number} · {Name.Trim()}";
+    /// <summary>The tab label in the party bar: "1 · Bram", or "3 · Lira (Ana)" for a player in the online room.</summary>
+    public string TabLabel =>
+        IsRemote ? (IsRemoteReady ? $"{Number} · {Name.Trim()} ({RemotePlayer})" : $"{Number} · {RemotePlayer} (armando)")
+        : string.IsNullOrWhiteSpace(Name) ? $"{Number} · Sin nombre" : $"{Number} · {Name.Trim()}";
+
+    /// <summary>The participant in the online room who makes this character in their own app; null for one made on this PC.</summary>
+    public string? RemoteId { get; private init; }
+
+    /// <summary>The name the participant joined the room with.</summary>
+    public string? RemotePlayer { get; private init; }
+
+    public bool IsRemote => RemoteId is not null;
+
+    /// <summary>The character the participant sent, exactly as the host accepted it.</summary>
+    public Character? RemoteCharacter { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TabLabel), nameof(RemoteTitle), nameof(RemoteDetail))]
+    private bool _isRemoteReady;
+
+    public string RemoteHeading => $"Personaje {Number} · lo juega {RemotePlayer}";
+
+    public string RemoteTitle => IsRemoteReady ? Name : $"{RemotePlayer} está armando su personaje";
+
+    public string RemoteDetail => IsRemoteReady
+        ? $"{RemotePlayer} lo armó en su app. Así queda su hoja; si quiere cambiar algo, lo corrige y lo manda de nuevo."
+        : $"Lo arma en su app, al nivel {Level}. Cuando lo mande, aparece acá.";
+
+    /// <summary>A party slot for a participant of the online room, who fills in their own sheet in their app.</summary>
+    public static CharacterEditorViewModel ForRemote(int number, string participantId, string player, ICharacterGeneratorFactory generators,
+        DiceRoller roller, Func<CampaignSettings> campaign) =>
+        new(number, generators, roller, campaign, () => [], CharacterController.Player) { RemoteId = participantId, RemotePlayer = player };
+
+    /// <summary>Shows the character the participant sent, or none while they are still making it.</summary>
+    public void ShowRemote(Character? character)
+    {
+        if (ReferenceEquals(character, RemoteCharacter))
+            return;
+        RemoteCharacter = character;
+        if (character is not null)
+            Load(character);
+        IsRemoteReady = character is not null;
+        OnPropertyChanged(nameof(RemoteDetail));
+    }
 
     public IReadOnlyList<RaceChoice> RaceOptions { get; }
 
@@ -416,7 +461,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
          nameof(NextStepLabel), nameof(Concept), nameof(HasRolls), nameof(TabLabel), nameof(SkillHint), nameof(SkillCountText), nameof(RaceBonusHint),
          nameof(ImprovementPoints), nameof(ImprovementPointsLeft), nameof(HasImprovements), nameof(ImprovementsHint),
          nameof(HasSubclass), nameof(SubclassLaterHint), nameof(SrdSubclassName), nameof(SrdSubclassSummary), nameof(SrdSubclassFeatures),
-         nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(UsesSrdSubclass)];
+         nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(UsesSrdSubclass),
+         nameof(Number), nameof(Heading), nameof(IsRemoteReady), nameof(RemoteHeading), nameof(RemoteTitle), nameof(RemoteDetail)];
 
     private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -838,7 +884,10 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OnSheetChanged();
     }
 
-    public Character ToCharacter()
+    /// <summary>The character as the sheet has it; for a participant of the room, the one they sent.</summary>
+    public Character ToCharacter() => RemoteCharacter ?? Build();
+
+    private Character Build()
     {
         var abilities = AbilityScores.Average;
         foreach (var ability in Abilities)

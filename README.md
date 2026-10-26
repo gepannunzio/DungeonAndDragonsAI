@@ -40,6 +40,17 @@ Para que se unan desde cualquier lugar, la mesa pasa por un **servidor de salas*
 4. Cada uno ve el chat, su hoja de papel con tiradas en un clic y una fila de dados; las tiradas las hace tu PC, para que nadie haga trampa. Si en su app está activada la voz, el DM les habla en su PC.
 5. Si a alguien se le corta, la app reconecta sola; si cierra la app, vuelve a unirse con la misma invitación y el mismo nombre y recupera su personaje. Si se corta tu conexión con el servidor, **Reconectar** te da una invitación nueva. **Cerrar lobby** termina la mesa para todos. Cada invitación es nueva: al volver a abrir el lobby cambia el código.
 
+#### Sala online antes de la campaña
+
+Para que cada uno arme su propio personaje, abrí la sala primero y después elegí la campaña:
+
+1. En la barra lateral tocá **Abrir sala online** (usa el mismo servidor de salas) y pasales la invitación con **Copiar**. Tus amigos se unen con **Unirse a una partida** y solo ponen su nombre; esperan en la sala hasta que elijas la campaña.
+2. **Campaña nueva**: mientras completás el formulario, cada jugador ve la hoja de creación paso a paso en su app, al nivel inicial que elegiste, y la arma a mano o le pide a Claude que la arme (Claude corre en tu PC). Cuando la manda, aparece como un personaje más en "Tu grupo" con el nombre del jugador. "Personajes de esta PC" son los tuyos y los compañeros del DM; los de la sala se suman. **Crear y empezar** espera a que todos hayan mandado su personaje, y cada uno arranca jugando el suyo. Si cambiás el nivel inicial, los personajes vuelven a sus jugadores para ajustarlos.
+3. **Campaña guardada**: cada jugador elige uno de los personajes libres. Si no queda ninguno, la app le pide que arme uno nuevo, al nivel del grupo; cuando lo manda, entra al grupo, la campaña lo guarda y el DM lo conoce con el próximo mensaje.
+4. Al salir de una campaña la sala sigue abierta y los jugadores vuelven a esperar; en el panel de la sala dentro de la campaña podés cambiar con qué personaje libre jugás vos. **Cerrar sala** (en la barra lateral o en ese panel) la termina para todos, y cerrar la app también.
+
+Tu PC revisa cada personaje que llega: nivel, puntos de vida y atributos posibles, nombres sin repetir y textos sin pedidos fuera del juego.
+
 El servidor no guarda la partida ni ve tu Claude: solo pasa mensajes entre tu app y las de tus amigos. El plan gratis de Cloudflare alcanza de sobra para una mesa.
 
 Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por campaña.

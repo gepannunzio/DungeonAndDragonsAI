@@ -88,7 +88,10 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
 
 /// <summary>
 /// What one participant's page gets on each refresh. <see cref="Rolls"/> are the latest rolls at the table, for everyone to
-/// watch; <see cref="PendingRolls"/> this participant's rolls that go to the DM with their next message.
+/// watch; <see cref="PendingRolls"/> this participant's rolls that go to the DM with their next message. In an online room,
+/// <see cref="Stage"/> says what the host is doing: waiting for a campaign, setting up a new one (every participant makes a
+/// character with <see cref="Settings"/>), or playing. <see cref="MustCreate"/> asks this participant for a character,
+/// <see cref="Submitted"/> is the one they sent, and <see cref="FreeSeats"/> the characters they can still pick.
 /// </summary>
 public sealed record LobbyView(
     long Revision,
@@ -104,7 +107,13 @@ public sealed record LobbyView(
     bool IsOpen,
     IReadOnlyList<LobbyDiceRoll>? Rolls = null,
     IReadOnlyList<string>? PendingRolls = null,
-    LobbyBoard? Board = null);
+    LobbyBoard? Board = null,
+    LobbyStage? Stage = null,
+    Campaigns.CampaignSettings? Settings = null,
+    bool MustCreate = false,
+    Character? Submitted = null,
+    IReadOnlyList<LobbySeatInfo>? FreeSeats = null,
+    bool CanGenerate = false);
 
 /// <summary>A roll the page offers with one click. <see cref="Expression"/> is sent back to the host, which rolls it.</summary>
 public sealed record LobbyRoll(string Name, string Label, string Expression, string Modifier, bool Proficient = false, string Detail = "");

@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
+using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
 
 namespace DndAi.Core.ViewModels;
@@ -9,9 +11,14 @@ namespace DndAi.Core.ViewModels;
 /// <summary>
 /// Someone else's table, joined from this app through the room server: the host's chat, this player's sheet, and the
 /// input. The DM runs on the host's PC; messages and rolls go to the host, who sends them to the DM with the next turn.
+/// In the host's online room the table also waits for the host to pick a campaign, lets this player make a character
+/// for a new one (or for a saved one with no character left for them), and pick one of a saved campaign's characters.
 /// </summary>
 public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable
 {
+    private readonly Notes.NotesStore? _notesStore;
+    private CampaignSettings? _creation;
+
     /// <summary>How long to wait between tries when the connection drops, before giving up.</summary>
     internal static readonly TimeSpan[] Backoff =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
@@ -39,13 +46,180 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _token = token;
         _reconnect = reconnect;
         _delay = delay ?? Task.Delay;
+        _notesStore = notes;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
+        _notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.TableKey(first.View.Title, first.View.Seat));
         Apply(first, speak: false);
-        Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.TableKey(first.View.Title, first.View.Seat));
     }
 
-    /// <summary>This player's own notes about the campaign, on the back of the sheet. They stay on this PC.</summary>
-    public Notes.NotesViewModel Notes { get; }
+    /// <summary>This player's own notes about the campaign, on the back of the sheet. They stay on this PC, one page per campaign and character.</summary>
+    [ObservableProperty]
+    private Notes.NotesViewModel _notes;
+
+    private string _notesKey = "";
+
+    /// <summary>In a room the campaign and the character change; each pair keeps its own notes.</summary>
+    private void UpdateNotes()
+    {
+        var key = Core.Notes.NotesStore.TableKey(Title, Seat);
+        if (key == _notesKey)
+            return;
+        var first = _notesKey.Length == 0;
+        _notesKey = key;
+        if (first)
+            return;
+        Notes.Flush();
+        Notes = new Notes.NotesViewModel(_notesStore, key);
+    }
+
+    /// <summary>Where the host's online room is; null at a table opened for one campaign, which is always playing.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWaiting), nameof(IsPlaying), nameof(ShowTable))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private LobbyStage? _stage;
+
+    /// <summary>The host has not picked a campaign yet.</summary>
+    public bool IsWaiting => Stage == LobbyStage.Waiting;
+
+    public bool IsPlaying => Stage is null or LobbyStage.Playing;
+
+    /// <summary>The host asks this player for a character: for the new campaign, or because no character is left for them.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTable), nameof(CreationIntro))]
+    private bool _mustCreate;
+
+    /// <summary>The free characters of the saved campaign the host opened, for this player to pick one.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsSeat), nameof(ShowTable))]
+    private IReadOnlyList<LobbySeatInfo> _freeSeats = [];
+
+    public bool NeedsSeat => FreeSeats.Count > 0 && Seat is null;
+
+    /// <summary>The chat and the board, once this player has a character in the campaign being played.</summary>
+    public bool ShowTable => IsPlaying && !MustCreate && !NeedsSeat;
+
+    /// <summary>This player's character sheet while they make one, filled in like the host's new campaign form.</summary>
+    [ObservableProperty]
+    private CharacterEditorViewModel? _editor;
+
+    /// <summary>The character this player sent, which the host has not seated yet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreationIntro))]
+    private Character? _submitted;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    private bool _isSubmitting;
+
+    /// <summary>Whether the host can have Claude make this player's character.</summary>
+    private bool _canGenerate;
+
+    public string CreationIntro =>
+        !MustCreate || _creation is not { } settings ? ""
+        : Submitted is { } sent
+            ? $"Mandaste a {sent.Name}. Si cambiás algo, mandalo de nuevo; el anfitrión ve siempre la última versión."
+        : Stage == LobbyStage.Creating
+            ? $"El anfitrión arma la campaña nueva, al nivel {settings.StartingLevel}. Armá tu personaje y mandáselo; entra al grupo cuando empiece la partida."
+            : $"No queda ningún personaje libre en esta campaña. Armá uno nuevo, al nivel {settings.StartingLevel}, y mandáselo al anfitrión para sumarte.";
+
+    /// <summary>Keeps the character being made in step with what the host asks for.</summary>
+    private void UpdateCreation(LobbyView view)
+    {
+        _canGenerate = view.CanGenerate;
+        Submitted = view.Submitted;
+        if (!view.MustCreate || view.Settings is not { } settings)
+        {
+            _creation = null;
+            Editor = null;
+            return;
+        }
+        var levelChanged = _creation is { } before && before.StartingLevel != settings.StartingLevel;
+        _creation = settings;
+        if (Editor is null)
+        {
+            Editor = new CharacterEditorViewModel(1, new HostGenerators(this), new Dice.DiceRoller(), () => _creation ?? settings, () => [],
+                CharacterController.Player);
+            if (view.Submitted is { } sent)
+                Editor.Load(sent);
+        }
+        else if (levelChanged)
+        {
+            Editor.OnLevelChanged();
+        }
+    }
+
+    private bool CanSubmit() => !IsSubmitting && !IsEnded;
+
+    /// <summary>Sends the character to the host, who checks it the same way and adds it to the party.</summary>
+    [RelayCommand(CanExecute = nameof(CanSubmit))]
+    private async Task SubmitAsync()
+    {
+        if (Editor is not { } editor)
+            return;
+        var character = editor.ToCharacter();
+        if (character.Validate() is { Count: > 0 } problems)
+        {
+            Notice = problems[0];
+            return;
+        }
+        IsSubmitting = true;
+        Notice = null;
+        try
+        {
+            await _lobby.SubmitCharacterAsync(_token, character, _stop.Token);
+        }
+        catch (LobbyException ex)
+        {
+            Notice = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            IsSubmitting = false;
+        }
+    }
+
+    /// <summary>Takes one of the free characters of the saved campaign.</summary>
+    [RelayCommand]
+    private async Task ChooseSeatAsync(LobbySeatInfo? seat)
+    {
+        if (seat is null || IsEnded)
+            return;
+        Notice = null;
+        try
+        {
+            await _lobby.ChooseSeatAsync(_token, seat.Name, _stop.Token);
+        }
+        catch (LobbyException ex)
+        {
+            Notice = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>Claude makes this player's character on the host's PC, which has it; this app needs no Claude of its own.</summary>
+    private sealed class HostGenerators(RemoteTableViewModel table) : ICharacterGeneratorFactory, ICharacterGenerator
+    {
+        public GeneratorAvailability CreateGenerator() => table._canGenerate
+            ? new(this, null)
+            : new(null, "El anfitrión no tiene a Claude listo para crear personajes. Armalo paso a paso.");
+
+        public async Task<Character> GenerateAsync(CharacterRequest request, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return await table._lobby.GenerateAsync(table._token, request.Concept, table._stop.Token);
+            }
+            catch (LobbyException ex)
+            {
+                throw new DmModelException(ex.Message, ex);
+            }
+        }
+    }
 
     public NarratorViewModel Narrator { get; }
 
@@ -81,7 +255,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>The character this player plays, if the table has characters to pick.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InputPrompt))]
+    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(NeedsSeat), nameof(ShowTable))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private string? _seat;
 
     public ObservableCollection<ChatEntry> Entries { get; } = [];
@@ -113,7 +288,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>The table is gone for this player (kicked, closed, or no connection); only going back is left.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RollFromSheetCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RollFromSheetCommand), nameof(SubmitCommand))]
     private bool _isEnded;
 
     [ObservableProperty]
@@ -197,6 +372,11 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Title = view.Title;
         You = view.You;
         Seat = view.Seat;
+        Stage = view.Stage;
+        FreeSeats = view.FreeSeats ?? [];
+        UpdateCreation(view);
+        MustCreate = view.MustCreate;
+        UpdateNotes();
         DmBusy = view.DmBusy;
         HostStatus = view.Status;
         Players = string.Join(" · ", view.Players);
@@ -254,7 +434,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     }
 
     /// <summary>A message, or just the rolls made since the last one.</summary>
-    private bool CanSend() => !IsEnded && !IsSending && (!string.IsNullOrWhiteSpace(Input) || HasPendingRolls);
+    private bool CanSend() => !IsEnded && !IsSending && IsPlaying && (Stage is null || Seat is not null) && (!string.IsNullOrWhiteSpace(Input) || HasPendingRolls);
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()

@@ -21,6 +21,12 @@ public static class LobbyRpc
     /// <summary>The room server takes frames up to about 1 MB; older lines are left out of a view that would not fit.</summary>
     public const int MaxAnswerChars = 600_000;
 
+    /// <summary>The room server drops a player's frame over 32 KB; a request is checked against this before it goes.</summary>
+    public const int MaxRequestChars = 30_000;
+
+    /// <summary>How long a player waits for Claude to make their character on the host's PC.</summary>
+    public static readonly TimeSpan GenerateTimeout = TimeSpan.FromMinutes(5);
+
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
@@ -53,6 +59,9 @@ public static class LobbyRpc
                 "say" => Line(id, host.Say(body.Token, body.Text)),
                 "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal)),
                 "leave" => Leave(id, host, body.Token),
+                "seat" => Line(id, host.ChooseSeat(body.Token, body.Seat)),
+                "character" => Line(id, host.SubmitCharacter(body.Token, body.Character)),
+                "generate" => Generated(id, await host.GenerateAsync(body.Token, body.Text, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
         }
@@ -70,6 +79,9 @@ public static class LobbyRpc
 
     private static string Rolled(int id, LobbyResult result) =>
         result.Ok ? Result(id, new RollAnswer(result.Line, result.Roll)) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string Generated(int id, LobbyGenerated result) =>
+        result.Character is { } character ? Result(id, character) : Error(id, result.Error, gone: result.Error == GoneError);
 
     private static string Leave(int id, LobbyHost host, string? token)
     {
@@ -117,7 +129,8 @@ public static class LobbyRpc
         string? Expression,
         string? Label,
         long? Since,
-        Dice.RollMode? Mode = null);
+        Dice.RollMode? Mode = null,
+        Character? Character = null);
 
     private sealed record JoinAnswer(string Token);
 
@@ -147,6 +160,15 @@ public interface IRemoteLobby : IAsyncDisposable
         CancellationToken cancellationToken = default);
 
     Task LeaveAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>In a room, plays one of the free characters of the campaign the host opened.</summary>
+    Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default);
+
+    /// <summary>In a room, sends the character this player made, for a new campaign or to join a saved one.</summary>
+    Task SubmitCharacterAsync(string token, Character character, CancellationToken cancellationToken = default);
+
+    /// <summary>In a room, has Claude make a character on the host's PC from this player's idea. It can take minutes.</summary>
+    Task<Character> GenerateAsync(string token, string concept, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Connects to the table an invite points to.</summary>
@@ -203,6 +225,21 @@ public sealed class RelayRemoteLobby : IRemoteLobby
 
     public async Task LeaveAsync(string token, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "leave", ["token"] = token }, CallTimeout, cancellationToken);
+
+    public async Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "seat", ["token"] = token, ["seat"] = seat }, CallTimeout, cancellationToken);
+
+    public async Task SubmitCharacterAsync(string token, Character character, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject { ["op"] = "character", ["token"] = token, ["character"] = JsonSerializer.SerializeToNode(character, LobbyRpc.Json) };
+        if (request.ToJsonString().Length > LobbyRpc.MaxRequestChars)
+            throw new LobbyException("El personaje tiene demasiado texto para mandarlo. Acortá la historia o los rasgos.");
+        await _client.CallAsync(request, CallTimeout, cancellationToken);
+    }
+
+    public async Task<Character> GenerateAsync(string token, string concept, CancellationToken cancellationToken = default) =>
+        Read<Character>(await _client.CallAsync(new JsonObject { ["op"] = "generate", ["token"] = token, ["text"] = concept },
+            LobbyRpc.GenerateTimeout, cancellationToken));
 
     private static T Read<T>(JsonNode? result)
     {
