@@ -57,6 +57,8 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .entry.queued { opacity: .6; border-style: dashed; }
 .entry p { margin: 0 0 8px; } .entry p:last-child { margin: 0; }
 .entry code { background: var(--raised); padding: 1px 4px; border-radius: 3px; }
+#ambience { padding: 6px 20px; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); }
+#ambience a { color: inherit; margin-left: 8px; }
 #status { padding: 0 20px 6px; color: var(--muted); font-size: 14px; min-height: 1.4em; }
 #composer { border-top: 1px solid var(--line); padding: 10px 16px 14px; background: var(--panel); }
 #prompt { margin-bottom: 6px; }
@@ -184,6 +186,7 @@ h3.lab { margin: 14px 0 4px; }
   <main id="main" class="chat">
     <section id="chatPane">
       <div id="board" class="hidden"><div id="boardHead"></div><div id="initiative"></div><div id="map"></div><div id="boardNote"></div></div>
+      <div id="ambience" class="hidden"><span id="ambienceName"></span><a id="ambienceLink" target="_blank" rel="noopener noreferrer">Buscar música en YouTube</a></div>
       <div id="log" aria-live="polite"></div>
       <div id="status"></div>
       <div id="composer">
@@ -374,6 +377,16 @@ h3.lab { margin: 14px 0 4px; }
     showRolls(v.rolls || []);
     dmBusy = v.dmBusy;
     renderBoard(v.board || null);
+    renderAmbience(v.ambience || null);
+  }
+
+  // ---- The scene's mood, with a YouTube search for music to play alongside ----
+  function renderAmbience(a) {
+    var show = !!(a && a.youTube && a.youTube.indexOf("https://www.youtube.com/results?") === 0);
+    $("ambience").classList.toggle("hidden", !show);
+    if (!show) return;
+    $("ambienceName").textContent = "🎵 Ambiente: " + a.name;
+    $("ambienceLink").href = a.youTube;
   }
 
   // ---- Combat board: the host's map; this player moves their own token on its turn ----

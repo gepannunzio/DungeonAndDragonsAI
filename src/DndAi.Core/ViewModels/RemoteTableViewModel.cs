@@ -34,7 +34,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <param name="reconnect">Opens a new connection to the same table when the old one drops.</param>
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
         NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
-        Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null)
+        Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null, AmbienceViewModel? ambience = null)
     {
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
@@ -48,6 +48,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _delay = delay ?? Task.Delay;
         _notesStore = notes;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
+        Ambience = ambience ?? new AmbienceViewModel(null, null, null);
         _notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.TableKey(first.View.Title, first.View.Seat));
         Apply(first, speak: false);
     }
@@ -240,6 +241,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     public NarratorViewModel Narrator { get; }
 
+    /// <summary>The music of the mood the host's DM set, played on this PC.</summary>
+    public AmbienceViewModel Ambience { get; }
+
     /// <summary>The combat board, as in the host's app.</summary>
     public CombatBoardViewModel Board { get; }
 
@@ -380,6 +384,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = notice;
         DmBusy = false;
         IsEnded = true;
+        Ambience.Stop();
     }
 
     private void Apply(RemoteState state, bool speak)
@@ -404,6 +409,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         RollFeed.Show(view.Rolls);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
+        _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");
     }
@@ -532,6 +538,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _stop.Cancel();
         IsEnded = true;
         Narrator.StopCommand.Execute(null);
+        Ambience.Stop();
         await _lobby.DisposeAsync();
     }
 }

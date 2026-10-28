@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Threading;
+using DndAi.Core.Ambience;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
@@ -43,10 +44,13 @@ public partial class App : Application
         var imageEngine = new ImageEngineInstaller(StableDiffusion.DefaultDirectory, new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
         var images = new StableDiffusionGenerator(imageEngine, new ClaudeCliRunner());
 
+        // The scene's music: free tracks downloaded the first time each one plays.
+        var ambience = new AmbienceInstaller(AmbienceInstaller.DefaultDirectory, http);
+
         // Playing from afar: the room server the host deployed (relay/), set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
             images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null,
-            manuals: new ManualLibrary(rules.Manuals));
+            manuals: new ManualLibrary(rules.Manuals), ambienceSource: ambience, music: new MusicPlayer());
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

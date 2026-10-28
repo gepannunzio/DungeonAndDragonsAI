@@ -24,6 +24,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Func<string?, string?> _findClaude;
     private readonly Action<Appearance> _applyAppearance;
     private readonly ISpeaker? _speaker;
+    private readonly Ambience.IAmbienceSource? _ambienceSource;
+    private readonly Ambience.IMusicPlayer? _music;
     private readonly IImageGenerator? _images;
     private readonly string _imagesRoot;
     private readonly Lobby.LobbyRelayFactory? _lobbyRelays;
@@ -46,9 +48,13 @@ public sealed partial class MainViewModel : ObservableObject
         Lobby.LobbyRelayFactory? lobbyRelays = null,
         Lobby.RemoteLobbyConnector? remoteLobbies = null,
         string? notesRoot = null,
-        ManualLibrary? manuals = null)
+        ManualLibrary? manuals = null,
+        Ambience.IAmbienceSource? ambienceSource = null,
+        Ambience.IMusicPlayer? music = null)
     {
         _manuals = manuals;
+        _ambienceSource = ambienceSource;
+        _music = music;
         _notes = new Notes.NotesStore(notesRoot ?? Notes.NotesStore.DefaultRoot);
         _store = store;
         _campaignFactory = campaignFactory;
@@ -167,7 +173,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (CurrentPage is JoinGameViewModel or RemoteTableViewModel)
             return;
-        var join = new JoinGameViewModel(_remoteLobbies, _settings, () => new NarratorViewModel(_speaker, _settings.Load), _notes);
+        var join = new JoinGameViewModel(_remoteLobbies, _settings, () => new NarratorViewModel(_speaker, _settings.Load), _notes,
+            () => new AmbienceViewModel(_ambienceSource, _music, _settings));
         join.Joined += table =>
         {
             table.Left += () =>
@@ -273,7 +280,8 @@ public sealed partial class MainViewModel : ObservableObject
         var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
             lobbyRelays: _lobbyRelays, notes: _notes,
-            room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c)) { Input = input };
+            room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c),
+            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings)) { Input = input };
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

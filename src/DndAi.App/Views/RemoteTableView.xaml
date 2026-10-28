@@ -58,6 +58,9 @@
                        Text="{Binding Status, TargetNullValue='🔊 El DM está hablando...'}" />
         </DockPanel>
 
+        <!-- The scene's music, as the host's DM set it, played on this PC -->
+        <views:AmbienceBar DockPanel.Dock="Bottom" Margin="0,8,0,0" DataContext="{Binding Ambience}" />
+
         <!-- What this side has to say: connection problems, a refused message -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0"
                    Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">

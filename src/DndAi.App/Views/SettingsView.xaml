@@ -103,6 +103,17 @@
             <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
                        Text="La voz se arma en tu PC, gratis y sin internet. Las voces «natural» (Supertonic) suenan mucho mejor y comparten un modelo de unos 130 MB que se baja la primera vez. Las «básica» (Piper) son más livianas y robóticas." />
 
+            <TextBlock Text="LA MÚSICA DE LA ESCENA" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
+            <CheckBox Content="Poner música según el ambiente que marca el DM" IsChecked="{Binding AmbienceEnabled}" FontSize="14" />
+            <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Text="Música libre (dominio público) que se baja la primera vez que suena. Si preferís la tuya, la barra de música del chat tiene una búsqueda en YouTube." />
+            <Label>
+                <TextBlock>
+                    <Run Text="Volumen: " /><Run Text="{Binding AmbienceVolumeText, Mode=OneWay}" />
+                </TextBlock>
+            </Label>
+            <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding AmbienceVolume}" Margin="0,8,0,0" MaxWidth="320" HorizontalAlignment="Left" Width="320" />
+
             <TextBlock Text="LAS IMÁGENES DEL DM" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
             <StackPanel Visibility="{Binding HasImages, Converter={StaticResource BoolToVisibility}}">
                 <CheckBox Content="Dibujar sola cada imagen que muestra el DM" IsChecked="{Binding ImagesEnabled}" FontSize="14" />

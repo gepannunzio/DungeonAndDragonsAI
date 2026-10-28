@@ -519,7 +519,7 @@ public sealed class LobbyHost
                 queued, _snapshot.DmBusy, _snapshot.Status, players, !_closed,
                 _rolls.ToList(), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList(), _snapshot.Board,
                 IsRoom ? _stage : null, mustCreate ? _settings! with { Premise = "" } : null, mustCreate, participant.Submitted,
-                freeSeats is { Count: > 0 } ? freeSeats : null, mustCreate && Generator is not null);
+                freeSeats is { Count: > 0 } ? freeSeats : null, mustCreate && Generator is not null, _snapshot.Ambience);
         }
     }
 
