@@ -467,6 +467,34 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return Task.CompletedTask;
     }
 
+    public Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.ChooseSeat(token, seat);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public Task SubmitCharacterAsync(string token, Character character, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.SubmitCharacter(token, character);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public async Task<Character> GenerateAsync(string token, string concept, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = await Host.GenerateAsync(token, concept, cancellationToken);
+        return result.Character ?? throw new LobbyException(result.Error!);
+    }
+
+    public async Task<GearSuggestion> SuggestGearAsync(string token, string concept, Character draft, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = await Host.SuggestGearAsync(token, concept, draft, cancellationToken);
+        return result.Gear ?? throw new LobbyException(result.Error!);
+    }
+
     public ValueTask DisposeAsync()
     {
         Disposed = true;

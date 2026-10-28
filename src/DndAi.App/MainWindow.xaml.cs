@@ -30,6 +30,20 @@ public partial class MainWindow : Window
 
     private void OnOpenMenu(object sender, RoutedEventArgs e) => ViewModel.OpenCampaignCommand.Execute(Selected);
 
+    private void OnCopyRoomInvite(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Room.OnlineLink is not { Length: > 0 } link)
+            return;
+        try
+        {
+            Clipboard.SetText(link);
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // Another program is holding the clipboard; the invite is still there to select and copy by hand.
+        }
+    }
+
     private void OnDeleteMenu(object sender, RoutedEventArgs e) => ConfirmDelete();
 
     private void ConfirmDelete()

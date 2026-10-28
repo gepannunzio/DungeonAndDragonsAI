@@ -154,6 +154,7 @@ public static partial class SheetBlock
                 + $"death_saves {c.DeathSaveSuccesses} successes / {c.DeathSaveFailures} failures, inspiration {(c.Inspiration ? "yes" : "no")}, xp {c.Experience}, "
                 + $"coins {coins.Copper} cp {coins.Silver} sp {coins.Electrum} ep {coins.Gold} gp {coins.Platinum} pp. "
                 + $"Equipment: {(string.IsNullOrWhiteSpace(c.Equipment) ? "none" : c.Equipment.Replace("\n", ", ").Trim())}"
+                + (c.Spells.Count > 0 ? $" | spells: {SrdSpells.DmText(c.Spells)}" : "")
                 + (hasPortrait is not null && !hasPortrait(c) ? " | portrait: none" : "");
         });
         return "[App note, not written by the player: the party's sheets as the players see them now. "

@@ -88,7 +88,10 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
 
 /// <summary>
 /// What one participant's page gets on each refresh. <see cref="Rolls"/> are the latest rolls at the table, for everyone to
-/// watch; <see cref="PendingRolls"/> this participant's rolls that go to the DM with their next message.
+/// watch; <see cref="PendingRolls"/> this participant's rolls that go to the DM with their next message. In an online room,
+/// <see cref="Stage"/> says what the host is doing: waiting for a campaign, setting up a new one (every participant makes a
+/// character with <see cref="Settings"/>), or playing. <see cref="MustCreate"/> asks this participant for a character,
+/// <see cref="Submitted"/> is the one they sent, and <see cref="FreeSeats"/> the characters they can still pick.
 /// </summary>
 public sealed record LobbyView(
     long Revision,
@@ -104,7 +107,13 @@ public sealed record LobbyView(
     bool IsOpen,
     IReadOnlyList<LobbyDiceRoll>? Rolls = null,
     IReadOnlyList<string>? PendingRolls = null,
-    LobbyBoard? Board = null);
+    LobbyBoard? Board = null,
+    LobbyStage? Stage = null,
+    Campaigns.CampaignSettings? Settings = null,
+    bool MustCreate = false,
+    Character? Submitted = null,
+    IReadOnlyList<LobbySeatInfo>? FreeSeats = null,
+    bool CanGenerate = false);
 
 /// <summary>A roll the page offers with one click. <see cref="Expression"/> is sent back to the host, which rolls it.</summary>
 public sealed record LobbyRoll(string Name, string Label, string Expression, string Modifier, bool Proficient = false, string Detail = "");
@@ -144,7 +153,8 @@ public sealed record LobbySheet(
     string Ideals,
     string Bonds,
     string Flaws,
-    string Backstory)
+    string Backstory,
+    IReadOnlyList<string>? Spells = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -155,7 +165,7 @@ public sealed record LobbySheet(
         s.SavingThrows.Select(Roll).ToList(),
         s.Skills.Select(Roll).ToList(),
         s.Attacks.Select(a => new LobbyAttack(a.Name, a.Notes, Roll(a.Hit), Roll(a.Damage), a.DamageText)).ToList(),
-        s.Equipment, s.Coins, s.Features, s.PersonalityTraits, s.Ideals, s.Bonds, s.Flaws, s.Backstory);
+        s.Equipment, s.Coins, s.Features, s.PersonalityTraits, s.Ideals, s.Bonds, s.Flaws, s.Backstory, s.Spells);
 
     private static LobbyRoll Roll(SheetRoll r) =>
         new(r.Name, r.Label, r.Expression.ToString(), r.ModifierText, r.Proficient, r.Detail);

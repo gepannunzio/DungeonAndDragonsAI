@@ -76,7 +76,50 @@
             <Button DockPanel.Dock="Top" Content="+ Nueva campaña" Style="{StaticResource PrimaryButton}"
                     Command="{Binding NewCampaignCommand}" Margin="0,0,0,8" />
             <Button DockPanel.Dock="Top" Content="Unirse a una partida" Style="{StaticResource SecondaryButton}"
-                    Command="{Binding JoinGameCommand}" Margin="0,0,0,20" ToolTip="Jugar en la mesa de un amigo con la invitación que te pasó" />
+                    Command="{Binding JoinGameCommand}" Margin="0,0,0,12" ToolTip="Jugar en la mesa de un amigo con la invitación que te pasó" />
+
+            <!-- The online room: opened before picking a campaign, it follows whatever campaign is open -->
+            <Border DockPanel.Dock="Top" DataContext="{Binding Room}" Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,20"
+                    Visibility="{Binding CanShareOnline, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="SALA ONLINE" Style="{StaticResource CaptionText}" />
+                    <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                        <TextBlock Text="Abrila antes de elegir la campaña: tus amigos entran desde su app y arman su personaje o eligen uno."
+                                   TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" />
+                        <Button Content="Abrir sala online" Style="{StaticResource SecondaryButton}" Command="{Binding OpenCommand}" Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource NoticeBrush}"
+                                   Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel Margin="0,6,0,0" Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Right" Content="Copiar" Padding="8,4" Margin="6,0,0,0" Click="OnCopyRoomInvite"
+                                    ToolTip="Copiar la invitación para pasársela a tus amigos" />
+                            <TextBox Text="{Binding OnlineLink, Mode=OneWay}" IsReadOnly="True" FontSize="12" Padding="6,4" VerticalContentAlignment="Center" />
+                        </DockPanel>
+                        <Button Content="Reconectar" Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Command="{Binding GoOnlineCommand}"
+                                Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        <TextBlock Text="{Binding OnlineStatus}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0" Foreground="{DynamicResource MutedTextBrush}"
+                                   Visibility="{Binding OnlineStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                        <TextBlock Text="Nadie entró todavía." FontSize="12" Margin="0,8,0,0" Foreground="{DynamicResource MutedTextBrush}"
+                                   Visibility="{Binding HasParticipants, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        <ItemsControl ItemsSource="{Binding Participants}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2">
+                                        <Button DockPanel.Dock="Right" Content="Sacar" Style="{StaticResource ChipButton}" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.KickCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="Cerrar sala" Margin="0,10,0,0" Padding="10,4" HorizontalAlignment="Left" Command="{Binding CloseCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
             <Button DockPanel.Dock="Bottom" Content="Configuración" Command="{Binding ShowSettingsCommand}" Margin="0,12,0,0" />
             <TextBlock DockPanel.Dock="Bottom" Margin="4,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
                        Text="{Binding SetupProblem}"

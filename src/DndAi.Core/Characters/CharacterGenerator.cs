@@ -15,6 +15,9 @@ public sealed record CharacterRequest(CampaignSettings Campaign, string Concept,
 public interface ICharacterGenerator
 {
     Task<Character> GenerateAsync(CharacterRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Equipment and spells for the character being made, from the player's idea, background and story.</summary>
+    Task<GearSuggestion> SuggestGearAsync(GearRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The prompt, JSON schema and parsing shared by both engines.</summary>
@@ -23,9 +26,11 @@ public static class CharacterPrompt
     public const string SystemPrompt =
         "You create player characters for Dungeons & Dragons 5th Edition using only the races, classes and skills of the System Reference Document. " +
         "Build a legal, effective character for the requested level: assign the standard array (15, 14, 13, 12, 10, 8) to the abilities that suit the class, " +
-        "then add the racial ability score increases. Pick the class's skill proficiencies plus two from a background. " +
-        "Give starting equipment as a short list and an armor class that matches it. " +
+        "then add the racial ability score increases, and stop there: the app adds the ability score improvements of higher levels itself. Pick the class's skill proficiencies plus two from a background. " +
+        "Give equipment as a short list that fits the level (a seasoned adventurer carries better gear and more supplies than a beginner); the app works out the armor class from the armor in it. " +
+        "Pick the cantrips and spells a character of that class and level knows or has prepared, from the class's SRD spell list, by their English names. " +
         "Keep the backstory to three to five sentences with a hook the Dungeon Master can use. " +
+        "Leave subclass empty for the class's SRD subclass; when the player's concept fits another subclass of the 2014 Player's Handbook better, write its English name (for example Battle Master or School of Illusion). " +
         "Pick an alignment that fits, and write one or two short sentences each for personality traits, ideals, bonds and flaws. " +
         "Write the name in a style that fits the setting, and the background, equipment and backstory in the language you are told. " +
         "Answer only with the JSON object.";
@@ -42,6 +47,8 @@ public static class CharacterPrompt
         var s = request.Campaign;
         var sb = new StringBuilder();
         sb.AppendLine($"Create a level {s.StartingLevel} character for the campaign \"{s.Name}\".");
+        if (s.StartingLevel > 1)
+            sb.AppendLine($"The backstory should explain how they reached level {s.StartingLevel}. The app adds the class features, spell slots and ability score improvements for that level.");
         if (!string.IsNullOrWhiteSpace(s.Premise))
             sb.AppendLine($"Campaign premise: {s.Premise.Trim()}");
         sb.AppendLine($"Tone: {s.Tone}. Difficulty: {s.Difficulty}.");
@@ -78,6 +85,7 @@ public static class CharacterPrompt
                 ["name"] = new JsonObject { ["type"] = "string" },
                 ["race"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Races.Select(r => r.Id)) },
                 ["class"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Classes.Select(c => c.Id)) },
+                ["subclass"] = new JsonObject { ["type"] = "string" },
                 ["background"] = new JsonObject { ["type"] = "string" },
                 ["abilities"] = new JsonObject
                 {
@@ -86,9 +94,10 @@ public static class CharacterPrompt
                     ["required"] = Enum(Enum<Ability>().Select(Key)),
                     ["additionalProperties"] = false,
                 },
-                ["armor_class"] = new JsonObject { ["type"] = "integer", ["minimum"] = 8, ["maximum"] = 22 },
                 ["skills"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Skills.Select(k => k.Id)) } },
                 ["equipment"] = new JsonObject { ["type"] = "string" },
+                ["cantrips"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
+                ["spells"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
                 ["backstory"] = new JsonObject { ["type"] = "string" },
                 ["alignment"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Alignments.Select(a => a.Id)) },
                 ["personality_traits"] = new JsonObject { ["type"] = "string" },
@@ -96,7 +105,7 @@ public static class CharacterPrompt
                 ["bonds"] = new JsonObject { ["type"] = "string" },
                 ["flaws"] = new JsonObject { ["type"] = "string" },
             },
-            ["required"] = Enum(["name", "race", "class", "background", "abilities", "armor_class", "skills", "equipment", "backstory",
+            ["required"] = Enum(["name", "race", "class", "subclass", "background", "abilities", "skills", "equipment", "cantrips", "spells", "backstory",
                 "alignment", "personality_traits", "ideals", "bonds", "flaws"]),
             ["additionalProperties"] = false,
         };
@@ -127,10 +136,26 @@ public static class CharacterPrompt
             var skills = root.TryGetProperty("skills", out var list) && list.ValueKind == JsonValueKind.Array
                 ? list.EnumerateArray().Select(s => s.GetString()).Where(s => Srd5e.SkillById(s) is not null).Select(s => s!).Distinct().Take(cls.SkillChoices + 2).ToList()
                 : [];
-            var level = request.Campaign.StartingLevel;
+            var level = Math.Clamp(request.Campaign.StartingLevel, 1, 20);
+            var srdSubclass = ClassProgression.SrdSubclass(cls.Id);
+            var writtenSubclass = Text("subclass");
+            var subclass = srdSubclass is null || level < srdSubclass.Level ? ""
+                : ClassProgression.SubclassName(cls.Id, writtenSubclass.Length > 60 ? writtenSubclass[..60] : writtenSubclass);
+            var improvements = ClassProgression.DistributeImprovements(abilities, ClassProgression.AbilityPriority(cls.Id),
+                2 * ClassProgression.AbilityScoreImprovements(cls.Id, level));
+            foreach (var ability in Enum<Ability>())
+                abilities = abilities.With(ability, abilities[ability] + improvements[ability]);
             var name = Text("name");
             if (name.Length == 0)
                 throw new FormatException("name");
+            var equipment = Text("equipment");
+            var cantrips = SrdSpells.Cantrips(cls.Id, level) > 0 ? SrdSpells.ForClass(cls.Id, 0) : [];
+            var leveled = Enumerable.Range(1, SrdSpells.MaxSpellLevel(cls.Id, level)).SelectMany(l => SrdSpells.ForClass(cls.Id, l)).ToList();
+            List<string> spells =
+            [
+                .. GearPrompt.PickSpells(root, "cantrips", cantrips, SrdSpells.Cantrips(cls.Id, level)),
+                .. GearPrompt.PickSpells(root, "spells", leveled, SrdSpells.SpellsToPick(cls.Id, level, abilities)),
+            ];
 
             return new Character
             {
@@ -138,13 +163,16 @@ public static class CharacterPrompt
                 Race = race.Id,
                 Class = cls.Id,
                 Level = level,
+                Subclass = subclass,
+                Experience = Srd5e.ExperienceAtLevel(level),
                 Background = Text("background"),
                 Abilities = abilities,
-                MaxHitPoints = Srd5e.SuggestedHitPoints(cls.Id, level, abilities.Constitution),
-                ArmorClass = root.TryGetProperty("armor_class", out var ac) && ac.TryGetInt32(out var acValue) ? Math.Clamp(acValue, 8, 22) : 10 + abilities.ModifierOf(Ability.Dexterity),
+                MaxHitPoints = Srd5e.SuggestedHitPoints(cls.Id, level, abilities.Constitution, subclass),
+                ArmorClass = StartingGear.ArmorClass(cls.Id, subclass, level, abilities, equipment).ArmorClass,
                 Speed = race.Speed,
                 SkillProficiencies = skills,
-                Equipment = Text("equipment"),
+                Equipment = equipment,
+                Spells = spells,
                 Backstory = Text("backstory"),
                 Controller = request.Controller,
                 // Older replies may lack these; the sheet just leaves them blank.
@@ -153,7 +181,7 @@ public static class CharacterPrompt
                 Ideals = Text("ideals"),
                 Bonds = Text("bonds"),
                 Flaws = Text("flaws"),
-                Features = Srd5e.DefaultFeatures(race.Id, cls.Id),
+                Features = Srd5e.DefaultFeatures(race.Id, cls.Id, level, subclass),
             };
         }
         catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
@@ -192,6 +220,15 @@ public sealed class ClaudeCodeCharacterGenerator : ICharacterGenerator
         return CharacterPrompt.Parse(StructuredOutput(result) ?? ClaudeCodeDungeonMaster.Parse(result).Text, request);
     }
 
+    public async Task<GearSuggestion> SuggestGearAsync(GearRequest request, CancellationToken cancellationToken = default)
+    {
+        GearPrompt.EnsureAllowed(request);
+        Directory.CreateDirectory(_workDirectory);
+        var cli = new ClaudeCliRequest(_executable, BuildArguments(GearPrompt.SystemPrompt, GearPrompt.Schema(request)), GearPrompt.UserPrompt(request), _workDirectory);
+        var result = await _runner.RunAsync(cli, cancellationToken);
+        return GearPrompt.Parse(StructuredOutput(result) ?? ClaudeCodeDungeonMaster.Parse(result).Text, request);
+    }
+
     /// <summary>The <c>structured_output</c> of a successful run, or null to fall back to the text result and its error handling.</summary>
     internal static string? StructuredOutput(ClaudeCliResult result)
     {
@@ -212,14 +249,16 @@ public sealed class ClaudeCodeCharacterGenerator : ICharacterGenerator
         }
     }
 
-    internal List<string> BuildArguments() =>
+    internal List<string> BuildArguments() => BuildArguments(CharacterPrompt.SystemPrompt, CharacterPrompt.Schema());
+
+    private List<string> BuildArguments(string systemPrompt, string schema) =>
     [
         "-p",
         "--output-format", "json",
         "--no-session-persistence",
-        "--system-prompt", CharacterPrompt.SystemPrompt,
+        "--system-prompt", systemPrompt,
         "--model", _model,
-        "--json-schema", CharacterPrompt.Schema(),
+        "--json-schema", schema,
         // No tools: the answer is the JSON alone. Structured output itself takes a turn.
         "--tools", "",
         "--disallowedTools", ClaudeCodeDungeonMaster.DeniedTools,
@@ -250,5 +289,15 @@ public sealed class ApiCharacterGenerator : ICharacterGenerator
             throw new DmModelException("Claude no quiso crear ese personaje. Probá con otra idea.");
         var text = string.Concat(response.Content.Where(b => b.Kind == BlockKind.Text).Select(b => b.Text));
         return CharacterPrompt.Parse(text, request);
+    }
+
+    public async Task<GearSuggestion> SuggestGearAsync(GearRequest request, CancellationToken cancellationToken = default)
+    {
+        GearPrompt.EnsureAllowed(request);
+        var prompt = GearPrompt.UserPrompt(request) + "\n\nReply with one JSON object that follows this schema:\n" + GearPrompt.Schema(request);
+        var response = await _client.SendAsync(new DmModelRequest(GearPrompt.SystemPrompt, [StoredMessage.UserText(prompt)], []), cancellationToken);
+        if (response.StopReason == DmStopReason.Refusal)
+            throw new DmModelException("Claude no quiso sugerir ese equipo. Probá con otra idea.");
+        return GearPrompt.Parse(string.Concat(response.Content.Where(b => b.Kind == BlockKind.Text).Select(b => b.Text)), request);
     }
 }

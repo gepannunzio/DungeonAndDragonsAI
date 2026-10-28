@@ -3,11 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:DndAi.App.Views">
     <UserControl.Resources>
-        <!-- Shows one step's panel when it is the current step. -->
-        <Style x:Key="StepPanel" TargetType="StackPanel">
-            <Setter Property="Visibility" Value="Collapsed" />
-        </Style>
-
         <Style x:Key="MemberTab" TargetType="ListBoxItem">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="0,0,6,0" />
@@ -64,7 +59,7 @@
 
                 <UniformGrid Columns="3">
                     <StackPanel Margin="0,0,10,0">
-                        <Label Content="Personajes en el grupo" />
+                        <Label Content="{Binding PartySizeLabel}" />
                         <ComboBox ItemsSource="{Binding PartySizeOptions}" SelectedItem="{Binding PartySize}" />
                     </StackPanel>
                     <StackPanel Margin="5,0">
@@ -77,6 +72,9 @@
                                   ToolTip="Las de 2024 usan el SRD 5.2 y los manuales que importes en Configuración." />
                     </StackPanel>
                 </UniformGrid>
+
+                <TextBlock Text="{Binding RoomHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,12,0,0"
+                           Visibility="{Binding RoomHint, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
 
                 <ItemsControl ItemsSource="{Binding Errors}" Margin="0,14,0,0">
                     <ItemsControl.ItemTemplate>
@@ -117,9 +115,13 @@
                     <Button DockPanel.Dock="Right" Content="Cancelar" Command="{Binding CancelCommand}" Margin="10,0,0,0" />
                     <Button DockPanel.Dock="Right" Content="Volver" Command="{Binding BackCommand}" Margin="10,0,0,0" />
                     <ComboBox DockPanel.Dock="Right" Width="200" Margin="10,0,0,0" ToolTip="Quién maneja este personaje"
-                              DataContext="{Binding SelectedMember}" ItemsSource="{Binding ControllerOptions}" SelectedItem="{Binding Controller}" DisplayMemberPath="Label" />
+                              DataContext="{Binding SelectedMember}" ItemsSource="{Binding ControllerOptions}" SelectedItem="{Binding Controller}" DisplayMemberPath="Label"
+                              Visibility="{Binding IsRemote, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                     <Border />
                 </DockPanel>
+
+                <TextBlock DockPanel.Dock="Top" Text="{Binding RoomHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,10"
+                           Visibility="{Binding RoomHint, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
 
                 <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Errors}" Margin="0,10,0,0">
                     <ItemsControl.ItemTemplate>
@@ -129,535 +131,31 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- The paper -->
-                <Border DataContext="{Binding SelectedMember}" Background="{DynamicResource PaperBrush}" CornerRadius="3">
-                    <Border.Effect>
-                        <DropShadowEffect ShadowDepth="8" BlurRadius="26" Opacity="0.35" />
-                    </Border.Effect>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="340" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Rail of steps -->
-                        <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,0,1.5,0" Padding="10,16">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="{Binding Heading, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetMutedLabel}" Margin="10,0,0,8" />
-                                <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource SheetText}" Foreground="{DynamicResource InkMutedBrush}" Margin="10,8,6,0"
-                                           Text="Podés saltar entre pasos. Lo que elijas se escribe en la hoja de la derecha." />
-                                <ItemsControl ItemsSource="{Binding Steps}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button x:Name="Step" Style="{StaticResource RollButton}" Padding="8,6" Margin="0,0,0,2"
-                                                    Command="{Binding DataContext.GoToStepCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
-                                                <DockPanel>
-                                                    <Grid DockPanel.Dock="Left" Width="26" Height="26" Margin="0,0,10,0" VerticalAlignment="Top">
-                                                        <Ellipse x:Name="Circle" Stroke="{DynamicResource SoftRuleBrush}" StrokeThickness="1.5" />
-                                                        <TextBlock x:Name="Mark" Text="{Binding Number}" Style="{StaticResource SheetNumber}" FontSize="13"
-                                                                   Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" />
-                                                    </Grid>
-                                                    <StackPanel>
-                                                        <TextBlock x:Name="Title" Text="{Binding Title}" FontFamily="{DynamicResource LabelFont}" FontWeight="{DynamicResource LabelWeight}"
-                                                                   FontSize="13" Foreground="{DynamicResource InkMutedBrush}" Margin="0,4,0,0" />
-                                                        <TextBlock x:Name="Summary" Text="{Binding Summary}" Style="{StaticResource SheetHand}" FontSize="14"
-                                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Button>
-                                            <DataTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                    <Setter TargetName="Circle" Property="Fill" Value="{DynamicResource RuleBrush}" />
-                                                    <Setter TargetName="Circle" Property="Stroke" Value="{DynamicResource RuleBrush}" />
-                                                    <Setter TargetName="Mark" Property="Text" Value="✓" />
-                                                    <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource PaperBrush}" />
-                                                    <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource InkBrush}" />
-                                                    <Setter TargetName="Summary" Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Summary}" Value="">
-                                                    <Setter TargetName="Summary" Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                    <Setter TargetName="Step" Property="Background" Value="{DynamicResource PaperAltBrush}" />
-                                                    <Setter TargetName="Circle" Property="Fill" Value="{DynamicResource MarkBrush}" />
-                                                    <Setter TargetName="Circle" Property="Stroke" Value="{DynamicResource MarkBrush}" />
-                                                    <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource PaperBrush}" />
-                                                    <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource InkBrush}" />
-                                                </DataTrigger>
-                                            </DataTemplate.Triggers>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </DockPanel>
-                        </Border>
-
-                        <!-- The current step -->
-                        <DockPanel Grid.Column="1" Margin="26,20,26,16">
-                            <StackPanel DockPanel.Dock="Top" DataContext="{Binding CurrentStep}">
-                                <TextBlock Text="{Binding NumberText}" Style="{StaticResource SheetMutedLabel}" Foreground="{DynamicResource MarkBrush}" />
-                                <TextBlock Text="{Binding Heading}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="28"
-                                           Foreground="{DynamicResource InkBrush}" Margin="0,2,0,0" />
-                                <TextBlock Text="{Binding Intro}" Style="{StaticResource SheetText}" FontSize="15" Margin="0,6,0,10" MaxWidth="620" HorizontalAlignment="Left" />
+                <!-- The paper: this PC's characters are filled in here; another player's arrives from their app -->
+                <Grid>
+                    <views:CharacterEditorView DataContext="{Binding SelectedMember}" FinishLabel="Siguiente personaje"
+                                               FinishCommand="{Binding DataContext.NextMemberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               FinishVisible="{Binding DataContext.HasNextMember, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               ReviewHint="La hoja de la derecha es la que vas a tener en la partida. Cuando estés conforme, tocá «Crear y empezar» arriba."
+                                               Visibility="{Binding IsRemote, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                    <Border Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="32,26"
+                            Visibility="{Binding SelectedMember.IsRemote, Converter={StaticResource BoolToVisibility}}">
+                        <Border.Effect>
+                            <DropShadowEffect ShadowDepth="8" BlurRadius="26" Opacity="0.35" />
+                        </Border.Effect>
+                        <DockPanel DataContext="{Binding SelectedMember}">
+                            <StackPanel DockPanel.Dock="Top" MaxWidth="620" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding RemoteHeading, Converter={StaticResource UpperCase}}" Style="{StaticResource SheetMutedLabel}" Foreground="{DynamicResource MarkBrush}" />
+                                <TextBlock Text="{Binding RemoteTitle}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="28"
+                                           Foreground="{DynamicResource InkBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding RemoteDetail}" Style="{StaticResource SheetText}" FontSize="15" Margin="0,6,0,14" TextWrapping="Wrap" />
                             </StackPanel>
-
-                            <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                                <Button DockPanel.Dock="Right" Content="{Binding NextStepLabel}" Style="{StaticResource PaperPrimaryButton}" Margin="10,0,0,0"
-                                        Command="{Binding NextStepCommand}" Visibility="{Binding IsLastStep, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
-                                <Button DockPanel.Dock="Right" Content="Siguiente personaje" Style="{StaticResource PaperPrimaryButton}" Margin="10,0,0,0"
-                                        Command="{Binding DataContext.NextMemberCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                    <Button.Visibility>
-                                        <MultiBinding Converter="{StaticResource AllTrueToVisibility}">
-                                            <Binding Path="IsLastStep" />
-                                            <Binding Path="DataContext.HasNextMember" RelativeSource="{RelativeSource AncestorType=UserControl}" />
-                                        </MultiBinding>
-                                    </Button.Visibility>
-                                </Button>
-                                <Button DockPanel.Dock="Right" Content="Anterior" Style="{StaticResource PaperButton}" Padding="16,8"
-                                        Command="{Binding PreviousStepCommand}" Visibility="{Binding IsFirstStep, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
-                                <TextBlock Text="{Binding Status}" Style="{StaticResource SheetText}" FontSize="14" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" />
-                            </DockPanel>
-
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <Grid>
-                                    <!-- 1. Idea -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Idea">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <TextBlock Text="NOMBRE" Style="{StaticResource PaperCaption}" />
-                                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" FontSize="24" MaxWidth="460" HorizontalAlignment="Stretch" />
-                                        <TextBlock Text="LA IDEA, EN UNA FRASE (OPCIONAL)" Style="{StaticResource PaperCaption}" />
-                                        <TextBox Text="{Binding Concept, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}"
-                                                 ToolTip="Por ejemplo: un ex sargento que bebe de más y no perdona a los cobardes" />
-                                        <Border BorderBrush="{DynamicResource MarkBrush}" BorderThickness="3,0,0,0" Background="{DynamicResource PaperAltBrush}" Padding="14,10" Margin="0,18,0,0">
-                                            <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="Que Claude lo cree" Style="{StaticResource PaperPrimaryButton}" Margin="12,0,0,0"
-                                                        VerticalAlignment="Center" Command="{Binding GenerateCommand}" />
-                                                <TextBlock Style="{StaticResource SheetText}" FontSize="14" VerticalAlignment="Center"
-                                                           Text="Claude arma la hoja entera con tu idea (o inventa una si la dejás vacía). Después podés cambiar todo." />
-                                            </DockPanel>
-                                        </Border>
-                                    </StackPanel>
-
-                                    <!-- 2. Race -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Race">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <ListBox ItemsSource="{Binding RaceOptions}" SelectedItem="{Binding Race}" Style="{StaticResource CardList}" ItemContainerStyle="{StaticResource PaperCardItem}">
-                                            <ListBox.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <UniformGrid Columns="3" />
-                                                </ItemsPanelTemplate>
-                                            </ListBox.ItemsPanel>
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel>
-                                                        <TextBlock Text="{Binding Label}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="16"
-                                                                   Foreground="{DynamicResource InkBrush}" />
-                                                        <TextBlock Style="{StaticResource SheetMutedLabel}" Margin="0,3,0,6">
-                                                            <Run Text="{Binding Speed, Mode=OneWay, StringFormat='{}{0} PIES'}" /><Run Text="  ·  " /><Run Text="{Binding Bonuses, Mode=OneWay, Converter={StaticResource UpperCase}}" />
-                                                        </TextBlock>
-                                                        <ItemsControl ItemsSource="{Binding Traits}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" Margin="0,0,0,3" />
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </StackPanel>
-
-                                    <!-- 3. Class -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Class">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <ListBox ItemsSource="{Binding ClassOptions}" SelectedItem="{Binding Class}" Style="{StaticResource CardList}" ItemContainerStyle="{StaticResource PaperCardItem}">
-                                            <ListBox.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <UniformGrid Columns="4" />
-                                                </ItemsPanelTemplate>
-                                            </ListBox.ItemsPanel>
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding HitDie}" Style="{StaticResource SheetNumber}" FontSize="15" Foreground="{DynamicResource MarkBrush}" />
-                                                            <TextBlock Text="{Binding Label}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15"
-                                                                       Foreground="{DynamicResource InkBrush}" TextTrimming="CharacterEllipsis" />
-                                                        </DockPanel>
-                                                        <TextBlock Text="{Binding Summary}" Style="{StaticResource SheetText}" FontSize="13" Margin="0,4,0,6" MinHeight="34" />
-                                                        <TextBlock Text="{Binding KeyAbility, StringFormat='ATRIBUTO CLAVE · {0}'}" Style="{StaticResource SheetMutedLabel}" FontSize="9" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                        <Border Style="{StaticResource SheetBox}" Padding="14,10" DataContext="{Binding Class}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="18" />
-                                                    <ColumnDefinition Width="1.4*" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Label, Converter={StaticResource UpperCase}, StringFormat='{}{0} EN TU HOJA'}" Style="{StaticResource SheetMutedLabel}" Foreground="{DynamicResource MarkBrush}" />
-                                                    <TextBlock Style="{StaticResource SheetText}" FontSize="14" Margin="0,4,0,0">
-                                                        <Run Text="Dado de golpe" /> <Run Text="{Binding HitDie, Mode=OneWay}" FontWeight="Bold" /><Run Text=". Salvaciones de" /> <Run Text="{Binding SavingThrows, Mode=OneWay}" FontWeight="Bold" /><Run Text="." />
-                                                    </TextBlock>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="AL NIVEL 1" Style="{StaticResource SheetMutedLabel}" />
-                                                    <ItemsControl ItemsSource="{Binding Features}" Margin="0,4,0,0">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" Margin="0,0,0,3" />
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </StackPanel>
-
-                                    <!-- 4. Abilities -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Abilities">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                            <Button Content="Tirar 4d6 por atributo" Style="{StaticResource PaperPrimaryButton}" Command="{Binding RollAbilitiesCommand}"
-                                                    ToolTip="Seis veces 4d6: se queda con los 3 dados más altos" />
-                                            <Button Content="Arreglo estándar" Style="{StaticResource PaperButton}" Margin="8,0,0,0" Padding="14,8" Command="{Binding UseStandardArrayCommand}"
-                                                    ToolTip="15, 14, 13, 12, 10 y 8" />
-                                        </StackPanel>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <!-- The dice, like on the table -->
-                                            <StackPanel Width="250" Margin="0,0,20,0" Visibility="{Binding HasRolls, Converter={StaticResource BoolToVisibility}}">
-                                                <TextBlock Text="TUS TIRADAS · SE DESCARTA EL MÁS BAJO" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,6" />
-                                                <ItemsControl ItemsSource="{Binding RollResults}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border Style="{StaticResource SheetBox}" Background="{DynamicResource PaperAltBrush}" Margin="0,0,0,6" Padding="8,5">
-                                                                <DockPanel>
-                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AssignedTo, StringFormat='→ {0}'}" Style="{StaticResource SheetMutedLabel}"
-                                                                               Foreground="{DynamicResource PenBrush}" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
-                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Total}" Style="{StaticResource SheetNumber}" FontSize="22" Margin="8,0,0,0" />
-                                                                    <ItemsControl ItemsSource="{Binding Kept}" VerticalAlignment="Center">
-                                                                        <ItemsControl.ItemsPanel>
-                                                                            <ItemsPanelTemplate>
-                                                                                <StackPanel Orientation="Horizontal" />
-                                                                            </ItemsPanelTemplate>
-                                                                        </ItemsControl.ItemsPanel>
-                                                                        <ItemsControl.ItemTemplate>
-                                                                            <DataTemplate>
-                                                                                <Border Width="26" Height="26" Margin="0,0,4,0" CornerRadius="5" BorderThickness="1.4"
-                                                                                        BorderBrush="{DynamicResource RuleBrush}" Background="{DynamicResource PaperBrush}">
-                                                                                    <TextBlock Text="{Binding}" Style="{StaticResource SheetNumber}" FontSize="14" VerticalAlignment="Center" />
-                                                                                </Border>
-                                                                            </DataTemplate>
-                                                                        </ItemsControl.ItemTemplate>
-                                                                    </ItemsControl>
-                                                                    <Border Width="26" Height="26" CornerRadius="5" BorderThickness="1.4" Opacity="0.4" ToolTip="Descartado"
-                                                                            BorderBrush="{DynamicResource RuleBrush}" HorizontalAlignment="Left">
-                                                                        <TextBlock Text="{Binding Dropped}" Style="{StaticResource SheetNumber}" FontSize="14" VerticalAlignment="Center" TextDecorations="Strikethrough" />
-                                                                    </Border>
-                                                                </DockPanel>
-                                                            </Border>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock Text="TOCÁ «CAMBIAR» EN DOS ATRIBUTOS PARA INTERCAMBIARLOS, O ESCRIBÍ EL NÚMERO" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,6" />
-                                                <ItemsControl ItemsSource="{Binding Abilities}">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate>
-                                                            <UniformGrid Columns="3" />
-                                                        </ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border x:Name="Slot" Style="{StaticResource SheetBox}" CornerRadius="12" Margin="0,0,10,10" Padding="8,8,8,10">
-                                                                <StackPanel>
-                                                                    <TextBlock Style="{StaticResource SheetLabel}">
-                                                                        <Run Text="{Binding Name, Mode=OneWay, Converter={StaticResource UpperCase}}" /><Run x:Name="Star" Text="" Foreground="{DynamicResource MarkBrush}" />
-                                                                    </TextBlock>
-                                                                    <TextBox Text="{Binding BaseScore, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" FontSize="24" FontWeight="Bold"
-                                                                             Width="60" TextAlignment="Center" Margin="0,6,0,2" Padding="2" />
-                                                                    <TextBlock Text="{Binding BonusText}" Style="{StaticResource SheetText}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" TextAlignment="Center" />
-                                                                    <TextBlock Text="{Binding ModifierText}" Style="{StaticResource SheetNumber}" FontSize="26" Margin="0,4,0,0" />
-                                                                    <Button Content="⇄ Cambiar" Style="{StaticResource PaperButton}" HorizontalAlignment="Center" Padding="8,2" FontSize="12" Margin="0,6,0,0"
-                                                                            Command="{Binding DataContext.SwapCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                                                                </StackPanel>
-                                                            </Border>
-                                                            <DataTemplate.Triggers>
-                                                                <DataTrigger Binding="{Binding IsKey}" Value="True">
-                                                                    <Setter TargetName="Star" Property="Text" Value=" ★" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsSwapSource}" Value="True">
-                                                                    <Setter TargetName="Slot" Property="BorderBrush" Value="{DynamicResource MarkBrush}" />
-                                                                    <Setter TargetName="Slot" Property="Background" Value="{DynamicResource HighlightBrush}" />
-                                                                </DataTrigger>
-                                                            </DataTemplate.Triggers>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <Border BorderBrush="{DynamicResource MarkBrush}" BorderThickness="3,0,0,0" Background="{DynamicResource PaperAltBrush}" Padding="12,8">
-                                                    <TextBlock Style="{StaticResource SheetText}" FontSize="14">
-                                                        <Run Text="★ Los que más usa tu clase." /> <Run Text="{Binding RaceBonusHint, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                </Border>
-                                            </StackPanel>
-                                        </Grid>
-                                    </StackPanel>
-
-                                    <!-- 5. Background and alignment -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Background">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <TextBlock Text="TRASFONDO" Style="{StaticResource PaperCaption}" Margin="0,0,0,4" />
-                                        <TextBox Text="{Binding Background, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" MaxWidth="460" HorizontalAlignment="Stretch" />
-                                        <ItemsControl ItemsSource="{Binding BackgroundIdeas}" Margin="0,8,0,0">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <WrapPanel />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Button Content="{Binding}" Style="{StaticResource PaperButton}" Margin="0,0,6,6" Padding="10,4"
-                                                            Command="{Binding DataContext.PickBackgroundCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock Text="ALINEAMIENTO" Style="{StaticResource PaperCaption}" Margin="0,16,0,6" />
-                                        <ListBox ItemsSource="{Binding AlignmentOptions}" SelectedItem="{Binding Alignment}" Style="{StaticResource CardList}"
-                                                 ItemContainerStyle="{StaticResource PaperCardItem}" MaxWidth="560" HorizontalAlignment="Left">
-                                            <ListBox.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <UniformGrid Columns="3" />
-                                                </ItemsPanelTemplate>
-                                            </ListBox.ItemsPanel>
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource SheetText}" FontSize="14" TextAlignment="Center" />
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </StackPanel>
-
-                                    <!-- 6. Skills -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Skills">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <TextBlock Style="{StaticResource SheetText}" FontSize="14" Margin="0,0,0,10">
-                                            <Run Text="{Binding SkillHint, Mode=OneWay}" /> <Run Text="{Binding SkillCountText, Mode=OneWay}" FontWeight="Bold" />
-                                        </TextBlock>
-                                        <ItemsControl ItemsSource="{Binding Skills}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <UniformGrid Columns="3" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <ToggleButton x:Name="Chip" Content="{Binding Label}" IsChecked="{Binding IsSelected}" Style="{StaticResource PaperChip}" />
-                                                    <DataTemplate.Triggers>
-                                                        <MultiDataTrigger>
-                                                            <MultiDataTrigger.Conditions>
-                                                                <Condition Binding="{Binding IsClassOption}" Value="True" />
-                                                                <Condition Binding="{Binding IsSelected}" Value="False" />
-                                                            </MultiDataTrigger.Conditions>
-                                                            <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource MarkBrush}" />
-                                                        </MultiDataTrigger>
-                                                    </DataTemplate.Triggers>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock Style="{StaticResource SheetText}" FontSize="13" Foreground="{DynamicResource InkMutedBrush}" Margin="0,6,0,0"
-                                                   Text="Las de borde rojo son las que ofrece tu clase. Las otras dos salen de tu trasfondo." />
-                                    </StackPanel>
-
-                                    <!-- 7. Equipment -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Equipment">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <TextBlock Text="EQUIPO" Style="{StaticResource PaperCaption}" Margin="0,0,0,4" />
-                                        <TextBox Text="{Binding Equipment, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80"
-                                                 ToolTip="Por ejemplo: cota de malla, espada larga, ballesta ligera y 20 virotes" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                            <StackPanel>
-                                                <TextBlock Text="CLASE DE ARMADURA" Style="{StaticResource PaperCaption}" />
-                                                <TextBox Text="{Binding ArmorClass, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" Width="80" TextAlignment="Center" HorizontalAlignment="Left" />
-                                            </StackPanel>
-                                            <StackPanel Margin="20,0,0,0">
-                                                <TextBlock Text="PUNTOS DE VIDA" Style="{StaticResource PaperCaption}" />
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBox Text="{Binding MaxHitPoints, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" Width="80" TextAlignment="Center" />
-                                                    <Button Content="Recalcular" Style="{StaticResource PaperButton}" Margin="6,0,0,0" Command="{Binding SuggestHitPointsCommand}"
-                                                            ToolTip="Según la clase, el nivel y la Constitución" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                            <StackPanel Margin="20,0,0,0">
-                                                <TextBlock Text="PIEZAS DE ORO" Style="{StaticResource PaperCaption}" />
-                                                <TextBox Text="{Binding Gold, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" Width="80" TextAlignment="Center" HorizontalAlignment="Left" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <TextBlock Text="ATAQUES QUE VAN A APARECER EN LA HOJA" Style="{StaticResource PaperCaption}" Margin="0,18,0,6" />
-                                        <TextBlock FontSize="14" Foreground="{DynamicResource InkMutedBrush}"
-                                                   Text="Ninguno todavía: escribí armas como espada larga, arco corto o daga.">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource SheetText}">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DetectedAttacks.Count}" Value="0">
-                                                            <Setter Property="Visibility" Value="Visible" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <ItemsControl ItemsSource="{Binding DetectedAttacks}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Style="{StaticResource SheetText}" FontSize="15" Margin="0,0,0,4">
-                                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold" /><Run Text="   " /><Run Text="{Binding Hit.ModifierText, Mode=OneWay}" /><Run Text=" al ataque · " /><Run Text="{Binding DamageText, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Notes, Mode=OneWay}" Foreground="{DynamicResource InkMutedBrush}" FontSize="12" />
-                                                    </TextBlock>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-
-                                    <!-- 8. Personality -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Personality">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <UniformGrid Columns="2">
-                                            <StackPanel Margin="0,0,8,0">
-                                                <TextBlock Text="RASGOS DE PERSONALIDAD" Style="{StaticResource PaperCaption}" Margin="0,0,0,4" />
-                                                <TextBox Text="{Binding PersonalityTraits, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
-                                            </StackPanel>
-                                            <StackPanel Margin="8,0,0,0">
-                                                <TextBlock Text="IDEALES" Style="{StaticResource PaperCaption}" Margin="0,0,0,4" />
-                                                <TextBox Text="{Binding Ideals, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
-                                            </StackPanel>
-                                            <StackPanel Margin="0,0,8,0">
-                                                <TextBlock Text="VÍNCULOS" Style="{StaticResource PaperCaption}" />
-                                                <TextBox Text="{Binding Bonds, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
-                                            </StackPanel>
-                                            <StackPanel Margin="8,0,0,0">
-                                                <TextBlock Text="DEFECTOS" Style="{StaticResource PaperCaption}" />
-                                                <TextBox Text="{Binding Flaws, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" />
-                                            </StackPanel>
-                                        </UniformGrid>
-                                        <TextBlock Text="HISTORIA" Style="{StaticResource PaperCaption}" />
-                                        <TextBox Text="{Binding Backstory, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" />
-                                    </StackPanel>
-
-                                    <!-- 9. Review -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel" BasedOn="{StaticResource StepPanel}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentStep.Kind}" Value="Review">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </StackPanel.Style>
-                                        <ItemsControl ItemsSource="{Binding Problems}" Margin="0,0,0,8">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" FontSize="14" Foreground="{DynamicResource MarkBrush}" Margin="0,0,0,3" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <DockPanel Margin="0,4,0,4">
-                                            <Button DockPanel.Dock="Right" Content="Volver a los de raza y clase" Style="{StaticResource PaperButton}" Command="{Binding ResetFeaturesCommand}" />
-                                            <TextBlock Text="RASGOS Y ATRIBUTOS (UNO POR LÍNEA)" Style="{StaticResource PaperCaption}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
-                                        </DockPanel>
-                                        <TextBox Text="{Binding Features, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" FontSize="15"
-                                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="160" />
-                                        <TextBlock Style="{StaticResource SheetText}" FontSize="14" Foreground="{DynamicResource InkMutedBrush}" Margin="0,10,0,0"
-                                                   Text="La hoja de la derecha es la que vas a tener en la partida. Cuando estés conforme, tocá «Crear y empezar» arriba." />
-                                    </StackPanel>
-                                </Grid>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsRemoteReady, Converter={StaticResource BoolToVisibility}}">
+                                <views:MiniSheetView DataContext="{Binding Preview}" MaxWidth="420" HorizontalAlignment="Left" />
                             </ScrollViewer>
                         </DockPanel>
-
-                        <!-- The sheet as it stands -->
-                        <Border Grid.Column="2" BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="1.5,0,0,0" Padding="16">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Top" Text="TU HOJA HASTA AHORA" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,8" />
-                                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                    <views:MiniSheetView DataContext="{Binding Preview}" />
-                                </ScrollViewer>
-                            </DockPanel>
-                        </Border>
-                    </Grid>
-                </Border>
+                    </Border>
+                </Grid>
             </DockPanel>
         </Grid>
     </Grid>

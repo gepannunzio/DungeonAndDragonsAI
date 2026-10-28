@@ -173,4 +173,20 @@ public sealed class FakeGenerators : ICharacterGeneratorFactory, ICharacterGener
         Requests.Add(request);
         return Task.FromResult(_replies.Dequeue()(request));
     }
+
+    private readonly Queue<Func<GearRequest, GearSuggestion>> _gear = new();
+
+    public List<GearRequest> GearRequests { get; } = [];
+
+    public FakeGenerators SuggestsGear(Func<GearRequest, GearSuggestion> reply)
+    {
+        _gear.Enqueue(reply);
+        return this;
+    }
+
+    public Task<GearSuggestion> SuggestGearAsync(GearRequest request, CancellationToken cancellationToken = default)
+    {
+        GearRequests.Add(request);
+        return Task.FromResult(_gear.Dequeue()(request));
+    }
 }

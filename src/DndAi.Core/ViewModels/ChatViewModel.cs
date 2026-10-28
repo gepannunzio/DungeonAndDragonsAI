@@ -38,13 +38,25 @@ public sealed partial class ChatViewModel : ObservableObject
 {
     private readonly IDungeonMasterFactory _dmFactory;
     private string? _pendingInput;
+    private readonly bool _inRoom;
+    private LobbyHost? _roomHost;
+    private readonly Func<Campaign, Task>? _save;
+    private bool _seating;
+
+    /// <summary>What the DM has to read about characters that joined during play, until a turn gets through.</summary>
+    private readonly List<string> _introductions = [];
 
     /// <param name="narrator">Reads new DM replies aloud; none keeps the chat silent.</param>
     /// <param name="images">Draws the pictures the DM asks for; none shows only their captions.</param>
+    /// <param name="room">The online room opened before the campaign; the campaign uses it instead of a lobby of its own.</param>
+    /// <param name="roomSeats">Who in the room plays which character, by participant id, for a campaign just made in it.</param>
+    /// <param name="save">Saves the campaign when a player of the room joins with a new character.</param>
     public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
         NarratorViewModel? narrator = null, ImageStudio? images = null,
-        LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null)
+        LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
+        LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null)
     {
+        _save = save;
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
@@ -53,7 +65,7 @@ public sealed partial class ChatViewModel : ObservableObject
         roller ??= new DiceRoller();
         Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
-        Party = campaign.Party.Select(c => new CharacterSheetViewModel(c)).ToList();
+        Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
         Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
         foreach (var message in campaign.Transcript.Where(m => !m.Hidden))
@@ -70,8 +82,9 @@ public sealed partial class ChatViewModel : ObservableObject
         }
 
         // The host keeps one of the characters the player controls and the others can take the rest; the DM's companions stay with the DM.
-        var seats = Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList();
-        Lobby = new LobbyViewModel(
+        var seats = Seats();
+        _inRoom = room is not null;
+        Lobby = room ?? new LobbyViewModel(
             hostSeat => new LobbyHost(Title, seats, roller: roller, hostSeat: hostSeat),
             lobbyServers, relays: lobbyRelays, seats: seats.Select(s => s.Name).ToList());
         Lobby.Changed += OnLobbyChanged;
@@ -83,23 +96,64 @@ public sealed partial class ChatViewModel : ObservableObject
         };
         // The host's own rolls show in their dice tray; the others see them in their roll feed.
         RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == HostRollerName());
-        Dice.Rolled += (roll, label) => Lobby.Host?.RecordHostRoll(roll, label);
+        Dice.Rolled += (roll, label) => Table?.RecordHostRoll(roll, label);
+        if (room is not null)
+        {
+            room.UseSeats(seats.Select(s => s.Name).ToList(), seats.FirstOrDefault(s => roomSeats?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true)?.Name);
+            AttachRoom(roomSeats);
+        }
     }
+
+    /// <summary>The characters the players can take: the ones the player controls; the DM's companions stay with the DM.</summary>
+    private List<LobbySeat> Seats() => Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList();
+
+    /// <summary>
+    /// Puts this campaign on the open room: the participants sit with the characters they made for it (<paramref name="assigned"/>)
+    /// or pick one of the free ones, and make a new one when none is left.
+    /// </summary>
+    private void AttachRoom(IReadOnlyDictionary<string, string>? assigned)
+    {
+        _roomHost = Lobby.Host is { IsRoom: true, IsOpen: true } host ? host : null;
+        if (_roomHost is null)
+            return;
+        var seats = Seats();
+        var hostSeat = seats.FirstOrDefault(s => s.Name == Lobby.HostSeat && assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true)
+            ?? seats.FirstOrDefault(s => assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true);
+        Lobby.UseSeats(seats.Select(s => s.Name).ToList(), hostSeat?.Name);
+        // A character made to join a saved campaign starts at the party's level, not the campaign's first one.
+        var level = Party.Where(p => !p.IsCompanion).Select(p => p.Character.Level).DefaultIfEmpty(Campaign.Settings.StartingLevel).Max();
+        _roomHost.AttachCampaign(this, Campaign.Settings with { StartingLevel = level }, seats, hostSeat?.Name, assigned,
+            Campaign.Party.Select(c => c.Name).ToList());
+    }
+
+    /// <summary>Nobody is at this campaign's own lobby and nothing would be lost by opening the campaign again in the room.</summary>
+    public bool CanMoveToRoom => !_inRoom && !Lobby.IsOpen && !IsBusy && !CanRetry;
+
+    /// <summary>The table the participants sit at: this campaign's lobby, or the room while this campaign has it.</summary>
+    private LobbyHost? Table => Lobby?.Host is { } host && (!host.IsRoom || host.IsOwnedBy(this)) ? host : null;
 
     /// <summary>The player's own notes on the back of the sheet, kept on this PC.</summary>
     public Notes.NotesViewModel Notes { get; }
 
-    /// <summary>Leaving the campaign: the notes are saved and the lobby closes.</summary>
+    /// <summary>Leaving the campaign: the notes are saved and the lobby closes. The room stays open and waits for the next campaign.</summary>
     public Task LeaveAsync()
     {
         Notes.Flush();
-        return Lobby.CloseAsync();
+        if (!_inRoom)
+            return Lobby.CloseAsync();
+        Lobby.Changed -= OnLobbyChanged;
+        if (Table is { } room)
+        {
+            Lobby.UseSeats([], null);
+            room.DetachCampaign(this);
+        }
+        return Task.CompletedTask;
     }
 
     /// <summary>The rolls the other players make, shown as they happen.</summary>
     public RollFeedViewModel RollFeed { get; }
 
-    private string HostRollerName() => Lobby.Host?.HostSeat is { } seat ? $"{seat} (anfitrión)" : "Anfitrión";
+    private string HostRollerName() => Table?.HostSeat is { } seat ? $"{seat} (anfitrión)" : "Anfitrión";
 
     /// <summary>The table other players join from their browsers.</summary>
     public LobbyViewModel Lobby { get; }
@@ -109,14 +163,69 @@ public sealed partial class ChatViewModel : ObservableObject
 
     private void OnLobbyChanged()
     {
+        // The room opened again while this campaign is open: it follows this campaign.
+        if (_inRoom && Lobby.Host != _roomHost && Lobby.Host is { IsOpen: true })
+            AttachRoom(null);
         OnPropertyChanged(nameof(InputPrompt));
         Board.RecheckControl();
-        if (Lobby.Host is { } table)
+        if (Table is { } table)
             RollFeed.Show(table.Rolls);
         else
             RollFeed.Reset();
         PublishToLobby();
+        _ = SeatNewPlayersThenSendAsync();
+    }
+
+    private async Task SeatNewPlayersThenSendAsync()
+    {
+        await SeatNewPlayersAsync();
         SendLobbyMessages();
+    }
+
+    /// <summary>
+    /// Characters made in the room by players who found no free character in this saved campaign: they join the party (the
+    /// campaign keeps them), their player takes them, and the DM reads their sheet with the next message.
+    /// </summary>
+    private async Task SeatNewPlayersAsync()
+    {
+        if (_seating || IsBusy || !_inRoom || Table is not { } room)
+            return;
+        var submissions = room.Submissions;
+        if (submissions.Count == 0)
+            return;
+        _seating = true;
+        try
+        {
+            foreach (var (participantId, player, character) in submissions)
+            {
+                if (Campaign.Party.Any(c => string.Equals(c.Name, character.Name, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                var sheet = new CharacterSheetViewModel(character);
+                if (!room.SeatNewCharacter(participantId, new LobbySeat(character.Name, sheet.Subtitle)))
+                    continue;
+                Campaign.Party.Add(character);
+                Party.Add(sheet);
+                _introductions.Add(
+                    $"[App note, not written by the player: a new player character joins the party now, played by {player}. " +
+                    "Bring them into the story soon, in a way that fits the scene, and treat them as one of the player characters from now on. Their sheet:]\n" +
+                    SystemPromptBuilder.DescribeCharacter(character));
+                Entries.Add(new ChatEntry(ChatAuthor.System, $"{player} se suma con un personaje nuevo: {character.Name} ({sheet.Subtitle}). El DM lo conoce con el próximo mensaje."));
+            }
+            Lobby.UseSeats(Seats().Select(s => s.Name).ToList(), room.HostSeat);
+            OnPropertyChanged(nameof(HasParty));
+            OnPropertyChanged(nameof(InputPrompt));
+            PublishToLobby();
+            if (_save is not null)
+                await _save(Campaign);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = $"No pude guardar la campaña con el personaje nuevo: {ex.Message}. Se guarda con el próximo turno.";
+        }
+        finally
+        {
+            _seating = false;
+        }
     }
 
     /// <summary>
@@ -125,13 +234,13 @@ public sealed partial class ChatViewModel : ObservableObject
     /// </summary>
     private void SendLobbyMessages()
     {
-        if (IsBusy || CanRetry || !Campaign.HasStarted || Lobby.Host is not { HasQueued: true } host)
+        if (IsBusy || CanRetry || _seating || !Campaign.HasStarted || Table is not { HasQueued: true } host)
             return;
         if (host.TakeBatch() is { } batch)
             LobbyTurn = RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, batch, SheetsNote()), echo: batch);
     }
 
-    private void PublishToLobby() => Lobby?.Host?.Publish(LobbySnapshot.From(this));
+    private void PublishToLobby() => Table?.Publish(LobbySnapshot.From(this));
 
     partial void OnStatusChanged(string? value) => PublishToLobby();
 
@@ -238,7 +347,8 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public DiceTrayViewModel Dice { get; }
 
-    public IReadOnlyList<CharacterSheetViewModel> Party { get; }
+    /// <summary>The party's sheets. A player of the online room can add a character during play; none is ever taken out.</summary>
+    public ObservableCollection<CharacterSheetViewModel> Party { get; }
 
     public bool HasParty => Party.Count > 0;
 
@@ -254,7 +364,7 @@ public sealed partial class ChatViewModel : ObservableObject
         get
         {
             // Characters other players took in the lobby are theirs to answer for.
-            var taken = Lobby?.Host?.TakenSeats ?? [];
+            var taken = Table?.TakenSeats ?? [];
             var mine = Party.Where(p => !p.IsCompanion && !taken.Contains(p.Name, StringComparer.OrdinalIgnoreCase)).ToList();
             if (Board.State?.Turn is { } turn && mine.FirstOrDefault(p => BoardBlock.Slug(p.Name) == turn
                 || Board.State.Tokens.Any(t => t.Id == turn && string.Equals(t.Name, p.Name, StringComparison.OrdinalIgnoreCase))) is { } current)
@@ -284,7 +394,7 @@ public sealed partial class ChatViewModel : ObservableObject
 
     /// <summary>Who plays a character in the lobby, when it is not the host.</summary>
     private string? PlayedByOther(string character) =>
-        Lobby?.Host?.Participants.FirstOrDefault(p => string.Equals(p.Seat, character, StringComparison.OrdinalIgnoreCase))?.Name;
+        Table?.Participants.FirstOrDefault(p => string.Equals(p.Seat, character, StringComparison.OrdinalIgnoreCase))?.Name;
 
     /// <summary>Adds a dice result to the message being written, on its own line.</summary>
     private void AppendToInput(string line) =>
@@ -326,7 +436,7 @@ public sealed partial class ChatViewModel : ObservableObject
     private async Task SendAsync()
     {
         // With others at the table, the host's line says who speaks and carries the messages they queued.
-        var text = Lobby.Host?.TakeBatch(Input) ?? Input.Trim();
+        var text = Table?.TakeBatch(Input) ?? Input.Trim();
         Input = "";
         await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: text);
     }
@@ -339,14 +449,9 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
             Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
-        var table = Lobby.Host is { } host && host.Participants.Count > 0 ? LobbyHost.TableNote(host) : null;
-        return (sheets, table) switch
-        {
-            (null, null) => null,
-            (_, null) => sheets,
-            (null, _) => table,
-            _ => sheets + "\n\n" + table,
-        };
+        var table = Table is { } host && host.Participants.Count > 0 ? LobbyHost.TableNote(host) : null;
+        var notes = new[] { sheets, table }.Concat(_introductions).Where(n => n is not null).ToList();
+        return notes.Count == 0 ? null : string.Join("\n\n", notes);
     }
 
     private bool CanRetryNow() => !IsBusy && CanRetry;
@@ -397,6 +502,9 @@ public sealed partial class ChatViewModel : ObservableObject
             Status = result.StopReason == DmStopReason.Refusal ? null : result.Notice;
             _pendingInput = null;
             succeeded = true;
+            // A refused message was never stored, so the new characters still wait for a turn that gets through.
+            if (result.StopReason != DmStopReason.Refusal)
+                _introductions.Clear();
         }
         catch (DmModelException ex)
         {
@@ -414,7 +522,8 @@ public sealed partial class ChatViewModel : ObservableObject
         {
             IsBusy = false;
         }
-        // Messages the participants sent while the DM was thinking go out in the next turn.
+        // Characters made and messages sent while the DM was thinking go out in the next turn.
+        await SeatNewPlayersAsync();
         if (succeeded)
             SendLobbyMessages();
     }

@@ -72,6 +72,9 @@ public sealed record Character
 
     public int Level { get; init; } = 1;
 
+    /// <summary>The subclass once the level reaches it; empty means the SRD's (see <see cref="ClassProgression.SrdSubclass"/>).</summary>
+    public string Subclass { get; init; } = "";
+
     public string Background { get; init; } = "";
 
     public AbilityScores Abilities { get; init; } = AbilityScores.Average;
@@ -86,6 +89,9 @@ public sealed record Character
     public IReadOnlyList<string> SkillProficiencies { get; init; } = [];
 
     public string Equipment { get; init; } = "";
+
+    /// <summary>Spells known, prepared or in the spellbook, cantrips first, by their SRD English name (see <see cref="SrdSpells"/>).</summary>
+    public IReadOnlyList<string> Spells { get; init; } = [];
 
     /// <summary>Personality and history, in the player's language.</summary>
     public string Backstory { get; init; } = "";
