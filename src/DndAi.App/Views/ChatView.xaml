@@ -32,6 +32,7 @@
                            Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <!-- Before opening: how the others join and which character the host plays -->
                 <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                    <StackPanel Visibility="{Binding ShowModeChoice, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="¿DÓNDE ESTÁN LOS DEMÁS?" Style="{StaticResource CaptionText}" Margin="0,0,0,4" />
                     <RadioButton GroupName="LobbyMode" IsChecked="{Binding IsLan}" Foreground="{DynamicResource TextBrush}" Margin="0,4">
                         <StackPanel>
@@ -48,21 +49,30 @@
                                        TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
                         </StackPanel>
                     </RadioButton>
+                    </StackPanel>
+                    <TextBlock Text="La sala online está cerrada. Si la abrís de nuevo, esta campaña sigue en ella; la invitación es nueva, pasásela a los demás."
+                               TextWrapping="Wrap" Style="{StaticResource MutedText}"
+                               Visibility="{Binding IsRoom, Converter={StaticResource BoolToVisibility}}" />
                     <StackPanel Visibility="{Binding HasSeats, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="¿CON QUÉ PERSONAJE JUGÁS VOS?" Style="{StaticResource CaptionText}" Margin="0,12,0,4" />
                         <ComboBox ItemsSource="{Binding Seats}" SelectedItem="{Binding HostSeat}" MinWidth="220" HorizontalAlignment="Left" />
                         <TextBlock Text="Los demás eligen entre los otros personajes. Los que nadie tome los seguís jugando vos."
                                    TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" />
                     </StackPanel>
-                    <Button Content="Abrir lobby" Style="{StaticResource PrimaryButton}" Padding="16,7" Margin="0,14,0,0" HorizontalAlignment="Left"
+                    <Button Content="{Binding OpenLabel}" Style="{StaticResource PrimaryButton}" Padding="16,7" Margin="0,14,0,0" HorizontalAlignment="Left"
                             Command="{Binding OpenCommand}" />
                 </StackPanel>
 
                 <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Margin="0,0,0,8" FontSize="13" Foreground="{DynamicResource MutedTextBrush}"
-                               Visibility="{Binding HostSeat, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                               Visibility="{Binding ShowHostSeatLine, Converter={StaticResource BoolToVisibility}}">
                         <Run Text="Vos jugás a" /> <Run Text="{Binding HostSeat, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                     </TextBlock>
+                    <!-- In the room the host can move to another character nobody took -->
+                    <DockPanel Margin="0,0,0,10" Visibility="{Binding CanChangeHostSeat, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock DockPanel.Dock="Left" Text="Vos jugás a" FontSize="13" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox ItemsSource="{Binding Seats}" SelectedItem="{Binding HostSeat}" MinWidth="200" HorizontalAlignment="Left" />
+                    </DockPanel>
 
                     <!-- Same network: an address for the browser -->
                     <StackPanel Visibility="{Binding ShowLan, Converter={StaticResource BoolToVisibility}}">
@@ -118,8 +128,8 @@
                     </ItemsControl>
 
                     <DockPanel Margin="0,12,0,0">
-                        <Button DockPanel.Dock="Right" Content="Cerrar lobby" Padding="12,6" Margin="12,0,0,0" Command="{Binding CloseCommand}" />
-                        <TextBlock Text="El lobby se cierra al salir de la campaña."
+                        <Button DockPanel.Dock="Right" Content="{Binding CloseLabel}" Padding="12,6" Margin="12,0,0,0" Command="{Binding CloseCommand}" />
+                        <TextBlock Text="{Binding CloseHint}"
                                    TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
                     </DockPanel>
                 </StackPanel>

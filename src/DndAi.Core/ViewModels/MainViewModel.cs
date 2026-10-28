@@ -60,7 +60,54 @@ public sealed partial class MainViewModel : ObservableObject
         _lobbyRelays = lobbyRelays;
         _remoteLobbies = remoteLobbies ?? ((relay, code, ct) => Lobby.RelayRemoteLobby.ConnectAsync(relay, code, cancellationToken: ct));
         _isSidebarHidden = settings.Load().SidebarHidden;
+        Room = LobbyViewModel.Room(lobbyRelays, () =>
+        {
+            var room = Lobby.LobbyHost.Room(roller: _roller);
+            room.Generator = GenerateForRoomAsync;
+            room.GearSuggester = SuggestGearForRoomAsync;
+            return room;
+        });
+        Room.Changed += OnRoomChanged;
     }
+
+    /// <summary>
+    /// The online room, opened from the side bar before picking a campaign: friends join it from their app, make their
+    /// characters for a new campaign or take one of a saved campaign's, and it follows whatever campaign is open.
+    /// </summary>
+    public LobbyViewModel Room { get; }
+
+    /// <summary>
+    /// A room opened while the new campaign form is up starts with it. A campaign that is open without others at its own
+    /// lobby moves to the room, keeping what the player was typing.
+    /// </summary>
+    private void OnRoomChanged()
+    {
+        if (!Room.IsOpen || Room.Host is not { Stage: Lobby.LobbyStage.Waiting })
+            return;
+        if (CurrentPage is NewCampaignViewModel form)
+            form.AttachRoom(Room);
+        else if (CurrentPage is ChatViewModel { CanMoveToRoom: true } chat)
+            _ = OpenChatAsync(chat.Campaign, input: chat.Input);
+    }
+
+    /// <summary>Claude makes a character on this PC for a player in the room, with the engine chosen in settings.</summary>
+    private Task<Characters.Character> GenerateForRoomAsync(Characters.CharacterRequest request, CancellationToken cancellationToken)
+    {
+        var (generator, problem) = _generators.CreateGenerator();
+        return generator is null
+            ? throw new DmModelException(problem ?? "No hay un motor listo para crear personajes.")
+            : generator.GenerateAsync(request, cancellationToken);
+    }
+
+    /// <summary>Claude suggests equipment and spells on this PC for a character a player in the room is making.</summary>
+    private Task<Characters.GearSuggestion> SuggestGearForRoomAsync(Characters.GearRequest request, CancellationToken cancellationToken)
+    {
+        var (generator, problem) = _generators.CreateGenerator();
+        return generator is null
+            ? throw new DmModelException(problem ?? "No hay un motor listo para crear personajes.")
+            : generator.SuggestGearAsync(request, cancellationToken);
+    }
+
 
     /// <summary>Whether the campaign list slides away to leave the whole window to the game. Remembered between sessions.</summary>
     [ObservableProperty]
@@ -91,13 +138,24 @@ public sealed partial class MainViewModel : ObservableObject
     private static Task Leave(object? page) => page switch
     {
         ChatViewModel chat => chat.LeaveAsync(),
+        NewCampaignViewModel form => Leave(form),
         RemoteTableViewModel table => table.LeaveCommand.ExecuteAsync(null),
         JoinGameViewModel join => join.CloseAsync(),
         _ => Task.CompletedTask,
     };
 
-    /// <summary>Called when the window closes.</summary>
-    public Task ShutdownAsync() => Leave(CurrentPage);
+    private static Task Leave(NewCampaignViewModel form)
+    {
+        form.Leave();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Called when the window closes: the open page lets go of its table, and the room closes for everyone.</summary>
+    public async Task ShutdownAsync()
+    {
+        await Leave(CurrentPage);
+        await Room.CloseAsync();
+    }
 
     /// <summary>"Unirse a una partida": sit at a friend's table with the invite they sent.</summary>
     [RelayCommand]
@@ -151,8 +209,13 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void NewCampaign() =>
-        CurrentPage = new NewCampaignViewModel(_store, _campaignFactory, _generators, _roller, OpenNewCampaignAsync, GoHome);
+    private void NewCampaign()
+    {
+        NewCampaignViewModel? form = null;
+        form = new NewCampaignViewModel(_store, _campaignFactory, _generators, _roller,
+            campaign => OpenNewCampaignAsync(campaign, form!.RoomSeats), GoHome, Room);
+        CurrentPage = form;
+    }
 
     [RelayCommand]
     private async Task OpenCampaignAsync(CampaignSummary? summary)
@@ -191,20 +254,22 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void GoHome() => CurrentPage = null;
 
-    private async Task OpenNewCampaignAsync(Campaign campaign)
+    private async Task OpenNewCampaignAsync(Campaign campaign, IReadOnlyDictionary<string, string> roomSeats)
     {
         await RefreshAsync();
-        await OpenChatAsync(campaign);
+        await OpenChatAsync(campaign, roomSeats);
     }
 
     /// <summary>Each campaign keeps its pictures in its own folder.</summary>
     private string ImageFolder(Guid campaignId) => Path.Combine(_imagesRoot, campaignId.ToString("N"));
 
-    private async Task OpenChatAsync(Campaign campaign)
+    private async Task OpenChatAsync(Campaign campaign, IReadOnlyDictionary<string, string>? roomSeats = null, string input = "")
     {
+        // With the room open, the campaign plays in it; otherwise it can open a lobby of its own.
         var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
-            lobbyRelays: _lobbyRelays, notes: _notes);
+            lobbyRelays: _lobbyRelays, notes: _notes,
+            room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c)) { Input = input };
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

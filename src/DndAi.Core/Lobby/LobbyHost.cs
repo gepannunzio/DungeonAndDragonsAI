@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
@@ -28,6 +29,26 @@ public sealed record LobbyJoinResult(string? Token, string? Error)
 }
 
 public sealed record LobbyResult(bool Ok, string? Error = null, string? Line = null, LobbyDiceRoll? Roll = null);
+
+/// <summary>
+/// Where a table is. A campaign's table is always <see cref="Playing"/>. An online room opened before the campaign waits for
+/// the host to pick one, then has everyone make a character for a new campaign, then plays.
+/// </summary>
+public enum LobbyStage
+{
+    Waiting,
+    Creating,
+    Playing,
+}
+
+/// <summary>A character a participant made in their app and sent to the host.</summary>
+public sealed record LobbySubmission(string ParticipantId, string Player, Character Character);
+
+/// <summary>A character Claude made on the host's PC for a participant, or why it could not.</summary>
+public sealed record LobbyGenerated(Character? Character, string? Error);
+
+/// <summary>Claude's equipment and spells for a participant's character, or why there are none.</summary>
+public sealed record LobbyGear(GearSuggestion? Gear, string? Error);
 
 /// <summary>
 /// A roll made at the table, shown to everyone as it happens. <see cref="Roller"/> is who rolled ("Lira (Ana)", or the host's
@@ -86,9 +107,19 @@ public sealed class LobbyHost
     // Names that would read as a role in the conversation ("Sistema: ...") and trip the input guard.
     private static readonly string[] ReservedNames = ["system", "sistema", "assistant", "asistente", "admin", "dm", "anfitrion", "host", "claude", "mesa"];
 
+    /// <summary>What an online room is called before the host picks a campaign.</summary>
+    public const string RoomTitle = "Sala de juego";
+
+    /// <summary>Characters Claude can make for one participant at a room, so nobody spends the host's plan by accident.</summary>
+    public const int MaxGenerationsPerParticipant = 6;
+
     private readonly object _gate = new();
-    private readonly IReadOnlyList<LobbySeat> _seats;
-    private readonly LobbySeat? _hostSeat;
+    private List<LobbySeat> _seats;
+    private LobbySeat? _hostSeat;
+    private LobbyStage _stage = LobbyStage.Playing;
+    private CampaignSettings? _settings;
+    private object? _owner;
+    private IReadOnlyList<string> _partyNames = [];
     private readonly DiceRoller _roller;
     private readonly Func<DateTimeOffset> _clock;
     private readonly List<Participant> _participants = [];
@@ -108,7 +139,7 @@ public sealed class LobbyHost
     public LobbyHost(string title, IReadOnlyList<LobbySeat> seats, string? code = null, DiceRoller? roller = null, Func<DateTimeOffset>? clock = null,
         string? hostSeat = null)
     {
-        Title = title;
+        _title = title;
         _hostSeat = seats.FirstOrDefault(s => string.Equals(s.Name, hostSeat?.Trim(), StringComparison.OrdinalIgnoreCase));
         _seats = seats.Where(s => s != _hostSeat).ToList();
         Code = code ?? NewCode();
@@ -117,13 +148,53 @@ public sealed class LobbyHost
         _snapshot = new LobbySnapshot([], new Dictionary<string, LobbySheet>(), false, null);
     }
 
-    public string Title { get; }
+    /// <summary>
+    /// An online room the host opens before picking a campaign: friends join with just their name, make their characters
+    /// for a new campaign or pick one of a saved campaign's, and the table follows whatever campaign the host opens.
+    /// </summary>
+    public static LobbyHost Room(string? code = null, DiceRoller? roller = null, Func<DateTimeOffset>? clock = null) =>
+        new(RoomTitle, [], code, roller, clock) { IsRoom = true, _stage = LobbyStage.Waiting };
 
+    private string _title;
+
+    public string Title
+    {
+        get
+        {
+            lock (_gate)
+                return _title;
+        }
+    }
+
+    /// <summary>Opened as a room before the campaign, so it outlives the campaign the host has open.</summary>
+    public bool IsRoom { get; private init; }
+
+    public LobbyStage Stage
+    {
+        get
+        {
+            lock (_gate)
+                return _stage;
+        }
+    }
+
+    /// <summary>Makes a character with Claude on the host's PC, for participants who ask; none leaves them making it by hand.</summary>
+    public Func<CharacterRequest, CancellationToken, Task<Character>>? Generator { get; set; }
+
+    /// <summary>Suggests equipment and spells on the host's PC for a participant's character; set together with <see cref="Generator"/>.</summary>
+    public Func<GearRequest, CancellationToken, Task<GearSuggestion>>? GearSuggester { get; set; }
     /// <summary>What a participant types to join, such as "K7QM2X".</summary>
     public string Code { get; }
 
     /// <summary>The character the host plays, or null when they did not pick one.</summary>
-    public string? HostSeat => _hostSeat?.Name;
+    public string? HostSeat
+    {
+        get
+        {
+            lock (_gate)
+                return _hostSeat?.Name;
+        }
+    }
 
     /// <summary>
     /// Raised, on whichever thread caused it, when someone joins or leaves or a message is queued.
@@ -176,10 +247,11 @@ public sealed class LobbyHost
     {
         lock (_gate)
         {
-            var seats = _seats.Select(s => new LobbySeatInfo(s.Name, s.Subtitle, SeatHolder(s.Name)?.Name)).ToList();
-            if (_hostSeat is not null)
+            // In a room the characters are picked inside the table, once the host opens a campaign.
+            var seats = IsRoom ? [] : _seats.Select(s => new LobbySeatInfo(s.Name, s.Subtitle, SeatHolder(s.Name)?.Name)).ToList();
+            if (_hostSeat is not null && !IsRoom)
                 seats.Insert(0, new LobbySeatInfo(_hostSeat.Name, _hostSeat.Subtitle, HostTakenBy));
-            return new LobbyInfo(Title, seats, _seats.Count > 0, !_closed);
+            return new LobbyInfo(_title, seats, NeedsSeat(), !_closed);
         }
     }
 
@@ -206,9 +278,11 @@ public sealed class LobbyHost
 
             string? seatName = null;
             Participant? previous = null;
+            if (IsRoom)
+                seat = null;
             if (_hostSeat is not null && string.Equals(_hostSeat.Name, seat?.Trim(), StringComparison.OrdinalIgnoreCase))
                 return new(null, $"A {_hostSeat.Name} lo juega el anfitrión. Elegí otro personaje.");
-            if (_seats.Count > 0)
+            if (NeedsSeat() || (_seats.Count > 0 && !string.IsNullOrWhiteSpace(seat)))
             {
                 var chosen = _seats.FirstOrDefault(s => string.Equals(s.Name, seat?.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (chosen is null)
@@ -227,15 +301,20 @@ public sealed class LobbyHost
             }
             if (previous is null && _participants.FirstOrDefault(p => string.Equals(p.Name, cleanName, StringComparison.OrdinalIgnoreCase)) is { } namesake)
             {
-                // Without characters to pick, the name alone gets a closed page its place back.
-                if (_seats.Count > 0 || now - namesake.LastSeen <= ConnectedWindow)
+                // Without characters to pick at the door, the name alone gets a closed page its place back.
+                if ((_seats.Count > 0 && !IsRoom) || now - namesake.LastSeen <= ConnectedWindow)
                     return new(null, "Ya hay alguien con ese nombre en la mesa.");
                 previous = namesake;
             }
             if (previous is null && _participants.Count >= MaxParticipants)
                 return new(null, "La mesa está llena.");
 
-            joined = new Participant(previous?.Id ?? NewId(8), previous?.Name ?? cleanName, seatName, NewId(32)) { LastSeen = now };
+            joined = new Participant(previous?.Id ?? NewId(8), previous?.Name ?? cleanName, seatName ?? previous?.Seat, NewId(32))
+            {
+                LastSeen = now,
+                Submitted = previous?.Submitted,
+                Generations = previous?.Generations ?? 0,
+            };
             if (previous is not null)
             {
                 _participants[_participants.IndexOf(previous)] = joined;
@@ -282,7 +361,9 @@ public sealed class LobbyHost
         lock (_gate)
         {
             if (Find(token) is not { } participant)
-                return new(false, "Tu lugar en la mesa ya no existe. Volvé a entrar.");
+                return new(false, GoneError);
+            if (NotPlaying(participant) is { } waiting)
+                return new(false, waiting);
             var clean = (text ?? "").Replace("\r\n", "\n").Trim();
             var rolls = _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList();
             if (clean.Length == 0 && rolls.Count == 0)
@@ -317,7 +398,9 @@ public sealed class LobbyHost
         lock (_gate)
         {
             if (Find(token) is not { } participant)
-                return new(false, "Tu lugar en la mesa ya no existe. Volvé a entrar.");
+                return new(false, GoneError);
+            if (NotPlaying(participant) is { } waiting)
+                return new(false, waiting);
             if (_pendingRolls.Count(r => r.From == participant) >= MaxPendingRolls)
                 return new(false, "Ya tenés varias tiradas esperando. Mandale tu mensaje al DM con ellas.");
             made = AddRoll(Speaker(participant), _roller.Roll(parsed, mode), cleanLabel);
@@ -428,9 +511,15 @@ public sealed class LobbyHost
             players.Insert(0, hostSeats.Count == 0 ? "Anfitrión" : $"Anfitrión ({string.Join(", ", hostSeats)})");
             var queued = _queue.Select(q => new LobbyQueued(Speaker(q.From), q.Text))
                 .Concat(_pendingRolls.Select(r => new LobbyQueued(Speaker(r.From), r.Line))).ToList();
-            return new LobbyView(_revision, Title, participant.Name, participant.Seat, sheet, _snapshot.Entries,
+            var mustCreate = MustCreate(participant);
+            var freeSeats = IsRoom && _stage == LobbyStage.Playing && participant.Seat is null
+                ? FreeSeats().Select(f => new LobbySeatInfo(f.Name, f.Subtitle, null)).ToList()
+                : null;
+            return new LobbyView(_revision, _title, participant.Name, participant.Seat, sheet, _snapshot.Entries,
                 queued, _snapshot.DmBusy, _snapshot.Status, players, !_closed,
-                _rolls.ToList(), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList(), _snapshot.Board);
+                _rolls.ToList(), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList(), _snapshot.Board,
+                IsRoom ? _stage : null, mustCreate ? _settings! with { Premise = "" } : null, mustCreate, participant.Submitted,
+                freeSeats is { Count: > 0 } ? freeSeats : null, mustCreate && Generator is not null);
         }
     }
 
@@ -476,6 +565,405 @@ public sealed class LobbyHost
             Bump();
         }
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// A room follows the campaign the host opened: its title, and the characters the participants can play. Participants
+    /// listed in <paramref name="assigned"/> (participant id to character, the ones they made for a new campaign) sit with
+    /// them; the rest pick a free character or, when none is left, make one. <paramref name="owner"/> is the page that
+    /// opened the campaign, so only that page can let the room go back to waiting. <paramref name="names"/> are all the
+    /// party's names, the DM's companions too, so a new character never takes one.
+    /// </summary>
+    public void AttachCampaign(object owner, CampaignSettings settings, IReadOnlyList<LobbySeat> seats, string? hostSeat,
+        IReadOnlyDictionary<string, string>? assigned = null, IReadOnlyList<string>? names = null)
+    {
+        lock (_gate)
+        {
+            if (!IsRoom || _closed)
+                return;
+            _owner = owner;
+            _stage = LobbyStage.Playing;
+            _settings = settings;
+            _title = settings.Name;
+            _hostSeat = seats.FirstOrDefault(s => string.Equals(s.Name, hostSeat?.Trim(), StringComparison.OrdinalIgnoreCase));
+            _seats = seats.Where(s => s != _hostSeat).ToList();
+            _partyNames = names ?? [];
+            ResetTable();
+            foreach (var p in _participants)
+            {
+                p.Submitted = null;
+                p.Seat = assigned?.GetValueOrDefault(p.Id) is { } seat && _seats.FirstOrDefault(s => string.Equals(s.Name, seat, StringComparison.OrdinalIgnoreCase)) is { } match
+                    && SeatHolder(match.Name) is null ? match.Name : null;
+                if (p.Seat is not null)
+                    _notes.Add($"{p.Name} juega a {p.Seat}.");
+            }
+            Bump();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The host is setting up a new campaign in the room: every participant makes their character for it.</summary>
+    public void StartCreating(object owner, CampaignSettings settings)
+    {
+        lock (_gate)
+        {
+            if (!IsRoom || _closed)
+                return;
+            _owner = owner;
+            _stage = LobbyStage.Creating;
+            _settings = settings;
+            _title = string.IsNullOrWhiteSpace(settings.Name) ? "Campaña nueva" : settings.Name.Trim();
+            _hostSeat = null;
+            _seats = [];
+            _partyNames = [];
+            ResetTable();
+            foreach (var p in _participants)
+            {
+                p.Seat = null;
+                p.Submitted = null;
+            }
+            Bump();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The host changed the new campaign's settings. A new starting level sends the characters already made back to their
+    /// players, who send them again at the new level.
+    /// </summary>
+    public void UpdateCreation(object owner, CampaignSettings settings)
+    {
+        lock (_gate)
+        {
+            if (_stage != LobbyStage.Creating || _owner != owner || settings == _settings)
+                return;
+            if (_settings is { } before && before.StartingLevel != settings.StartingLevel)
+            {
+                foreach (var p in _participants)
+                    p.Submitted = null;
+            }
+            _settings = settings;
+            _title = string.IsNullOrWhiteSpace(settings.Name) ? "Campaña nueva" : settings.Name.Trim();
+            Bump();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The page that opened the campaign is gone: the room waits for the host to pick another. Ignored from any other page.</summary>
+    public void DetachCampaign(object owner)
+    {
+        lock (_gate)
+        {
+            if (!IsRoom || _owner != owner)
+                return;
+            _owner = null;
+            _stage = LobbyStage.Waiting;
+            _settings = null;
+            _title = RoomTitle;
+            _hostSeat = null;
+            _seats = [];
+            _partyNames = [];
+            ResetTable();
+            foreach (var p in _participants)
+            {
+                p.Seat = null;
+                p.Submitted = null;
+            }
+            Bump();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>What the room is attached to now, so a page can tell whether it still owns it.</summary>
+    public bool IsOwnedBy(object owner)
+    {
+        lock (_gate)
+            return _owner == owner;
+    }
+
+    private void ResetTable()
+    {
+        _queue.Clear();
+        _pendingRolls.Clear();
+        _notes.Clear();
+        _rolls.Clear();
+        _snapshot = new LobbySnapshot([], new Dictionary<string, LobbySheet>(), false, null);
+    }
+
+    /// <summary>A participant in a room picks one of the free characters of the campaign the host opened.</summary>
+    public LobbyResult ChooseSeat(string? token, string? seat)
+    {
+        lock (_gate)
+        {
+            if (Find(token) is not { } participant)
+                return new(false, GoneError);
+            if (!IsRoom || _stage != LobbyStage.Playing)
+                return new(false, "Todavía no hay personajes para elegir.");
+            if (participant.Seat is not null)
+                return new(false, $"Ya jugás a {participant.Seat}.");
+            if (_seats.FirstOrDefault(s => string.Equals(s.Name, seat?.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } chosen)
+                return new(false, "Elegí qué personaje vas a jugar.");
+            if (SeatHolder(chosen.Name) is { } holder)
+                return new(false, $"A {chosen.Name} ya lo juega {holder.Name}.");
+            participant.Seat = chosen.Name;
+            participant.Submitted = null;
+            _notes.Add($"{participant.Name} juega a {chosen.Name}.");
+            Bump();
+        }
+        Changed?.Invoke();
+        return new(true);
+    }
+
+    /// <summary>
+    /// A participant sends the character they made: for the new campaign being set up, or to join a saved one with no free
+    /// character left. Its text goes through the same guard as chat messages, and the rules the host decides (level,
+    /// experience, a fresh sheet) are set here, whatever the participant's app sent.
+    /// </summary>
+    public LobbyResult SubmitCharacter(string? token, Character? character)
+    {
+        lock (_gate)
+        {
+            if (Find(token) is not { } participant)
+                return new(false, GoneError);
+            if (!MustCreate(participant) || _settings is not { } settings)
+                return new(false, "Ahora no hace falta un personaje nuevo.");
+            if (character is null)
+                return new(false, "Falta el personaje.");
+            var (clean, error) = CleanCharacter(character, settings);
+            if (clean is null)
+                return new(false, error);
+            var taken = _seats.Select(x => x.Name).Concat(_hostSeat is null ? [] : [_hostSeat.Name]).Concat(_partyNames)
+                .Concat(_participants.Where(p => p != participant && p.Submitted is not null).Select(p => p.Submitted!.Name));
+            if (taken.Contains(clean.Name, StringComparer.OrdinalIgnoreCase))
+                return new(false, $"Ya hay un personaje que se llama {clean.Name}. Elegí otro nombre.");
+            participant.Submitted = clean;
+            Bump();
+        }
+        Changed?.Invoke();
+        return new(true);
+    }
+
+    /// <summary>The characters participants sent and the host has not seated yet.</summary>
+    public IReadOnlyList<LobbySubmission> Submissions
+    {
+        get
+        {
+            lock (_gate)
+                return _participants.Where(p => p.Submitted is not null).Select(p => new LobbySubmission(p.Id, p.Name, p.Submitted!)).ToList();
+        }
+    }
+
+    /// <summary>
+    /// The host added a participant's new character to the saved campaign it is playing: it becomes a character of the
+    /// table, played by that participant, and the DM hears about it with the next message.
+    /// </summary>
+    public bool SeatNewCharacter(string participantId, LobbySeat seat)
+    {
+        lock (_gate)
+        {
+            if (_stage != LobbyStage.Playing || _participants.FirstOrDefault(p => p.Id == participantId) is not { Seat: null } participant)
+                return false;
+            if (_seats.Any(s => string.Equals(s.Name, seat.Name, StringComparison.OrdinalIgnoreCase)))
+                return false;
+            _seats.Add(seat);
+            participant.Seat = seat.Name;
+            participant.Submitted = null;
+            _notes.Add($"{participant.Name} se suma con un personaje nuevo: {seat.Name} ({seat.Subtitle}).");
+            Bump();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>The host plays another of the free characters.</summary>
+    public bool SetHostSeat(string? seat)
+    {
+        lock (_gate)
+        {
+            var all = (_hostSeat is null ? [] : new List<LobbySeat> { _hostSeat }).Concat(_seats).ToList();
+            var chosen = all.FirstOrDefault(s => string.Equals(s.Name, seat?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (chosen is null || chosen == _hostSeat || SeatHolder(chosen.Name) is not null)
+                return false;
+            _hostSeat = chosen;
+            _seats = all.Where(s => s != chosen).ToList();
+            Bump();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Has Claude make a character on the host's PC for a participant, from their idea, at the campaign's level.</summary>
+    public async Task<LobbyGenerated> GenerateAsync(string? token, string? concept, CancellationToken cancellationToken = default)
+    {
+        CharacterRequest request;
+        Participant participant;
+        Func<CharacterRequest, CancellationToken, Task<Character>> generate;
+        lock (_gate)
+        {
+            if (Find(token) is not { } found)
+                return new(null, GoneError);
+            participant = found;
+            if (!MustCreate(participant) || _settings is not { } settings)
+                return new(null, "Ahora no hace falta un personaje nuevo.");
+            if (Generator is not { } generator)
+                return new(null, "El anfitrión no tiene a Claude listo para crear personajes. Armalo paso a paso.");
+            if (participant.Generating)
+                return new(null, "Claude ya está creando tu personaje. Esperá un momento.");
+            if (participant.Generations >= MaxGenerationsPerParticipant)
+                return new(null, "Ya pediste varios personajes a Claude. Terminá este paso a paso.");
+            var idea = (concept ?? "").Trim();
+            if (idea.Length > MaxMessageLength)
+                return new(null, $"La idea es demasiado larga (máximo {MaxMessageLength} caracteres).");
+            // The idea reaches Claude on the host's PC, so it passes the same guard as a chat message.
+            if (idea.Length > 0 && PlayerInputGuard.Check(idea) is { Allowed: false } verdict)
+                return new(null, verdict.Notice);
+            participant.Generating = true;
+            participant.Generations++;
+            generate = generator;
+            var others = _participants.Where(p => p != participant && p.Submitted is not null).Select(p => p.Submitted!).ToList();
+            request = new CharacterRequest(settings, idea, CharacterController.Player, others);
+        }
+        try
+        {
+            return new(await generate(request, cancellationToken), null);
+        }
+        catch (DmModelException ex)
+        {
+            return new(null, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new(null, $"Claude no pudo crear el personaje: {ex.Message}");
+        }
+        finally
+        {
+            lock (_gate)
+                participant.Generating = false;
+        }
+    }
+
+    /// <summary>
+    /// Has Claude suggest, on the host's PC, equipment and spells for the character a participant is making. It counts as one of
+    /// their requests to Claude, and the draft passes the same checks as a character they send.
+    /// </summary>
+    public async Task<LobbyGear> SuggestGearAsync(string? token, string? concept, Character? draft, CancellationToken cancellationToken = default)
+    {
+        GearRequest request;
+        Participant participant;
+        Func<GearRequest, CancellationToken, Task<GearSuggestion>> suggest;
+        lock (_gate)
+        {
+            if (Find(token) is not { } found)
+                return new(null, GoneError);
+            participant = found;
+            if (!MustCreate(participant) || _settings is not { } settings)
+                return new(null, "Ahora no hace falta un personaje nuevo.");
+            if (GearSuggester is not { } suggester)
+                return new(null, "El anfitrión no tiene a Claude listo. Elegí el equipo a mano.");
+            if (participant.Generating)
+                return new(null, "Claude ya está trabajando para vos. Esperá un momento.");
+            if (participant.Generations >= MaxGenerationsPerParticipant)
+                return new(null, "Ya le pediste varias cosas a Claude. Terminá esto a mano.");
+            if (draft is null)
+                return new(null, "Falta el personaje.");
+            var idea = (concept ?? "").Trim();
+            if (idea.Length > MaxMessageLength)
+                return new(null, $"La idea es demasiado larga (máximo {MaxMessageLength} caracteres).");
+            if (idea.Length > 0 && PlayerInputGuard.Check(idea) is { Allowed: false } verdict)
+                return new(null, verdict.Notice);
+            // A draft may still lack a name; the checks of a finished character apply to everything else.
+            var (clean, error) = CleanCharacter(string.IsNullOrWhiteSpace(draft.Name) ? draft with { Name = "Sin nombre" } : draft, settings);
+            if (clean is null)
+                return new(null, error);
+            participant.Generating = true;
+            participant.Generations++;
+            suggest = suggester;
+            request = new GearRequest(settings, idea, clean);
+        }
+        try
+        {
+            return new(await suggest(request, cancellationToken), null);
+        }
+        catch (DmModelException ex)
+        {
+            return new(null, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new(null, $"Claude no pudo sugerir el equipo: {ex.Message}");
+        }
+        finally
+        {
+            lock (_gate)
+                participant.Generating = false;
+        }
+    }
+
+    /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>
+    private bool MustCreate(Participant p) =>
+        IsRoom && _settings is not null && (_stage == LobbyStage.Creating || (_stage == LobbyStage.Playing && p.Seat is null && !FreeSeats().Any()));
+
+    /// <summary>A table opened for a campaign asks for a character at the door; a room asks inside, once a campaign is open.</summary>
+    private bool NeedsSeat() => !IsRoom && _seats.Count > 0;
+
+    /// <summary>In a room, only someone with a character in the campaign being played talks to the DM and rolls for it.</summary>
+    private string? NotPlaying(Participant p) =>
+        !IsRoom ? null
+        : _stage != LobbyStage.Playing ? "La partida todavía no empezó."
+        : p.Seat is null ? "Primero elegí o creá tu personaje."
+        : null;
+
+    private IEnumerable<LobbySeat> FreeSeats() => _seats.Where(s => SeatHolder(s.Name) is null);
+
+    private const string GoneError = "Tu lugar en la mesa ya no existe. Volvé a entrar.";
+
+    /// <summary>Longest a text field of a participant's character can be; the DM reads all of them.</summary>
+    public const int MaxCharacterField = 1000;
+
+    /// <summary>
+    /// A participant's character as the host accepts it: valid, scores no higher than 20, every text within limits and past
+    /// the input guard, and at the campaign's level with a fresh sheet. Null with the reason when it cannot be accepted.
+    /// </summary>
+    internal static (Character? Character, string? Error) CleanCharacter(Character c, CampaignSettings settings)
+    {
+        var level = Math.Clamp(settings.StartingLevel, 1, 20);
+        var name = (c.Name ?? "").Trim();
+        if (name.Length > 40)
+            return (null, "El nombre del personaje es demasiado largo (máximo 40 letras).");
+        // The name heads this player's lines to the DM ("Lira (Ana): ..."), so it cannot carry a line break or a colon.
+        if (name.Length > 0 && !NamePattern.IsMatch(name))
+            return (null, "Usá solo letras, números y espacios en el nombre del personaje.");
+        if (c.MaxHitPoints > 20 * level)
+            return (null, "Los puntos de vida no cuadran con el nivel del personaje.");
+        var texts = new[] { name, c.Subclass, c.Background, c.Equipment, c.Backstory, c.Alignment, c.PersonalityTraits, c.Ideals, c.Bonds, c.Flaws, c.Features };
+        if (texts.Any(t => (t ?? "").Length > (t == c.Features ? MaxCharacterField * 3 : MaxCharacterField)))
+            return (null, $"Algún texto del personaje es demasiado largo (máximo {MaxCharacterField} caracteres).");
+        foreach (var text in texts.Where(t => !string.IsNullOrWhiteSpace(t)))
+        {
+            if (PlayerInputGuard.Check(text!.Trim()) is { Allowed: false })
+                return (null, "Algo del texto del personaje no parece parte del juego (código o instrucciones para Claude). Cambialo y mandalo de nuevo.");
+        }
+        if (Enum.GetValues<Ability>().Any(a => c.Abilities[a] is < 3 or > 20))
+            return (null, "Los atributos de un personaje nuevo van de 3 a 20.");
+        var clean = c with
+        {
+            Name = name,
+            Level = level,
+            Controller = CharacterController.Player,
+            Experience = Srd5e.ExperienceAtLevel(level),
+            Speed = Srd5e.RaceById(c.Race)?.Speed ?? 30,
+            SkillProficiencies = c.SkillProficiencies.Where(k => Srd5e.SkillById(k) is not null).Distinct().ToList(),
+            // Only SRD spells, by their English name, so nothing but a known name reaches the DM.
+            Spells = (c.Spells ?? []).Select(SrdSpells.Find).OfType<SrdSpells.SpellInfo>().Select(s => s.Name).Distinct().Take(60).ToList(),
+            Coins = Coins.None with { Gold = Math.Clamp(c.Coins.Gold, 0, 1000) },
+            CurrentHitPoints = null,
+            TemporaryHitPoints = 0,
+            HitDiceUsed = 0,
+            DeathSaveSuccesses = 0,
+            DeathSaveFailures = 0,
+            Inspiration = false,
+        };
+        return clean.Validate() is { Count: > 0 } errors ? (null, errors[0]) : (clean, null);
     }
 
     /// <summary>
@@ -586,10 +1074,18 @@ public sealed class LobbyHost
 
         public string Name { get; } = name;
 
-        public string? Seat { get; } = seat;
+        /// <summary>Changes in a room, as the host opens campaigns and the participant picks or makes a character.</summary>
+        public string? Seat { get; set; } = seat;
 
         public string Token { get; } = token;
 
         public DateTimeOffset LastSeen { get; set; }
+
+        /// <summary>The character this participant sent for the campaign being set up, until the host seats them with it.</summary>
+        public Character? Submitted { get; set; }
+
+        public bool Generating { get; set; }
+
+        public int Generations { get; set; }
     }
 }

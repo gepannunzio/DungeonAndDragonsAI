@@ -159,13 +159,15 @@ public static class SystemPromptBuilder
 
         var sb = new StringBuilder();
         sb.AppendLine($"## {c.Name} ({(c.Controller == CharacterController.Player ? "played by the player" : "played by you")})");
-        sb.AppendLine($"- {c.Race} {c.Class}, level {c.Level}{(string.IsNullOrWhiteSpace(c.Background) ? "" : $", background: {c.Background.Trim()}")}");
+        sb.AppendLine($"- {c.Race} {c.Class}{(string.IsNullOrWhiteSpace(c.Subclass) ? "" : $" ({c.Subclass.Trim()})")}, level {c.Level}{(string.IsNullOrWhiteSpace(c.Background) ? "" : $", background: {c.Background.Trim()}")}");
         sb.AppendLine($"- HP {c.MaxHitPoints}, AC {c.ArmorClass}, speed {c.Speed} ft, proficiency bonus +{c.ProficiencyBonus}");
         sb.AppendLine($"- {abilities}");
         sb.AppendLine($"- Saving throw proficiencies: {(saves.Length == 0 ? "none" : saves)}");
         sb.AppendLine($"- Skill proficiencies: {skills}");
         if (!string.IsNullOrWhiteSpace(c.Equipment))
             sb.AppendLine($"- Equipment: {c.Equipment.Trim()}");
+        if (c.Spells.Count > 0)
+            sb.AppendLine($"- Spells: {SrdSpells.DmText(c.Spells)}");
         if (!string.IsNullOrWhiteSpace(c.Alignment))
             sb.AppendLine($"- Alignment: {c.Alignment}");
         if (!string.IsNullOrWhiteSpace(c.Features))
