@@ -23,6 +23,16 @@ public enum CampaignDifficulty
     Deadly,
 }
 
+/// <summary>Which D&D rules the campaign plays by. Campaigns saved before the choice existed play by 2014.</summary>
+public enum RulesEdition
+{
+    /// <summary>D&D 5e (2014), SRD 5.1.</summary>
+    Classic2014,
+
+    /// <summary>D&D 5.5e (2024), SRD 5.2 plus the player's own imported books.</summary>
+    Revised2024,
+}
+
 /// <summary>What the player chose when creating the campaign. Frozen once the campaign starts.</summary>
 public sealed record CampaignSettings
 {
@@ -43,6 +53,8 @@ public sealed record CampaignSettings
     public CampaignDifficulty Difficulty { get; init; } = CampaignDifficulty.Normal;
 
     public int StartingLevel { get; init; } = 1;
+
+    public RulesEdition Edition { get; init; } = RulesEdition.Classic2014;
 
     /// <summary>Language the DM narrates in.</summary>
     public string Language { get; init; } = "Spanish";

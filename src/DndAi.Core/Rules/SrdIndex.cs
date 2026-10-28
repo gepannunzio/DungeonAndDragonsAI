@@ -3,7 +3,9 @@ using System.Text;
 
 namespace DndAi.Core.Rules;
 
-public sealed record SrdSection(string Chapter, string Title, IReadOnlyList<string> Path, int Level, string Body);
+/// <param name="FromBook">From one of the player's imported books, whose headings come from font sizes and may miss an entry,
+/// so its body is searched even when no heading matches.</param>
+public sealed record SrdSection(string Chapter, string Title, IReadOnlyList<string> Path, int Level, string Body, bool FromBook = false);
 
 /// <summary>
 /// Splits the SRD markdown into sections by heading and finds the ones that best match a query.
@@ -13,9 +15,12 @@ public sealed class SrdIndex
 {
     private readonly List<SrdSection> _sections;
 
-    public SrdIndex(IEnumerable<KeyValuePair<string, string>> chapters)
+    /// <param name="books">The player's own imported books (2024 campaigns), searched after the SRD's own headings.</param>
+    public SrdIndex(IEnumerable<KeyValuePair<string, string>> chapters, IEnumerable<KeyValuePair<string, string>>? books = null)
     {
         _sections = chapters.SelectMany(c => Parse(c.Key, c.Value)).ToList();
+        if (books is not null)
+            _sections.AddRange(books.SelectMany(b => Parse(b.Key, b.Value)).Select(s => s with { FromBook = true }));
     }
 
     public IReadOnlyList<SrdSection> Sections => _sections;
@@ -82,6 +87,14 @@ public sealed class SrdIndex
             var body = Normalize(section.Body);
             score += terms.Count(t => body.Contains(t, StringComparison.Ordinal));
         }
+        else if (section.FromBook)
+        {
+            // A book page counts only when it has every word, and much more when it has the exact phrase
+            // (a subclass or spell named in a column the heading pass missed).
+            var body = Normalize(section.Body);
+            if (terms.All(t => body.Contains(t, StringComparison.Ordinal)))
+                score = terms.Count + (terms.Count > 1 && Collapse(body).Contains(Collapse(normalizedQuery), StringComparison.Ordinal) ? 15 : 0);
+        }
         return score;
     }
 
@@ -138,6 +151,9 @@ public sealed class SrdIndex
         if (Flush() is { } last)
             yield return last;
     }
+
+    private static string Collapse(string normalized) =>
+        string.Join(' ', normalized.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static bool IsSetextUnderline(string line, out int level)
     {

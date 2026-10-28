@@ -30,6 +30,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         _length = LengthOptions[1];
         _tone = ToneOptions[0];
         _difficulty = DifficultyOptions[1];
+        _edition = EditionOptions[0];
     }
 
     public IReadOnlyList<Option<CampaignLength>> LengthOptions { get; } =
@@ -55,6 +56,13 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         new(CampaignDifficulty.Deadly, "Mortal"),
     ];
 
+    /// <summary>New campaigns play by 2024 unless the player picks 2014.</summary>
+    public IReadOnlyList<Option<RulesEdition>> EditionOptions { get; } =
+    [
+        new(RulesEdition.Revised2024, "D&D 5.5e (2024)"),
+        new(RulesEdition.Classic2014, "D&D 5e (2014)"),
+    ];
+
     public IReadOnlyList<int> PartySizeOptions { get; } =
         Enumerable.Range(CampaignSettings.MinPartySize, CampaignSettings.MaxPartySize).ToList();
 
@@ -73,6 +81,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     [ObservableProperty]
     private Option<CampaignDifficulty> _difficulty;
+
+    [ObservableProperty]
+    private Option<RulesEdition> _edition;
 
     [ObservableProperty]
     private int _partySize = 1;
@@ -124,6 +135,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         Difficulty = Difficulty.Value,
         PartySize = PartySize,
         StartingLevel = StartingLevel,
+        Edition = Edition.Value,
     };
 
     private bool CanGoNext() => !string.IsNullOrWhiteSpace(Name);

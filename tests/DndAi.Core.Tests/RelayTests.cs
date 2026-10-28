@@ -6,6 +6,7 @@ using DndAi.Core.Characters;
 using DndAi.Core.Combat;
 using DndAi.Core.Dice;
 using DndAi.Core.Lobby;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
 
@@ -902,7 +903,7 @@ public class LobbyOnlineTests
     {
         var settings = new InMemorySettingsStore();
         var host = new LobbyHost("La cripta", [new LobbySeat("Lira", "Elfa")], code: "K7QM2X");
-        var main = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings,
+        var main = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, RulesFolders.Under("data")), settings,
             new ApiKeyProvider(settings, new ReverseProtector(), () => null), new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude",
             remoteLobbies: (_, _, _) => Task.FromResult<IRemoteLobby>(new FakeRemoteLobby(host)));
 

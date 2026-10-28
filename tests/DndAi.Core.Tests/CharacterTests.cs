@@ -3,6 +3,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
+using DndAi.Core.Rules;
 using DndAi.Core.ViewModels;
 
 namespace DndAi.Core.Tests;
@@ -108,7 +109,7 @@ public sealed class CharacterTests
         try
         {
             var store = new JsonCampaignStore(dir);
-            var campaign = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "srd").Create(Settings(), [Bram()]);
+            var campaign = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), RulesFolders.Under("data")).Create(Settings(), [Bram()]);
             await store.SaveAsync(campaign);
 
             var loaded = (await store.LoadAsync(campaign.Id))!;

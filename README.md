@@ -12,6 +12,8 @@ Paso 3 de 5 del plan:
 4. **Diseño visual**: cinco estilos para elegir en **Configuración** (Pergamino, Taberna, Sobrio, Mazmorra y Neón). La hoja de personaje es como la de papel: atributos, salvaciones, habilidades, ataques con sus tiradas, puntos de vida y equipo que lleva el DM durante la partida, dados de golpe, salvaciones de muerte, inspiración, personalidad, rasgos y equipo con monedas. El personaje se arma en nueve pasos, con la hoja llenándose al costado.
 5. **Voz e imágenes** (este paso): el DM lee cada respuesta en voz alta, en tu PC, gratis y sin internet. Hay diez voces «natural» ([Supertonic 3](https://github.com/supertone-inc/supertonic) con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), que suenan mucho más humanas, y las «básica» de [Piper](https://github.com/rhasspy/piper). Los dados, números y siglas se leen en palabras ("1d20+5" es "un dado de veinte más cinco", "CA" es "clase de armadura"). Además muestra imágenes de lugares, personajes y monstruos que se dibujan en tu placa de video con [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) y FLUX.2 klein. Cada personaje tiene su retrato en la hoja, y las escenas donde aparece lo usan de referencia para que se parezca.
 
+Además, **reglas 5.5e (2024)**: al crear una campaña elegís con qué reglas juega, D&D 5.5e (2024, la opción por defecto) o 5e (2014). Las de 2024 traen el [SRD 5.2](https://www.dndbeyond.com/srd), que Wizards publicó con licencia abierta, y podés sumar tus propios manuales en PDF para que el DM los consulte (por ejemplo para las subclases del Manual del Jugador, que no están en el SRD). Las campañas que ya tenías siguen con 5e.
+
 Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos se suman. En tu misma red entran desde el navegador del celular o la PC, sin instalar nada. Desde sus casas, cada uno instala la app, toca **Unirse a una partida** y pega tu invitación, como en cualquier juego online. Vos elegís con qué personaje jugás, cada uno elige uno de los otros, ve su hoja, tira dados y le habla al DM.
 
 ## Cómo probarla
@@ -22,6 +24,12 @@ Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tu
 4. En el chat, **Hoja completa** abre la hoja de papel. Tocá cualquier número para tirarlo. La hoja la lleva el DM: cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten; vos no podés editarla. La pestaña **Dorso** da vuelta la hoja: ahí está la historia del personaje y un espacio para tus notas de la campaña, escritas a mano. Las notas quedan guardadas en tu PC (en `%AppData%\DndAi\notas`) y el DM no las lee; los que se unen a tu mesa tienen su propio dorso con sus notas, en su app o en el navegador. En **Configuración** elegís el estilo y la letra de la hoja y del chat. El botón **‹** junto a las campañas (o Ctrl+B) oculta la lista.
 5. La primera vez que el DM habla con una voz «natural», la app baja el modelo (unos 130 MB, una sola vez, en `%AppData%\DndAi\supertonic`); las «básica» bajan el motor Piper y la voz (entre 80 y 130 MB, en `%AppData%\DndAi\piper`). Si venías usando una voz de Piper, elegí una «natural» en Configuración. En **Configuración**, en "La voz del DM", elegís la voz y la velocidad, la probás o la apagás. En el chat, **■ Callar** corta la voz y **🔊 Escuchar** relee una respuesta.
 6. Cuando el DM llega a un lugar importante o presenta a alguien, pone una imagen debajo de su respuesta. También podés pedirle que te muestre un lugar o un personaje. Al principio cada imagen tiene un botón **🖼 Dibujar**; la primera vez baja el motor y el modelo (unos 8 GB, una sola vez, en `%AppData%\DndAi\imagenes-motor`). En **Configuración**, en "Las imágenes del DM", elegís tu placa (NVIDIA u otra), probás una imagen y podés hacer que se dibujen solas. Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos. Al empezar, el DM le da un retrato a cada personaje del grupo: aparece en la hoja (con **🖼** para dibujarlo), y las escenas donde está ese personaje lo usan para que salga igual. Tocá una imagen para abrirla en grande; se guardan en `%AppData%\DndAi\imagenes`.
+
+### Reglas 5.5e y tus manuales
+
+1. En **+ Nueva campaña**, en "Reglas", elegí **D&D 5.5e (2024)** o **D&D 5e (2014)**. Queda fija en la campaña.
+2. En **Configuración**, en "Tus manuales de 5.5e", tocá **Importar PDF…** y elegí tus libros (PDF con texto, o .md / .txt). La app los convierte a texto en tu PC, en `%AppData%\DndAi\reglas-2024\manuales`, y el DM los consulta en todas las campañas 5.5e, también en las que ya empezaste. Los libros no salen de tu PC salvo los fragmentos que el DM lee para resolver una regla. Un PDF escaneado (fotos de las páginas) no tiene texto y no se puede importar.
+3. Con **Quitar** sacás un libro. Si importás otro con el mismo nombre de archivo, reemplaza al anterior.
 
 ### Jugar con otros (lobby)
 
@@ -46,7 +54,7 @@ Las campañas se guardan en `%AppData%\DndAi\campaigns`, un archivo JSON por cam
 
 ### Motores del DM
 
-- **Claude Code (por defecto)**: la app ejecuta `claude -p` en segundo plano con tu suscripción, sin API key ni costo extra. Cada mensaje cuenta para los límites de uso de tu plan. El DM solo puede leer el SRD (herramientas Read, Grep y Glob, en `%AppData%\DndAi\srd`; ver [El DM solo juega](#el-dm-solo-juega)); tu configuración personal de Claude Code (MCP, hooks, comandos) no se usa.
+- **Claude Code (por defecto)**: la app ejecuta `claude -p` en segundo plano con tu suscripción, sin API key ni costo extra. Cada mensaje cuenta para los límites de uso de tu plan. El DM solo puede leer las reglas (herramientas Read, Grep y Glob, en `%AppData%\DndAi\srd` para 5e y `%AppData%\DndAi\reglas-2024` para 5.5e, con tus manuales; ver [El DM solo juega](#el-dm-solo-juega)); tu configuración personal de Claude Code (MCP, hooks, comandos) no se usa.
 - **API de Anthropic**: pagás por uso con una API key de [console.anthropic.com](https://console.anthropic.com), que se guarda cifrada con tu usuario de Windows (o se toma de `ANTHROPIC_API_KEY`).
 
 El motor se elige en **Configuración** y queda fijo en cada campaña al crearla. En los dos casos podés elegir el modelo: Opus 5.5 (por defecto, mejor narración), Sonnet 5.5 o Haiku 5.5.
@@ -86,11 +94,13 @@ Con la API (`DungeonMaster`):
 - SDK oficial `Anthropic` para C#, endpoint beta de Messages (para los fallbacks del servidor ante rechazos).
 - El system prompt (persona del DM, guías del DM y la configuración de la campaña) se arma al crear la campaña y queda guardado en ella, así no cambia nunca durante una partida. Eso mantiene el caché de prompts y la validez de los bloques de pensamiento que se reenvían.
 - El historial solo se agrega, nunca se edita. Las respuestas del modelo se guardan bloque por bloque (texto, pensamiento con firma, llamadas a herramientas) y se reenvían tal cual.
-- El DM tiene una herramienta, `lookup_srd`, que busca en el SRD 5e embebido en la app.
+- El DM tiene una herramienta, `lookup_srd`, que busca en el SRD 5e embebido en la app (en las campañas 5.5e, en el SRD 5.2 y en tus manuales importados).
 
 ## Créditos
 
 - **D&D 5e SRD**: Wizards of the Coast, bajo la Open Gaming License v1.0a (`src/DndAi.Core/Content/Srd/LICENSE-OGL.txt`). Conversión a Markdown de [Ben Morton](https://github.com/BTMorton/dnd-5e-srd) (MIT).
+- **D&D SRD 5.2** (reglas 2024): This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Conversión a Markdown de [springbov/dndsrd5.2_markdown](https://github.com/springbov/dndsrd5.2_markdown), con los archivos renombrados (`src/DndAi.Core/Content/Srd2024`, aviso y licencia en `NOTICE.txt` y `LICENSE-CC-BY-4.0.txt`, que se copian junto al ejecutable).
+- **Tus manuales**: los libros oficiales no tienen licencia abierta, así que la app no trae ninguno; solo convierte en tu PC los que vos importás. Lee los PDF con [PdfPig](https://github.com/UglyToad/PdfPig) (Apache 2.0).
 - **Guías del DM** (`src/DndAi.Core/Content/DmInstructions`): del kit "Claude Dungeon Master", licencia MIT.
 - **Voz natural**: el motor [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0, viene con la app) y el modelo [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (código MIT, modelo OpenRAIL-M), que se baja la primera vez que se usa.
 - **Voz básica**: [Piper](https://github.com/rhasspy/piper) (MIT) y las voces de [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), cada una con la licencia de su ficha. No vienen con la app: se bajan la primera vez que se usan.

@@ -5,6 +5,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
 
@@ -28,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Lobby.LobbyRelayFactory? _lobbyRelays;
     private readonly Lobby.RemoteLobbyConnector _remoteLobbies;
     private readonly Notes.NotesStore _notes;
+    private readonly ManualLibrary? _manuals;
 
     public MainViewModel(
         ICampaignStore store,
@@ -43,8 +45,10 @@ public sealed partial class MainViewModel : ObservableObject
         string? imagesRoot = null,
         Lobby.LobbyRelayFactory? lobbyRelays = null,
         Lobby.RemoteLobbyConnector? remoteLobbies = null,
-        string? notesRoot = null)
+        string? notesRoot = null,
+        ManualLibrary? manuals = null)
     {
+        _manuals = manuals;
         _notes = new Notes.NotesStore(notesRoot ?? Notes.NotesStore.DefaultRoot);
         _store = store;
         _campaignFactory = campaignFactory;
@@ -186,7 +190,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CheckSetup();
             GoHome();
-        }, _findClaude, _applyAppearance, _speaker, _images);
+        }, _findClaude, _applyAppearance, _speaker, _images, manuals: _manuals);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;

@@ -4,6 +4,7 @@ using DndAi.Core.Characters;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
 
@@ -388,7 +389,7 @@ public sealed class SheetTests
     [Fact]
     public void The_party_step_edits_one_character_at_a_time()
     {
-        var vm = new NewCampaignViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "srd"),
+        var vm = new NewCampaignViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), RulesFolders.Under("data")),
             new FakeGenerators(), new DiceRoller(), _ => Task.CompletedTask, () => { }) { Name = "Niebla", PartySize = 2 };
 
         vm.NextCommand.Execute(null);
@@ -434,7 +435,7 @@ public sealed class SheetTests
     public void The_campaign_list_hides_and_remembers_it()
     {
         var settings = new InMemorySettingsStore();
-        MainViewModel Main() => new(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings,
+        MainViewModel Main() => new(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, RulesFolders.Under("data")), settings,
             new ApiKeyProvider(settings, new ReverseProtector(), () => null), new FakeDmFactory(() => null), new FakeGenerators(), _ => null);
         var vm = Main();
         Assert.False(vm.IsSidebarHidden);

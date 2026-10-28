@@ -35,9 +35,10 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
     private readonly ApiKeyProvider _keys;
     private readonly ISettingsStore _settings;
     private readonly ICampaignStore _store;
+    private readonly GameContent _content;
     private readonly DmTools _tools;
     private readonly IClaudeCliRunner _cli;
-    private readonly string _srdDirectory;
+    private readonly RulesFolders _rules;
     private readonly string _claudeWorkRoot;
     private readonly Func<string?, string?> _findClaude;
 
@@ -47,16 +48,17 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
         ICampaignStore store,
         GameContent content,
         IClaudeCliRunner cli,
-        string srdDirectory,
+        RulesFolders rules,
         string claudeWorkRoot,
         Func<string?, string?>? findClaude = null)
     {
         _keys = keys;
         _settings = settings;
         _store = store;
+        _content = content;
         _tools = new DmTools(new SrdIndex(content.SrdChapters));
         _cli = cli;
-        _srdDirectory = srdDirectory;
+        _rules = rules;
         _claudeWorkRoot = claudeWorkRoot;
         _findClaude = findClaude ?? (path => ClaudeCliLocator.Find(path));
     }
@@ -69,14 +71,23 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
             var executable = _findClaude(settings.ClaudeExecutablePath);
             if (executable is null)
                 return DmAvailability.Unavailable(NoClaude);
-            return DmAvailability.Ready(new ClaudeCodeDungeonMaster(_cli, _store, executable, settings.Model, _srdDirectory, _claudeWorkRoot));
+            return DmAvailability.Ready(new ClaudeCodeDungeonMaster(_cli, _store, executable, settings.Model, _rules.For(campaign.Settings.Edition), _claudeWorkRoot));
         }
 
         var key = _keys.GetApiKey();
         if (key is null)
             return DmAvailability.Unavailable("Esta campaña usa la API de Anthropic y falta la API key. Cargala en Configuración.");
-        return DmAvailability.Ready(new DungeonMaster(new AnthropicDmModelClient(key, settings.Model), _tools, _store));
+        return DmAvailability.Ready(new DungeonMaster(new AnthropicDmModelClient(key, settings.Model), ToolsFor(campaign.Settings.Edition), _store));
     }
+
+    /// <summary>
+    /// lookup_srd for the campaign's edition. A 2024 index is built each time so books imported since the last
+    /// campaign was opened are found.
+    /// </summary>
+    internal DmTools ToolsFor(RulesEdition edition) =>
+        edition == RulesEdition.Revised2024
+            ? new DmTools(new SrdIndex(_content.Srd2024Chapters, new ManualLibrary(_rules.Manuals).Read()))
+            : _tools;
 
     public GeneratorAvailability CreateGenerator()
     {
