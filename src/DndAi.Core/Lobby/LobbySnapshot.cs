@@ -17,7 +17,8 @@ public sealed record LobbySnapshot(
     bool DmBusy,
     string? Status,
     IReadOnlyDictionary<string, Character>? Characters = null,
-    LobbyBoard? Board = null)
+    LobbyBoard? Board = null,
+    LobbyAmbience? Ambience = null)
 {
     /// <summary>The page shows the latest lines only; the whole story stays in the host's app.</summary>
     public const int MaxEntries = 200;
@@ -37,7 +38,8 @@ public sealed record LobbySnapshot(
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State));
+        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State),
+            LobbyAmbience.From(chat.Mood));
     }
 }
 
@@ -113,7 +115,15 @@ public sealed record LobbyView(
     bool MustCreate = false,
     Character? Submitted = null,
     IReadOnlyList<LobbySeatInfo>? FreeSeats = null,
-    bool CanGenerate = false);
+    bool CanGenerate = false,
+    LobbyAmbience? Ambience = null);
+
+/// <summary>The scene's mood on the wire, with its Spanish name and a YouTube search, so the page needs no list of its own.</summary>
+public sealed record LobbyAmbience(string Mood, string Name, string? YouTube)
+{
+    public static LobbyAmbience? From(Ambience.AmbienceMood? mood) =>
+        mood is null ? null : new(mood.Id, mood.Name, Ambience.AmbienceLibrary.YouTubeUrl(mood));
+}
 
 /// <summary>A roll the page offers with one click. <see cref="Expression"/> is sent back to the host, which rolls it.</summary>
 public sealed record LobbyRoll(string Name, string Label, string Expression, string Modifier, bool Proficient = false, string Detail = "");
