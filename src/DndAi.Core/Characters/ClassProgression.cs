@@ -33,6 +33,95 @@ public static class ClassProgression
 
     public static SubclassInfo? SrdSubclass(string classId) => SrdSubclasses.GetValueOrDefault(classId);
 
+    /// <summary>
+    /// The Player's Handbook's other subclasses, by name only: their rules are not in the SRD and are not open content, so
+    /// the app never carries their text. The summaries are the app's own one-line descriptions to help pick; the DM applies
+    /// the features. The English name tells the DM which one it is.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, SubclassInfo[]> HandbookSubclasses = new Dictionary<string, SubclassInfo[]>
+    {
+        ["barbarian"] =
+        [
+            new("Senda del guerrero totémico", "Path of the Totem Warrior", 3, "Un espíritu animal (oso, águila, lobo) guía tu furia."),
+        ],
+        ["bard"] =
+        [
+            new("Colegio del valor", "College of Valor", 3, "Bardo de batalla: armadura media, escudo e inspiración que protege."),
+        ],
+        ["cleric"] =
+        [
+            new("Dominio del conocimiento", "Knowledge Domain", 1, "Saber y secretos: idiomas, habilidades y leer pensamientos."),
+            new("Dominio de la luz", "Light Domain", 1, "Fuego y luz radiante; un destello que hace fallar al enemigo."),
+            new("Dominio de la naturaleza", "Nature Domain", 1, "Armadura pesada, un truco de druida y poder sobre bestias y plantas."),
+            new("Dominio de la tempestad", "Tempest Domain", 1, "Trueno y relámpago; castiga a quien te golpea."),
+            new("Dominio del engaño", "Trickery Domain", 1, "Sigilo, engaños y un doble ilusorio."),
+            new("Dominio de la guerra", "War Domain", 1, "Armas marciales, armadura pesada y golpes bendecidos."),
+        ],
+        ["druid"] =
+        [
+            new("Círculo de la luna", "Circle of the Moon", 2, "Formas salvajes más fuertes, para pelear como bestia."),
+        ],
+        ["fighter"] =
+        [
+            new("Maestro de batalla", "Battle Master", 3, "Maniobras tácticas con dados de superioridad."),
+            new("Caballero arcano", "Eldritch Knight", 3, "Guerrero con conjuros, sobre todo de protección y daño."),
+        ],
+        ["monk"] =
+        [
+            new("Tradición de la sombra", "Way of Shadow", 3, "Oscuridad, silencio y saltos de sombra en sombra."),
+            new("Tradición de los cuatro elementos", "Way of the Four Elements", 3, "El ki se vuelve fuego, agua, aire y tierra."),
+        ],
+        ["paladin"] =
+        [
+            new("Juramento de los antiguos", "Oath of the Ancients", 3, "Defensor de la vida y la luz; resiste la magia."),
+            new("Juramento de venganza", "Oath of Vengeance", 3, "Persigue sin descanso a un enemigo jurado."),
+        ],
+        ["ranger"] =
+        [
+            new("Señor de las bestias", "Beast Master", 3, "Pelea junto a un compañero animal."),
+        ],
+        ["rogue"] =
+        [
+            new("Asesino", "Assassin", 3, "Golpes letales a quien todavía no actuó, y disfraces."),
+            new("Embaucador arcano", "Arcane Trickster", 3, "Ilusiones, encantamientos y una mano mágica invisible."),
+        ],
+        ["sorcerer"] =
+        [
+            new("Magia salvaje", "Wild Magic", 1, "Magia caótica que a veces se desborda sin aviso."),
+        ],
+        ["warlock"] =
+        [
+            new("La archifata", "The Archfey", 1, "Un patrón feérico: hechizar, asustar y esfumarse."),
+            new("El gran antiguo", "The Great Old One", 1, "Un patrón de más allá de las estrellas: telepatía y locura."),
+        ],
+        ["wizard"] =
+        [
+            new("Escuela de abjuración", "School of Abjuration", 2, "Protecciones y una barrera que absorbe daño."),
+            new("Escuela de conjuración", "School of Conjuration", 2, "Invocar criaturas y objetos, y teletransportarse."),
+            new("Escuela de adivinación", "School of Divination", 2, "Ver lo que viene: tiradas guardadas que reemplazan otras."),
+            new("Escuela de encantamiento", "School of Enchantment", 2, "Hechizar y manipular mentes."),
+            new("Escuela de ilusión", "School of Illusion", 2, "Ilusiones más fuertes, que pueden volverse reales."),
+            new("Escuela de nigromancia", "School of Necromancy", 2, "Muertos vivientes más fuertes y vida robada al matar."),
+            new("Escuela de transmutación", "School of Transmutation", 2, "Cambiar la materia y una piedra de transmutación."),
+        ],
+    };
+
+    /// <summary>The Player's Handbook's subclasses of a class other than the SRD's, to pick by name.</summary>
+    public static IReadOnlyList<SubclassInfo> HandbookSubclassOptions(string classId) => HandbookSubclasses.GetValueOrDefault(classId) ?? [];
+
+    /// <summary>A Player's Handbook subclass by its Spanish or English name, whatever the case or accents.</summary>
+    public static SubclassInfo? FindHandbookSubclass(string classId, string? name)
+    {
+        var wanted = Weapons.Normalize((name ?? "").Trim());
+        return wanted.Length == 0 ? null
+            : HandbookSubclassOptions(classId).FirstOrDefault(s => Weapons.Normalize(s.Name) == wanted || Weapons.Normalize(s.EnglishName) == wanted);
+    }
+
+    /// <summary>The subclass as it goes on the sheet: a known one by its Spanish name, anything else as written.</summary>
+    public static string SubclassName(string classId, string? subclass) =>
+        IsSrdSubclass(classId, subclass) ? SrdSubclass(classId)?.Name ?? ""
+        : FindHandbookSubclass(classId, subclass)?.Name ?? subclass!.Trim();
+
     /// <summary>Whether the subclass is the SRD's (what an empty name means too), so the app knows its features.</summary>
     public static bool IsSrdSubclass(string classId, string? subclass) =>
         string.IsNullOrWhiteSpace(subclass)
@@ -314,7 +403,9 @@ public static class ClassProgression
         var lines = new List<string>(Srd5e.ClassFeatures.GetValueOrDefault(classId) ?? []);
         var gains = (Gains.GetValueOrDefault(classId) ?? []).Where(g => g.Level <= level && (srd || !g.Sub)).Select(g => g.Text);
         if (!srd && SrdSubclass(classId) is { } info && level >= info.Level)
-            gains = gains.Append($"Subclase: {subclass!.Trim()}. No está en el SRD; sus rasgos los aplica el DM según las reglas.");
+            gains = gains.Append(FindHandbookSubclass(classId, subclass) is { } known
+                ? $"Subclase: {known.Name} ({known.EnglishName}, Manual del Jugador). No está en el SRD; sus rasgos los aplica el DM según las reglas."
+                : $"Subclase: {subclass!.Trim()}. No está en el SRD; sus rasgos los aplica el DM según las reglas.");
         foreach (var line in gains.Concat(Counters(classId, level)))
         {
             var index = lines.FindIndex(l => NameOf(l) == NameOf(line));

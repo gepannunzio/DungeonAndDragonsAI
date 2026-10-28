@@ -253,12 +253,42 @@
                                                 <TextBlock Text="Otra subclase" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15" />
                                             </RadioButton>
                                             <TextBox Text="{Binding OtherSubclass, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" Margin="20,8,0,6"
-                                                     IsEnabled="{Binding UsesOtherSubclass}" MaxLength="60" ToolTip="Por ejemplo: Dominio de la guerra" />
+                                                     IsEnabled="{Binding UsesOtherSubclass}" MaxLength="60" ToolTip="Elegí una de la lista de abajo o escribí otra" />
                                             <TextBlock Style="{StaticResource SheetText}" FontSize="12" Margin="20,0,0,0" TextWrapping="Wrap" Foreground="{DynamicResource InkMutedBrush}"
-                                                       Text="El SRD trae una subclase por clase. Si querés otra del Manual del Jugador, escribí su nombre: queda en tu hoja y el DM aplica sus rasgos." />
+                                                       Text="Elegí una del Manual del Jugador en la lista de abajo, o escribí el nombre de otra (de otro libro o casera). Queda en tu hoja y el DM aplica sus rasgos." />
                                         </StackPanel>
                                     </Border>
                                 </Grid>
+
+                                <!-- The Handbook's other subclasses, by name: their rules are not open content -->
+                                <Border Style="{StaticResource SheetBox}" Padding="14,10" Margin="0,14,0,0"
+                                        Visibility="{Binding HasHandbookSubclasses, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="DEL MANUAL DEL JUGADOR" Style="{StaticResource PaperCaption}" Margin="0,0,0,4" />
+                                        <TextBlock Style="{StaticResource SheetText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource InkMutedBrush}" Margin="0,0,0,10"
+                                                   Text="Wizards solo liberó las reglas de la subclase del SRD, así que de estas la app trae el nombre y una idea de qué hacen. El DM conoce sus rasgos y los aplica en la partida." />
+                                        <ItemsControl ItemsSource="{Binding HandbookSubclasses}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="2" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <RadioButton GroupName="HandbookSubclass" IsChecked="{Binding IsSelected}" Foreground="{DynamicResource InkBrush}" Margin="0,0,14,10"
+                                                                 VerticalContentAlignment="Top">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Info.Name}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}"
+                                                                       FontSize="14" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Info.EnglishName}" Style="{StaticResource SheetText}" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" />
+                                                            <TextBlock Text="{Binding Info.Summary}" Style="{StaticResource SheetText}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </RadioButton>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </StackPanel>
 

@@ -89,6 +89,32 @@ public sealed partial class SkillChoiceViewModel : ObservableObject
     private bool _isClassOption;
 }
 
+/// <summary>One of the Player's Handbook's subclasses on the class step; picking it writes its name as the subclass.</summary>
+public sealed class SubclassChoiceViewModel : ObservableObject
+{
+    private readonly CharacterEditorViewModel _editor;
+
+    internal SubclassChoiceViewModel(CharacterEditorViewModel editor, ClassProgression.SubclassInfo info)
+    {
+        _editor = editor;
+        Info = info;
+    }
+
+    public ClassProgression.SubclassInfo Info { get; }
+
+    public bool IsSelected
+    {
+        get => _editor.IsPicked(Info);
+        set
+        {
+            if (value)
+                _editor.PickSubclass(Info);
+        }
+    }
+
+    internal void Refresh() => OnPropertyChanged(nameof(IsSelected));
+}
+
 /// <summary>A race card on the race step.</summary>
 public sealed record RaceChoice(string Value, string Label, int Speed, string Bonuses, IReadOnlyList<string> Traits);
 
@@ -435,8 +461,14 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(RaceBonusHint));
     }
 
-    partial void OnClassChanged(ClassChoice value)
+    partial void OnClassChanged(ClassChoice? oldValue, ClassChoice newValue)
     {
+        // A Handbook subclass of the class left behind does not go with the new one.
+        if (!_loading && oldValue is not null && UsesOtherSubclass && ClassProgression.FindHandbookSubclass(oldValue.Value, OtherSubclass) is not null)
+        {
+            OtherSubclass = "";
+            UsesOtherSubclass = false;
+        }
         UpdateClassOptions();
         UpdateRacialBonuses();
         OnClassOrLevelChanged();
@@ -461,7 +493,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
          nameof(NextStepLabel), nameof(Concept), nameof(HasRolls), nameof(TabLabel), nameof(SkillHint), nameof(SkillCountText), nameof(RaceBonusHint),
          nameof(ImprovementPoints), nameof(ImprovementPointsLeft), nameof(HasImprovements), nameof(ImprovementsHint),
          nameof(HasSubclass), nameof(SubclassLaterHint), nameof(SrdSubclassName), nameof(SrdSubclassSummary), nameof(SrdSubclassFeatures),
-         nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(UsesSrdSubclass),
+         nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(UsesSrdSubclass), nameof(HandbookSubclasses), nameof(HasHandbookSubclasses),
          nameof(Number), nameof(Heading), nameof(IsRemoteReady), nameof(RemoteHeading), nameof(RemoteTitle), nameof(RemoteDetail)];
 
     private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -513,7 +545,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         if (chosen != expected)
             Problems.Add($"Tenés {chosen} habilidades y lo normal son {expected}. Podés seguir igual.");
         if (HasSubclass && UsesOtherSubclass && string.IsNullOrWhiteSpace(OtherSubclass))
-            Problems.Add($"Escribí el nombre de tu subclase, o elegí {SrdSubclassName}.");
+            Problems.Add($"Elegí o escribí tu subclase, o quedate con {SrdSubclassName}.");
     }
 
     private void UpdateClassOptions()
@@ -586,7 +618,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     public IReadOnlyList<string> SrdSubclassFeatures => ClassProgression.SrdSubclassFeatures(Class.Value, Level);
 
-    /// <summary>Another subclass than the SRD's, written by the player; the DM applies its features.</summary>
+    /// <summary>Another subclass than the SRD's, picked from the Handbook's or written by the player; the DM applies its features.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UsesSrdSubclass))]
     private bool _usesOtherSubclass;
@@ -602,8 +634,36 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     /// <summary>The subclass as it goes on the sheet: empty below its level.</summary>
     private string SubclassName => !HasSubclass ? ""
-        : UsesOtherSubclass && !string.IsNullOrWhiteSpace(OtherSubclass) ? OtherSubclass.Trim()
+        : UsesOtherSubclass && !string.IsNullOrWhiteSpace(OtherSubclass) ? ClassProgression.SubclassName(Class.Value, OtherSubclass)
         : SrdSubclassName;
+
+    private IReadOnlyList<SubclassChoiceViewModel> _handbookSubclasses = [];
+    private string? _handbookSubclassesClass;
+
+    /// <summary>The Player's Handbook's other subclasses of the class, picked by name (their rules are not in the app).</summary>
+    public IReadOnlyList<SubclassChoiceViewModel> HandbookSubclasses
+    {
+        get
+        {
+            if (_handbookSubclassesClass != Class.Value)
+            {
+                _handbookSubclassesClass = Class.Value;
+                _handbookSubclasses = ClassProgression.HandbookSubclassOptions(Class.Value).Select(i => new SubclassChoiceViewModel(this, i)).ToList();
+            }
+            return _handbookSubclasses;
+        }
+    }
+
+    public bool HasHandbookSubclasses => HandbookSubclasses.Count > 0;
+
+    internal bool IsPicked(ClassProgression.SubclassInfo info) =>
+        UsesOtherSubclass && ClassProgression.FindHandbookSubclass(Class.Value, OtherSubclass) == info;
+
+    internal void PickSubclass(ClassProgression.SubclassInfo info)
+    {
+        OtherSubclass = info.Name;
+        UsesOtherSubclass = true;
+    }
 
     /// <summary>The class's features at the starting level, for the class step.</summary>
     public IReadOnlyList<string> ClassFeaturesAtLevel => ClassProgression.Features(Class.Value, Level, SubclassName);
@@ -616,6 +676,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     private void OnSubclassChanged()
     {
+        foreach (var choice in HandbookSubclasses)
+            choice.Refresh();
         if (_loading)
             return;
         UpdateDerived();
@@ -625,7 +687,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     private void OnClassOrLevelChanged()
     {
         foreach (var name in new[] { nameof(HasSubclass), nameof(SubclassLaterHint), nameof(SrdSubclassName), nameof(SrdSubclassSummary),
-                     nameof(SrdSubclassFeatures), nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading) })
+                     nameof(SrdSubclassFeatures), nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(HandbookSubclasses),
+                     nameof(HasHandbookSubclasses) })
             OnPropertyChanged(name);
     }
 

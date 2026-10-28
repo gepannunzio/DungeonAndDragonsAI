@@ -26,7 +26,7 @@ public static class CharacterPrompt
         "then add the racial ability score increases, and stop there: the app adds the ability score improvements of higher levels itself. Pick the class's skill proficiencies plus two from a background. " +
         "Give equipment as a short list that fits the level (a seasoned adventurer carries better gear and more supplies than a beginner) and an armor class that matches it. " +
         "Keep the backstory to three to five sentences with a hook the Dungeon Master can use. " +
-        "Leave subclass empty for the class's SRD subclass; write another subclass's name only when the player's concept asks for it. " +
+        "Leave subclass empty for the class's SRD subclass; when the player's concept fits another subclass of the 2014 Player's Handbook better, write its English name (for example Battle Master or School of Illusion). " +
         "Pick an alignment that fits, and write one or two short sentences each for personality traits, ideals, bonds and flaws. " +
         "Write the name in a style that fits the setting, and the background, equipment and backstory in the language you are told. " +
         "Answer only with the JSON object.";
@@ -133,9 +133,9 @@ public static class CharacterPrompt
                 : [];
             var level = Math.Clamp(request.Campaign.StartingLevel, 1, 20);
             var srdSubclass = ClassProgression.SrdSubclass(cls.Id);
+            var writtenSubclass = Text("subclass");
             var subclass = srdSubclass is null || level < srdSubclass.Level ? ""
-                : ClassProgression.IsSrdSubclass(cls.Id, Text("subclass")) ? srdSubclass.Name
-                : Text("subclass");
+                : ClassProgression.SubclassName(cls.Id, writtenSubclass.Length > 60 ? writtenSubclass[..60] : writtenSubclass);
             var improvements = ClassProgression.DistributeImprovements(abilities, ClassProgression.AbilityPriority(cls.Id),
                 2 * ClassProgression.AbilityScoreImprovements(cls.Id, level));
             foreach (var ability in Enum<Ability>())

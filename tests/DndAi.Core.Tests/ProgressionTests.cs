@@ -225,7 +225,7 @@ public class SubclassTests
         Assert.Equal("Maestro de batalla", character.Subclass);
         Assert.DoesNotContain("Crítico mejorado", character.Features);
         Assert.DoesNotContain("Atleta notable", character.Features);
-        Assert.Contains("Subclase: Maestro de batalla.", character.Features);
+        Assert.Contains("Subclase: Maestro de batalla (Battle Master, Manual del Jugador).", character.Features);
         Assert.Contains("Acción súbita", character.Features);
         Assert.Contains(editor.ClassFeaturesAtLevel, l => l.StartsWith("Subclase: Maestro de batalla"));
         Assert.Contains("(Maestro de batalla)", Dm.SystemPromptBuilder.DescribeCharacter(character));
@@ -243,7 +243,73 @@ public class SubclassTests
         editor.UsesOtherSubclass = true;
         Assert.Equal("Campeón", editor.ToCharacter().Subclass);
         editor.CurrentStep = editor.Steps[^1];
-        Assert.Contains(editor.Problems, p => p.Contains("nombre de tu subclase"));
+        Assert.Contains(editor.Problems, p => p.Contains("escribí tu subclase"));
+    }
+
+    [Fact]
+    public void The_handbook_subclasses_are_offered_by_name_at_the_srd_level()
+    {
+        var all = Srd5e.Classes.SelectMany(c => ClassProgression.HandbookSubclassOptions(c.Id).Select(s => (Class: c.Id, Subclass: s))).ToList();
+        Assert.Equal(28, all.Count);
+        Assert.Equal(all.Count, all.Select(a => a.Subclass.EnglishName).Distinct().Count());
+        foreach (var (classId, subclass) in all)
+        {
+            Assert.Equal(ClassProgression.SrdSubclass(classId)!.Level, subclass.Level);
+            Assert.False(ClassProgression.IsSrdSubclass(classId, subclass.Name));
+            Assert.False(string.IsNullOrWhiteSpace(subclass.Summary));
+        }
+        Assert.Equal(6, ClassProgression.HandbookSubclassOptions("cleric").Count);
+        Assert.Equal(7, ClassProgression.HandbookSubclassOptions("wizard").Count);
+
+        Assert.Equal("Maestro de batalla", ClassProgression.FindHandbookSubclass("fighter", " battle master ")!.Name);
+        Assert.Equal("Señor de las bestias", ClassProgression.FindHandbookSubclass("ranger", "senor de las bestias")!.Name);
+        Assert.Null(ClassProgression.FindHandbookSubclass("wizard", "Battle Master"));
+        Assert.Equal("Escuela de ilusión", ClassProgression.SubclassName("wizard", "School of Illusion"));
+        Assert.Equal("Escuela de evocación", ClassProgression.SubclassName("wizard", "School of Evocation"));
+        Assert.Equal("Escuela casera", ClassProgression.SubclassName("wizard", " Escuela casera "));
+        Assert.Contains(ClassProgression.Features("wizard", 2, "Escuela casera"), l => l.StartsWith("Subclase: Escuela casera. No está en el SRD"));
+    }
+
+    [Fact]
+    public void Picking_a_handbook_subclass_writes_its_name_and_another_class_drops_it()
+    {
+        var editor = Editor(5);
+        var battleMaster = editor.HandbookSubclasses.Single(s => s.Info.EnglishName == "Battle Master");
+        var knight = editor.HandbookSubclasses.Single(s => s.Info.EnglishName == "Eldritch Knight");
+        var changed = new List<string?>();
+        knight.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        battleMaster.IsSelected = true;
+        Assert.True(editor.UsesOtherSubclass);
+        Assert.Equal("Maestro de batalla", editor.OtherSubclass);
+        Assert.True(battleMaster.IsSelected);
+        Assert.False(knight.IsSelected);
+        Assert.Contains(nameof(SubclassChoiceViewModel.IsSelected), changed);
+        Assert.Contains("Subclase: Maestro de batalla (Battle Master, Manual del Jugador). No está en el SRD; sus rasgos los aplica el DM según las reglas.",
+            editor.ClassFeaturesAtLevel);
+
+        // Typing a known name, even in English, picks it in the list and goes on the sheet in Spanish.
+        editor.OtherSubclass = "eldritch knight";
+        Assert.True(knight.IsSelected);
+        Assert.False(battleMaster.IsSelected);
+        Assert.Equal("Caballero arcano", editor.ToCharacter().Subclass);
+
+        editor.UsesSrdSubclass = true;
+        Assert.All(editor.HandbookSubclasses, s => Assert.False(s.IsSelected));
+        Assert.Equal("Campeón", editor.ToCharacter().Subclass);
+
+        knight.IsSelected = true;
+        editor.Class = editor.ClassOptions.First(c => c.Value == "wizard");
+        Assert.False(editor.UsesOtherSubclass);
+        Assert.Equal("", editor.OtherSubclass);
+        Assert.Equal(7, editor.HandbookSubclasses.Count);
+        Assert.Equal("Escuela de evocación", editor.ToCharacter().Subclass);
+
+        // A name of the player's own stays when the class changes.
+        editor.UsesOtherSubclass = true;
+        editor.OtherSubclass = "Escuela casera";
+        editor.Class = editor.ClassOptions.First(c => c.Value == "cleric");
+        Assert.Equal("Escuela casera", editor.ToCharacter().Subclass);
     }
 
     [Fact]
@@ -269,6 +335,8 @@ public class SubclassTests
         var other = CharacterPrompt.Parse(Json("Maestro de batalla"), Request(5));
         Assert.Equal("Maestro de batalla", other.Subclass);
         Assert.DoesNotContain("Crítico mejorado", other.Features);
+        Assert.Equal("Caballero arcano", CharacterPrompt.Parse(Json("Eldritch Knight"), Request(5)).Subclass);
+        Assert.Equal(60, CharacterPrompt.Parse(Json(new string('x', 90)), Request(5)).Subclass.Length);
         Assert.Contains("\"subclass\"", CharacterPrompt.Schema());
     }
 }
