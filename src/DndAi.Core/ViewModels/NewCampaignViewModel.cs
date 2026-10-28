@@ -16,7 +16,7 @@ namespace DndAi.Core.ViewModels;
 public sealed partial class NewCampaignViewModel : ObservableObject
 {
     private static readonly HashSet<string> RoomSettings =
-        [nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel)];
+        [nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel), nameof(Edition)];
 
     private readonly ICampaignStore _store;
     private readonly CampaignFactory _factory;
@@ -230,6 +230,12 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     {
         foreach (var member in Party)
             member.OnLevelChanged();
+    }
+
+    partial void OnEditionChanged(Option<RulesEdition> value)
+    {
+        foreach (var member in Party)
+            member.OnEditionChanged();
     }
 
     public CampaignSettings ToSettings() => new()

@@ -35,6 +35,22 @@ public static class CharacterPrompt
         "Write the name in a style that fits the setting, and the background, equipment and backstory in the language you are told. " +
         "Answer only with the JSON object.";
 
+    /// <summary>The same job under the 2024 rules: the background, not the species, gives the ability increases.</summary>
+    public const string SystemPrompt2024 =
+        "You create player characters for Dungeons & Dragons using the 2024 rules (the revised fifth edition, System Reference Document 5.2): its species, classes, backgrounds and skills. " +
+        "Build a legal, effective character for the requested level: assign the standard array (15, 14, 13, 12, 10, 8) to the abilities that suit the class, and stop there: " +
+        "species give no ability increases in these rules, and the app adds the background's ability increases and the ability score improvements of higher levels itself. " +
+        "Choose a background that fits the concept, preferably one of the list you are given, by its English name; the app adds its two skills and its origin feat, so pick only the class's skill proficiencies. " +
+        "Give equipment as a short list that fits the level (a seasoned adventurer carries better gear and more supplies than a beginner); the app works out the armor class from the armor in it. " +
+        "Pick the cantrips and prepared spells a character of that class and level has, from the class's 2024 spell list, by their English names. " +
+        "Keep the backstory to three to five sentences with a hook the Dungeon Master can use. " +
+        "Leave subclass empty for the class's SRD subclass; when the player's concept fits another subclass of the 2024 Player's Handbook better, write its English name (for example Battle Master or Circle of the Stars). " +
+        "Pick an alignment that fits, and write one or two short sentences each for personality traits, ideals, bonds and flaws. " +
+        "Write the name in a style that fits the setting, and the equipment and backstory in the language you are told. " +
+        "Answer only with the JSON object.";
+
+    public static string SystemPromptFor(RulesEdition edition) => edition == RulesEdition.Revised2024 ? SystemPrompt2024 : SystemPrompt;
+
     /// <summary>The concept is the player's own text, so it goes through the same guard as chat messages.</summary>
     public static void EnsureAllowed(CharacterRequest request)
     {
@@ -63,12 +79,14 @@ public static class CharacterPrompt
             sb.AppendLine("The party already has: " + string.Join("; ", request.Party.Select(c => $"{c.Name} ({c.Race} {c.Class})")) + ".");
             sb.AppendLine("Complement them: prefer a role the party lacks, and do not reuse a name.");
         }
+        if (s.Edition == RulesEdition.Revised2024)
+            sb.AppendLine("Backgrounds to choose from: " + string.Join(", ", Rules2024.Backgrounds.Select(b => b.EnglishName)) + ".");
         sb.AppendLine($"Write the text fields in {s.Language}.");
         return sb.ToString().TrimEnd();
     }
 
     /// <summary>The JSON schema the model must follow. Hit points and speed are computed by the app.</summary>
-    public static string Schema()
+    public static string Schema(RulesEdition edition = RulesEdition.Classic2014)
     {
         JsonArray Enum(IEnumerable<string> values) => new(values.Select(v => (JsonNode)JsonValue.Create(v)!).ToArray());
         JsonObject Score() => new() { ["type"] = "integer", ["minimum"] = 3, ["maximum"] = 20 };
@@ -83,7 +101,7 @@ public static class CharacterPrompt
             ["properties"] = new JsonObject
             {
                 ["name"] = new JsonObject { ["type"] = "string" },
-                ["race"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Races.Select(r => r.Id)) },
+                ["race"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.RacesFor(edition).Select(r => r.Id)) },
                 ["class"] = new JsonObject { ["type"] = "string", ["enum"] = Enum(Srd5e.Classes.Select(c => c.Id)) },
                 ["subclass"] = new JsonObject { ["type"] = "string" },
                 ["background"] = new JsonObject { ["type"] = "string" },
@@ -126,35 +144,51 @@ public static class CharacterPrompt
             var root = doc.RootElement;
             string Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
 
-            var race = Srd5e.RaceById(Text("race")) ?? throw new FormatException("race");
+            var edition = request.Campaign.Edition;
+            var revised = edition == RulesEdition.Revised2024;
+            var race = Srd5e.RacesFor(edition).FirstOrDefault(r => r.Id == Text("race")) ?? throw new FormatException("race");
             var cls = Srd5e.ClassById(Text("class")) ?? throw new FormatException("class");
             var abilities = AbilityScores.Average;
             var scores = root.GetProperty("abilities");
             foreach (var ability in Enum<Ability>())
                 abilities = abilities.With(ability, Math.Clamp(scores.GetProperty(Key(ability)).GetInt32(), 3, 20));
 
+            // In 2024 a known background is stored by its Spanish name and brings its own two skills and ability increases.
+            var background = Text("background");
+            var known = revised ? Rules2024.FindBackground(background) : null;
+            if (known is not null)
+                background = known.Name;
             var skills = root.TryGetProperty("skills", out var list) && list.ValueKind == JsonValueKind.Array
-                ? list.EnumerateArray().Select(s => s.GetString()).Where(s => Srd5e.SkillById(s) is not null).Select(s => s!).Distinct().Take(cls.SkillChoices + 2).ToList()
+                ? list.EnumerateArray().Select(s => s.GetString()).Where(s => Srd5e.SkillById(s) is not null).Select(s => s!).Distinct()
+                    .Take(cls.SkillChoices + (known is null ? 2 : 0)).ToList()
                 : [];
+            if (known is not null)
+                skills = skills.Union(known.Skills).ToList();
+            if (revised)
+            {
+                var origin = Rules2024.DefaultOrigin(background, cls.Id);
+                foreach (var ability in Enum<Ability>())
+                    abilities = abilities.With(ability, Math.Min(20, abilities[ability] + origin[ability]));
+            }
             var level = Math.Clamp(request.Campaign.StartingLevel, 1, 20);
-            var srdSubclass = ClassProgression.SrdSubclass(cls.Id);
+            var srdSubclass = ClassProgression.SrdSubclass(cls.Id, edition);
             var writtenSubclass = Text("subclass");
             var subclass = srdSubclass is null || level < srdSubclass.Level ? ""
-                : ClassProgression.SubclassName(cls.Id, writtenSubclass.Length > 60 ? writtenSubclass[..60] : writtenSubclass);
+                : ClassProgression.SubclassName(cls.Id, writtenSubclass.Length > 60 ? writtenSubclass[..60] : writtenSubclass, edition);
             var improvements = ClassProgression.DistributeImprovements(abilities, ClassProgression.AbilityPriority(cls.Id),
-                2 * ClassProgression.AbilityScoreImprovements(cls.Id, level));
+                2 * ClassProgression.AbilityScoreImprovements(cls.Id, level, edition));
             foreach (var ability in Enum<Ability>())
                 abilities = abilities.With(ability, abilities[ability] + improvements[ability]);
             var name = Text("name");
             if (name.Length == 0)
                 throw new FormatException("name");
             var equipment = Text("equipment");
-            var cantrips = SrdSpells.Cantrips(cls.Id, level) > 0 ? SrdSpells.ForClass(cls.Id, 0) : [];
-            var leveled = Enumerable.Range(1, SrdSpells.MaxSpellLevel(cls.Id, level)).SelectMany(l => SrdSpells.ForClass(cls.Id, l)).ToList();
+            var cantrips = SrdSpells.Cantrips(cls.Id, level) > 0 ? SrdSpells.ForClass(cls.Id, 0, edition) : [];
+            var leveled = Enumerable.Range(1, SrdSpells.MaxSpellLevel(cls.Id, level, edition)).SelectMany(l => SrdSpells.ForClass(cls.Id, l, edition)).ToList();
             List<string> spells =
             [
-                .. GearPrompt.PickSpells(root, "cantrips", cantrips, SrdSpells.Cantrips(cls.Id, level)),
-                .. GearPrompt.PickSpells(root, "spells", leveled, SrdSpells.SpellsToPick(cls.Id, level, abilities)),
+                .. GearPrompt.PickSpells(root, "cantrips", cantrips, SrdSpells.Cantrips(cls.Id, level), edition),
+                .. GearPrompt.PickSpells(root, "spells", leveled, SrdSpells.SpellsToPick(cls.Id, level, abilities, edition), edition),
             ];
 
             return new Character
@@ -165,10 +199,10 @@ public static class CharacterPrompt
                 Level = level,
                 Subclass = subclass,
                 Experience = Srd5e.ExperienceAtLevel(level),
-                Background = Text("background"),
+                Background = background,
                 Abilities = abilities,
-                MaxHitPoints = Srd5e.SuggestedHitPoints(cls.Id, level, abilities.Constitution, subclass),
-                ArmorClass = StartingGear.ArmorClass(cls.Id, subclass, level, abilities, equipment).ArmorClass,
+                MaxHitPoints = Srd5e.SuggestedHitPoints(cls.Id, level, abilities.Constitution, subclass, edition, race.Id, background),
+                ArmorClass = StartingGear.ArmorClass(cls.Id, subclass, level, abilities, equipment, edition).ArmorClass,
                 Speed = race.Speed,
                 SkillProficiencies = skills,
                 Equipment = equipment,
@@ -181,7 +215,7 @@ public static class CharacterPrompt
                 Ideals = Text("ideals"),
                 Bonds = Text("bonds"),
                 Flaws = Text("flaws"),
-                Features = Srd5e.DefaultFeatures(race.Id, cls.Id, level, subclass),
+                Features = Srd5e.DefaultFeatures(race.Id, cls.Id, level, subclass, edition, background),
             };
         }
         catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
@@ -215,7 +249,7 @@ public sealed class ClaudeCodeCharacterGenerator : ICharacterGenerator
     {
         CharacterPrompt.EnsureAllowed(request);
         Directory.CreateDirectory(_workDirectory);
-        var cli = new ClaudeCliRequest(_executable, BuildArguments(), CharacterPrompt.UserPrompt(request), _workDirectory);
+        var cli = new ClaudeCliRequest(_executable, BuildArguments(request.Campaign.Edition), CharacterPrompt.UserPrompt(request), _workDirectory);
         var result = await _runner.RunAsync(cli, cancellationToken);
         return CharacterPrompt.Parse(StructuredOutput(result) ?? ClaudeCodeDungeonMaster.Parse(result).Text, request);
     }
@@ -249,7 +283,8 @@ public sealed class ClaudeCodeCharacterGenerator : ICharacterGenerator
         }
     }
 
-    internal List<string> BuildArguments() => BuildArguments(CharacterPrompt.SystemPrompt, CharacterPrompt.Schema());
+    internal List<string> BuildArguments(RulesEdition edition = RulesEdition.Classic2014) =>
+        BuildArguments(CharacterPrompt.SystemPromptFor(edition), CharacterPrompt.Schema(edition));
 
     private List<string> BuildArguments(string systemPrompt, string schema) =>
     [
@@ -283,8 +318,9 @@ public sealed class ApiCharacterGenerator : ICharacterGenerator
     public async Task<Character> GenerateAsync(CharacterRequest request, CancellationToken cancellationToken = default)
     {
         CharacterPrompt.EnsureAllowed(request);
-        var prompt = CharacterPrompt.UserPrompt(request) + "\n\nReply with one JSON object that follows this schema:\n" + CharacterPrompt.Schema();
-        var response = await _client.SendAsync(new DmModelRequest(CharacterPrompt.SystemPrompt, [StoredMessage.UserText(prompt)], []), cancellationToken);
+        var edition = request.Campaign.Edition;
+        var prompt = CharacterPrompt.UserPrompt(request) + "\n\nReply with one JSON object that follows this schema:\n" + CharacterPrompt.Schema(edition);
+        var response = await _client.SendAsync(new DmModelRequest(CharacterPrompt.SystemPromptFor(edition), [StoredMessage.UserText(prompt)], []), cancellationToken);
         if (response.StopReason == DmStopReason.Refusal)
             throw new DmModelException("Claude no quiso crear ese personaje. Probá con otra idea.");
         var text = string.Concat(response.Content.Where(b => b.Kind == BlockKind.Text).Select(b => b.Text));

@@ -433,6 +433,18 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- 2024 rules: the background gives the ability increases, an origin feat and two skills -->
+                            <Border BorderBrush="{DynamicResource MarkBrush}" BorderThickness="3,0,0,0" Background="{DynamicResource PaperAltBrush}" Padding="12,8" Margin="0,8,0,0"
+                                    MaxWidth="560" HorizontalAlignment="Left" Visibility="{Binding IsRevised, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding BackgroundDetail}" Style="{StaticResource SheetText}" FontSize="14" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="BONOS DEL TRASFONDO" Style="{StaticResource PaperCaption}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <ComboBox ItemsSource="{Binding OriginOptions}" SelectedItem="{Binding Origin}" DisplayMemberPath="Label" Width="220"
+                                                  ToolTip="+2 a un atributo y +1 a otro, o +1 a los tres" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="ALINEAMIENTO" Style="{StaticResource PaperCaption}" Margin="0,16,0,6" />
                             <ListBox ItemsSource="{Binding AlignmentOptions}" SelectedItem="{Binding Alignment}" Style="{StaticResource CardList}"
                                      ItemContainerStyle="{StaticResource PaperCardItem}" MaxWidth="560" HorizontalAlignment="Left">
@@ -502,7 +514,7 @@
                             <!-- The class's starting equipment from the SRD, or Claude's from the idea and background -->
                             <Border Style="{StaticResource SheetBox}" Padding="14,10" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="EQUIPO INICIAL DE TU CLASE" Style="{StaticResource PaperCaption}" Margin="0,0,0,8" />
+                                    <TextBlock Text="{Binding GearCaption}" Style="{StaticResource PaperCaption}" Margin="0,0,0,8" />
                                     <ItemsControl ItemsSource="{Binding GearChoices}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -689,7 +701,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <DockPanel Margin="0,4,0,4">
-                                <Button DockPanel.Dock="Right" Content="Volver a los de raza y clase" Style="{StaticResource PaperButton}" Command="{Binding ResetFeaturesCommand}" />
+                                <Button DockPanel.Dock="Right" Content="Volver a los rasgos de origen y clase" Style="{StaticResource PaperButton}" Command="{Binding ResetFeaturesCommand}" />
                                 <TextBlock Text="RASGOS Y ATRIBUTOS (UNO POR LÍNEA)" Style="{StaticResource PaperCaption}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
                             </DockPanel>
                             <TextBox Text="{Binding Features, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" FontSize="15"

@@ -66,7 +66,7 @@ public sealed class CharacterTests
     [Fact]
     public void Validation_names_the_character()
     {
-        var bad = Bram() with { Race = "orc", ArmorClass = 0 };
+        var bad = Bram() with { Race = "kobold", ArmorClass = 0 };
 
         Assert.Equal(["Bram: elegí una raza.", "Bram: la clase de armadura debe estar entre 1 y 30."], bad.Validate());
         Assert.Empty(Bram().Validate());
