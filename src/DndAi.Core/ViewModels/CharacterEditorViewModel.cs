@@ -115,6 +115,58 @@ public sealed class SubclassChoiceViewModel : ObservableObject
     internal void Refresh() => OnPropertyChanged(nameof(IsSelected));
 }
 
+/// <summary>A spell on the spells step.</summary>
+public sealed partial class SpellChoiceViewModel : ObservableObject
+{
+    public SpellChoiceViewModel(SrdSpells.SpellInfo spell)
+    {
+        Spell = spell;
+    }
+
+    public SrdSpells.SpellInfo Spell { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+}
+
+/// <summary>The class's spells of one level on the spells step, such as "TRUCOS" or "1.º NIVEL".</summary>
+public sealed record SpellLevelGroup(string Heading, IReadOnlyList<SpellChoiceViewModel> Spells);
+
+/// <summary>One option of a starting equipment choice, with the weapon picked when the option says "any weapon".</summary>
+public sealed partial class GearOptionViewModel : ObservableObject
+{
+    public GearOptionViewModel(GearOption option, IReadOnlyList<Weapons.WeaponInfo> weapons)
+    {
+        Option = option;
+        Weapons = weapons;
+        _weapon = weapons.FirstOrDefault();
+    }
+
+    public GearOption Option { get; }
+
+    public IReadOnlyList<Weapons.WeaponInfo> Weapons { get; }
+
+    public bool HasWeapons => Weapons.Count > 0;
+
+    [ObservableProperty]
+    private Weapons.WeaponInfo? _weapon;
+}
+
+/// <summary>One choice of the class's starting equipment, such as "gran hacha o un arma marcial cuerpo a cuerpo".</summary>
+public sealed partial class GearChoiceViewModel : ObservableObject
+{
+    public GearChoiceViewModel(IReadOnlyList<GearOption> options, string classId)
+    {
+        Options = options.Select(o => new GearOptionViewModel(o, StartingGear.WeaponsFor(o.Pick, classId))).ToList();
+        _selected = Options[0];
+    }
+
+    public IReadOnlyList<GearOptionViewModel> Options { get; }
+
+    [ObservableProperty]
+    private GearOptionViewModel _selected;
+}
+
 /// <summary>A race card on the race step.</summary>
 public sealed record RaceChoice(string Value, string Label, int Speed, string Bonuses, IReadOnlyList<string> Traits);
 
@@ -136,6 +188,7 @@ public enum CreationStepKind
     Background,
     Skills,
     Equipment,
+    Spells,
     Personality,
     Review,
 }
@@ -158,7 +211,7 @@ public sealed partial class CreationStepViewModel : ObservableObject
     /// <summary>One or two sentences that explain the step to someone new to the game.</summary>
     public string Intro { get; }
 
-    public string NumberText => $"PASO {Number} DE 9";
+    public string NumberText => $"PASO {Number} DE 10";
 
     public CreationStepKind Kind { get; }
 
@@ -188,6 +241,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     private readonly Func<CampaignSettings> _campaign;
     private readonly Func<IReadOnlyList<Character>> _otherMembers;
     private bool _hitPointsEdited;
+    private bool _armorClassEdited;
     private bool _featuresEdited;
     private bool _settingDerived;
     private bool _loading;
@@ -216,6 +270,13 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             .ToList();
         Abilities = new(Srd5e.AbilityNames.Select(a => new AbilityScoreViewModel(a.Ability, a.Name, a.Short, 10)));
         Skills = new(Srd5e.Skills.Select(s => new SkillChoiceViewModel(s)));
+        _allSpells = SrdSpells.All.Select(s => new SpellChoiceViewModel(s)).ToList();
+        foreach (var spell in _allSpells)
+            spell.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SpellChoiceViewModel.IsSelected))
+                    OnSpellsChanged();
+            };
         Steps =
         [
             new(CreationStepKind.Idea, 1, "Idea", "¿Quién es?",
@@ -231,10 +292,12 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             new(CreationStepKind.Skills, 6, "Habilidades", "Tus habilidades",
                 "En lo que sos competente: sumás tu bonificador de competencia a esas tiradas."),
             new(CreationStepKind.Equipment, 7, "Equipo", "Tu equipo",
-                "Lo que llevás encima. Las armas que escribas aparecen solas en la tabla de ataques."),
-            new(CreationStepKind.Personality, 8, "Personalidad", "Tu personalidad",
+                "Lo que llevás encima. Elegí el equipo inicial de tu clase o pedile a Claude uno a tu medida. Las armas aparecen solas en la tabla de ataques y la armadura arma tu CA."),
+            new(CreationStepKind.Spells, 8, "Conjuros", "Tus conjuros",
+                "Los trucos se lanzan cuando quieras; los conjuros gastan espacios. Elegí de la lista de tu clase, hasta el nivel que alcanzás."),
+            new(CreationStepKind.Personality, 9, "Personalidad", "Tu personalidad",
                 "Rasgos, ideales, vínculos y defectos: lo que el DM usa para meterte en problemas."),
-            new(CreationStepKind.Review, 9, "Revisar", "Revisá la hoja",
+            new(CreationStepKind.Review, 10, "Revisar", "Revisá la hoja",
                 "Así queda tu personaje. Corregí lo que quieras antes de empezar."),
         ];
         _currentStep = Steps[0];
@@ -403,7 +466,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     private string _concept = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(RollAbilitiesCommand), nameof(UseStandardArrayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(RollAbilitiesCommand), nameof(UseStandardArrayCommand), nameof(SuggestGearCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -476,6 +539,12 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SkillCountText));
     }
 
+    partial void OnArmorClassChanged(int value)
+    {
+        if (!_settingDerived)
+            _armorClassEdited = true;
+    }
+
     partial void OnMaxHitPointsChanged(int value)
     {
         if (!_settingDerived)
@@ -494,7 +563,9 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
          nameof(ImprovementPoints), nameof(ImprovementPointsLeft), nameof(HasImprovements), nameof(ImprovementsHint),
          nameof(HasSubclass), nameof(SubclassLaterHint), nameof(SrdSubclassName), nameof(SrdSubclassSummary), nameof(SrdSubclassFeatures),
          nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(UsesSrdSubclass), nameof(HandbookSubclasses), nameof(HasHandbookSubclasses),
-         nameof(Number), nameof(Heading), nameof(IsRemoteReady), nameof(RemoteHeading), nameof(RemoteTitle), nameof(RemoteDetail)];
+         nameof(Number), nameof(Heading), nameof(IsRemoteReady), nameof(RemoteHeading), nameof(RemoteTitle), nameof(RemoteDetail),
+         nameof(ArmorClassHint), nameof(GearChoices), nameof(GearFixed), nameof(SpellGroups), nameof(IsCaster), nameof(CantripsToPick), nameof(SpellsToPick),
+         nameof(SpellCountText), nameof(SpellRule), nameof(NotCasterHint)];
 
     private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -507,6 +578,10 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     {
         if (_loading || Steps is null)
             return;
+        UpdateArmorClass();
+        OnPropertyChanged(nameof(SpellsToPick));
+        OnPropertyChanged(nameof(SpellCountText));
+        OnPropertyChanged(nameof(SpellRule));
         Preview = new CharacterSheetViewModel(ToCharacter());
         OnPropertyChanged(nameof(DetectedAttacks));
         UpdateSteps();
@@ -529,6 +604,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
                 CreationStepKind.Background => Background.Trim(),
                 CreationStepKind.Skills => $"{Skills.Count(s => s.IsSelected)} elegidas",
                 CreationStepKind.Equipment => $"CA {ArmorClass}",
+                CreationStepKind.Spells => IsCaster ? $"{SelectedSpells().Count()} elegidos" : "",
                 CreationStepKind.Personality => string.IsNullOrWhiteSpace(PersonalityTraits + Ideals + Bonds + Flaws + Backstory) ? "" : "Escrita",
                 _ => "",
             };
@@ -544,6 +620,10 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         var chosen = Skills.Count(s => s.IsSelected);
         if (chosen != expected)
             Problems.Add($"Tenés {chosen} habilidades y lo normal son {expected}. Podés seguir igual.");
+        var cantrips = SelectedSpells().Count(s => s.Spell.Level == 0);
+        var spells = SelectedSpells().Count(s => s.Spell.Level > 0);
+        if (cantrips != CantripsToPick || spells != SpellsToPick)
+            Problems.Add($"Tenés {cantrips} trucos y {spells} conjuros; a tu nivel te tocan {CantripsToPick} y {SpellsToPick}.");
         if (HasSubclass && UsesOtherSubclass && string.IsNullOrWhiteSpace(OtherSubclass))
             Problems.Add($"Elegí o escribí tu subclase, o quedate con {SrdSubclassName}.");
     }
@@ -686,10 +766,169 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     private void OnClassOrLevelChanged()
     {
+        foreach (var name in new[] { nameof(GearChoices), nameof(GearFixed), nameof(SpellGroups), nameof(IsCaster), nameof(CantripsToPick), nameof(SpellsToPick),
+                     nameof(SpellCountText), nameof(SpellRule), nameof(NotCasterHint) })
+            OnPropertyChanged(name);
         foreach (var name in new[] { nameof(HasSubclass), nameof(SubclassLaterHint), nameof(SrdSubclassName), nameof(SrdSubclassSummary),
                      nameof(SrdSubclassFeatures), nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(HandbookSubclasses),
                      nameof(HasHandbookSubclasses) })
             OnPropertyChanged(name);
+    }
+
+    /// <summary>How the armor class adds up from the equipment, such as "Cota de mallas 16 + escudo 2".</summary>
+    public string ArmorClassHint => SuggestedArmorClass().Explanation;
+
+    private (int ArmorClass, string Explanation) SuggestedArmorClass() =>
+        StartingGear.ArmorClass(Class.Value, SubclassName, Level, CurrentScores(), Equipment);
+
+    /// <summary>The armor class follows the equipment, class and Dexterity until the player types their own.</summary>
+    private void UpdateArmorClass()
+    {
+        if (!_armorClassEdited)
+        {
+            _settingDerived = true;
+            ArmorClass = SuggestedArmorClass().ArmorClass;
+            _settingDerived = false;
+        }
+        OnPropertyChanged(nameof(ArmorClassHint));
+    }
+
+    [RelayCommand]
+    private void SuggestArmorClass()
+    {
+        _armorClassEdited = false;
+        UpdateArmorClass();
+    }
+
+    private IReadOnlyList<GearChoiceViewModel> _gearChoices = [];
+    private string? _gearChoicesClass;
+
+    /// <summary>The SRD's starting equipment choices of the class.</summary>
+    public IReadOnlyList<GearChoiceViewModel> GearChoices
+    {
+        get
+        {
+            if (_gearChoicesClass != Class.Value)
+            {
+                _gearChoicesClass = Class.Value;
+                _gearChoices = (StartingGear.ForClass(Class.Value)?.Choices ?? []).Select(c => new GearChoiceViewModel(c, Class.Value)).ToList();
+            }
+            return _gearChoices;
+        }
+    }
+
+    /// <summary>What everyone of the class starts with, besides the choices.</summary>
+    public string GearFixed => StartingGear.ForClass(Class.Value)?.Fixed is { Length: > 0 } items ? $"Además: {items}." : "";
+
+    /// <summary>Writes the chosen starting equipment into the equipment box, replacing what was there.</summary>
+    [RelayCommand]
+    private void UseStartingGear() =>
+        Equipment = StartingGear.Compose(Class.Value, GearChoices.Select(c => (c.Selected.Option, c.Selected.Weapon)).ToList());
+
+    private readonly IReadOnlyList<SpellChoiceViewModel> _allSpells;
+    private IReadOnlyList<SpellLevelGroup> _spellGroups = [];
+    private string? _spellGroupsKey;
+
+    /// <summary>The class's spells by level, cantrips first, up to the highest level its slots reach.</summary>
+    public IReadOnlyList<SpellLevelGroup> SpellGroups
+    {
+        get
+        {
+            var top = SrdSpells.MaxSpellLevel(Class.Value, Level);
+            var key = $"{Class.Value}/{top}/{CantripsToPick > 0}";
+            if (_spellGroupsKey != key)
+            {
+                _spellGroupsKey = key;
+                var levels = Enumerable.Range(CantripsToPick > 0 ? 0 : 1, top + (CantripsToPick > 0 ? 1 : 0)).Where(l => l <= top);
+                _spellGroups = levels
+                    .Select(l => new SpellLevelGroup(l == 0 ? "TRUCOS" : $"{l}.º NIVEL",
+                        SrdSpells.ForClass(Class.Value, l).Select(info => _allSpells.First(s => s.Spell == info)).ToList()))
+                    .Where(g => g.Spells.Count > 0)
+                    .ToList();
+            }
+            return _spellGroups;
+        }
+    }
+
+    public int CantripsToPick => SrdSpells.Cantrips(Class.Value, Level);
+
+    public int SpellsToPick => SrdSpells.SpellsToPick(Class.Value, Level, CurrentScores());
+
+    public bool IsCaster => CantripsToPick > 0 || SpellsToPick > 0;
+
+    public string SpellCountText => string.Join(" · ", new[]
+    {
+        CantripsToPick > 0 ? $"Trucos: {SelectedSpells().Count(s => s.Spell.Level == 0)} de {CantripsToPick}" : null,
+        SpellsToPick > 0 ? $"Conjuros: {SelectedSpells().Count(s => s.Spell.Level > 0)} de {SpellsToPick}" : null,
+    }.OfType<string>());
+
+    public string SpellRule => SpellsToPick > 0 ? SrdSpells.PickRule(Class.Value, Level, CurrentScores()) : "";
+
+    public string NotCasterHint => Class.Value is "paladin" or "ranger"
+        ? $"{Class.Label}: tus conjuros llegan a nivel 2."
+        : $"{Class.Label} no lanza conjuros. Si tu subclase los da (como el Caballero arcano o el Embaucador arcano), anotalos en tus rasgos y el DM te ayuda.";
+
+    /// <summary>The chosen spells the class can have at this level; a choice left from another class stays out.</summary>
+    private IEnumerable<SpellChoiceViewModel> SelectedSpells() => SpellGroups.SelectMany(g => g.Spells).Where(s => s.IsSelected);
+
+    private void OnSpellsChanged()
+    {
+        if (_loading)
+            return;
+        OnPropertyChanged(nameof(SpellCountText));
+        OnSheetChanged();
+    }
+
+    /// <summary>Marks these spells (English or Spanish names) and clears the rest.</summary>
+    private void SelectSpells(IEnumerable<string> names)
+    {
+        var wanted = names.Select(SrdSpells.Find).OfType<SrdSpells.SpellInfo>().ToHashSet();
+        var loading = _loading;
+        _loading = true;
+        foreach (var spell in _allSpells)
+            spell.IsSelected = wanted.Contains(spell.Spell);
+        _loading = loading;
+    }
+
+    private bool CanSuggestGear() => !IsBusy;
+
+    /// <summary>Asks Claude for equipment and spells that fit the idea, background and story written so far.</summary>
+    [RelayCommand(CanExecute = nameof(CanSuggestGear))]
+    private async Task SuggestGearAsync()
+    {
+        var (generator, problem) = _generators.CreateGenerator();
+        if (generator is null)
+        {
+            Status = problem;
+            return;
+        }
+
+        IsBusy = true;
+        Status = "Claude está pensando tu equipo" + (IsCaster ? " y tus conjuros..." : "...");
+        try
+        {
+            var suggestion = await generator.SuggestGearAsync(new GearRequest(_campaign(), Concept, Build()));
+            Equipment = suggestion.Equipment;
+            Gold = suggestion.Gold;
+            if (IsCaster)
+            {
+                SelectSpells(suggestion.Spells);
+                OnSpellsChanged();
+            }
+            Status = "Listo: Claude completó el equipo" + (IsCaster ? " y los conjuros" : "") + ". Cambiá lo que quieras.";
+        }
+        catch (DmModelException ex)
+        {
+            Status = ex.Message;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Status = $"Algo falló: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>Puts one improvement point on an ability, up to 20.</summary>
@@ -721,6 +960,15 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         if (!_featuresEdited)
             Features = Srd5e.DefaultFeatures(Race.Value, Class.Value, Level, SubclassName);
         _settingDerived = false;
+    }
+
+    /// <summary>The scores as they go on the sheet: base, race and improvements.</summary>
+    private AbilityScores CurrentScores()
+    {
+        var scores = AbilityScores.Average;
+        foreach (var ability in Abilities)
+            scores = scores.With(ability.Ability, ability.Score);
+        return scores;
     }
 
     private AbilityScores BaseScores()
@@ -920,6 +1168,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         _featuresEdited = !string.IsNullOrWhiteSpace(character.Features);
         ArmorClass = character.ArmorClass;
         Equipment = character.Equipment;
+        SelectSpells(character.Spells);
         Gold = character.Coins.Gold;
         Backstory = character.Backstory;
         PersonalityTraits = character.PersonalityTraits;
@@ -942,6 +1191,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         foreach (var ability in Abilities.Where(a => a.Score != character.Abilities[a.Ability]))
             ability.BaseScore = character.Abilities[ability.Ability] - ability.RacialBonus - ability.LevelBonus;
         _keepImprovements = false;
+        // A sheet whose armor class matches its equipment keeps following it; one with its own number keeps that.
+        _armorClassEdited = character.ArmorClass != SuggestedArmorClass().ArmorClass;
         OnImprovementsChanged();
         OnClassOrLevelChanged();
         OnSheetChanged();
@@ -952,9 +1203,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     private Character Build()
     {
-        var abilities = AbilityScores.Average;
-        foreach (var ability in Abilities)
-            abilities = abilities.With(ability.Ability, ability.Score);
+        var abilities = CurrentScores();
         return new Character
         {
             Name = Name.Trim(),
@@ -970,6 +1219,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             Speed = Srd5e.RaceById(Race.Value)?.Speed ?? 30,
             SkillProficiencies = Skills.Where(s => s.IsSelected).Select(s => s.Skill.Id).ToList(),
             Equipment = Equipment.Trim(),
+            Spells = SelectedSpells().OrderBy(s => s.Spell.Level).ThenBy(s => s.Spell.Spanish).Select(s => s.Spell.Name).ToList(),
             Backstory = Backstory.Trim(),
             Controller = Controller.Value,
             Alignment = Alignment?.Id ?? "",

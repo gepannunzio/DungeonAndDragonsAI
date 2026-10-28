@@ -153,7 +153,8 @@ public sealed record LobbySheet(
     string Ideals,
     string Bonds,
     string Flaws,
-    string Backstory)
+    string Backstory,
+    IReadOnlyList<string>? Spells = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -164,7 +165,7 @@ public sealed record LobbySheet(
         s.SavingThrows.Select(Roll).ToList(),
         s.Skills.Select(Roll).ToList(),
         s.Attacks.Select(a => new LobbyAttack(a.Name, a.Notes, Roll(a.Hit), Roll(a.Damage), a.DamageText)).ToList(),
-        s.Equipment, s.Coins, s.Features, s.PersonalityTraits, s.Ideals, s.Bonds, s.Flaws, s.Backstory);
+        s.Equipment, s.Coins, s.Features, s.PersonalityTraits, s.Ideals, s.Bonds, s.Flaws, s.Backstory, s.Spells);
 
     private static LobbyRoll Roll(SheetRoll r) =>
         new(r.Name, r.Label, r.Expression.ToString(), r.ModifierText, r.Proficient, r.Detail);

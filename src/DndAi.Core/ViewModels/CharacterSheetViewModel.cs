@@ -159,6 +159,11 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public string Equipment => Character.Equipment;
 
+    /// <summary>Save DC and attack, then the spells by level, in Spanish.</summary>
+    public IReadOnlyList<string> Spells => SrdSpells.SheetLines(Character);
+
+    public bool HasSpells => Character.Spells.Count > 0;
+
     public IReadOnlyList<SheetValue> Coins =>
     [
         new("PC", Character.Coins.Copper.ToString()),

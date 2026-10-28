@@ -95,6 +95,9 @@ public static class Weapons
         ["elf"] = ["longsword", "shortsword", "shortbow", "longbow"],
     };
 
+    /// <summary>Whether the class alone (without racial training) is trained with the weapon.</summary>
+    public static bool IsClassTrained(string classId, WeaponInfo weapon) => (ClassTraining.GetValueOrDefault(classId) ?? []).Contains(weapon.Id);
+
     public static bool IsTrained(Character character, WeaponInfo weapon) =>
         (ClassTraining.GetValueOrDefault(character.Class) ?? []).Contains(weapon.Id)
         || (RaceTraining.GetValueOrDefault(character.Race) ?? []).Contains(weapon.Id);

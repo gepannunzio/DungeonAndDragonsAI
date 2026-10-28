@@ -62,6 +62,7 @@ public static class LobbyRpc
                 "seat" => Line(id, host.ChooseSeat(body.Token, body.Seat)),
                 "character" => Line(id, host.SubmitCharacter(body.Token, body.Character)),
                 "generate" => Generated(id, await host.GenerateAsync(body.Token, body.Text, cancellationToken)),
+                "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
         }
@@ -82,6 +83,9 @@ public static class LobbyRpc
 
     private static string Generated(int id, LobbyGenerated result) =>
         result.Character is { } character ? Result(id, character) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string Gear(int id, LobbyGear result) =>
+        result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
 
     private static string Leave(int id, LobbyHost host, string? token)
     {
@@ -169,6 +173,9 @@ public interface IRemoteLobby : IAsyncDisposable
 
     /// <summary>In a room, has Claude make a character on the host's PC from this player's idea. It can take minutes.</summary>
     Task<Character> GenerateAsync(string token, string concept, CancellationToken cancellationToken = default);
+
+    /// <summary>In a room, has Claude suggest equipment and spells on the host's PC for the character this player is making.</summary>
+    Task<GearSuggestion> SuggestGearAsync(string token, string concept, Character draft, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Connects to the table an invite points to.</summary>
@@ -240,6 +247,17 @@ public sealed class RelayRemoteLobby : IRemoteLobby
     public async Task<Character> GenerateAsync(string token, string concept, CancellationToken cancellationToken = default) =>
         Read<Character>(await _client.CallAsync(new JsonObject { ["op"] = "generate", ["token"] = token, ["text"] = concept },
             LobbyRpc.GenerateTimeout, cancellationToken));
+
+    public async Task<GearSuggestion> SuggestGearAsync(string token, string concept, Character draft, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject
+        {
+            ["op"] = "gear", ["token"] = token, ["text"] = concept, ["character"] = JsonSerializer.SerializeToNode(draft, LobbyRpc.Json),
+        };
+        if (request.ToJsonString().Length > LobbyRpc.MaxRequestChars)
+            throw new LobbyException("El personaje tiene demasiado texto para mandarlo. Acortá la historia o los rasgos.");
+        return Read<GearSuggestion>(await _client.CallAsync(request, LobbyRpc.GenerateTimeout, cancellationToken));
+    }
 
     private static T Read<T>(JsonNode? result)
     {

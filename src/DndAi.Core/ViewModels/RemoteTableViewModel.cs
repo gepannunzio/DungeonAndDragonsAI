@@ -219,6 +219,18 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
                 throw new DmModelException(ex.Message, ex);
             }
         }
+
+        public async Task<GearSuggestion> SuggestGearAsync(GearRequest request, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return await table._lobby.SuggestGearAsync(table._token, request.Concept, request.Draft, table._stop.Token);
+            }
+            catch (LobbyException ex)
+            {
+                throw new DmModelException(ex.Message, ex);
+            }
+        }
     }
 
     public NarratorViewModel Narrator { get; }

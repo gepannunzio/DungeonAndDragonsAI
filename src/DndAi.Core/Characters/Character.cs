@@ -90,6 +90,9 @@ public sealed record Character
 
     public string Equipment { get; init; } = "";
 
+    /// <summary>Spells known, prepared or in the spellbook, cantrips first, by their SRD English name (see <see cref="SrdSpells"/>).</summary>
+    public IReadOnlyList<string> Spells { get; init; } = [];
+
     /// <summary>Personality and history, in the player's language.</summary>
     public string Backstory { get; init; } = "";
 

@@ -47,6 +47,9 @@ public sealed record LobbySubmission(string ParticipantId, string Player, Charac
 /// <summary>A character Claude made on the host's PC for a participant, or why it could not.</summary>
 public sealed record LobbyGenerated(Character? Character, string? Error);
 
+/// <summary>Claude's equipment and spells for a participant's character, or why there are none.</summary>
+public sealed record LobbyGear(GearSuggestion? Gear, string? Error);
+
 /// <summary>
 /// A roll made at the table, shown to everyone as it happens. <see cref="Roller"/> is who rolled ("Lira (Ana)", or the host's
 /// character), set by the host and never by the one rolling. <see cref="Dice"/> are the faces as they fell; empty for a total
@@ -177,6 +180,9 @@ public sealed class LobbyHost
 
     /// <summary>Makes a character with Claude on the host's PC, for participants who ask; none leaves them making it by hand.</summary>
     public Func<CharacterRequest, CancellationToken, Task<Character>>? Generator { get; set; }
+
+    /// <summary>Suggests equipment and spells on the host's PC for a participant's character; set together with <see cref="Generator"/>.</summary>
+    public Func<GearRequest, CancellationToken, Task<GearSuggestion>>? GearSuggester { get; set; }
     /// <summary>What a participant types to join, such as "K7QM2X".</summary>
     public string Code { get; }
 
@@ -836,6 +842,63 @@ public sealed class LobbyHost
         }
     }
 
+    /// <summary>
+    /// Has Claude suggest, on the host's PC, equipment and spells for the character a participant is making. It counts as one of
+    /// their requests to Claude, and the draft passes the same checks as a character they send.
+    /// </summary>
+    public async Task<LobbyGear> SuggestGearAsync(string? token, string? concept, Character? draft, CancellationToken cancellationToken = default)
+    {
+        GearRequest request;
+        Participant participant;
+        Func<GearRequest, CancellationToken, Task<GearSuggestion>> suggest;
+        lock (_gate)
+        {
+            if (Find(token) is not { } found)
+                return new(null, GoneError);
+            participant = found;
+            if (!MustCreate(participant) || _settings is not { } settings)
+                return new(null, "Ahora no hace falta un personaje nuevo.");
+            if (GearSuggester is not { } suggester)
+                return new(null, "El anfitrión no tiene a Claude listo. Elegí el equipo a mano.");
+            if (participant.Generating)
+                return new(null, "Claude ya está trabajando para vos. Esperá un momento.");
+            if (participant.Generations >= MaxGenerationsPerParticipant)
+                return new(null, "Ya le pediste varias cosas a Claude. Terminá esto a mano.");
+            if (draft is null)
+                return new(null, "Falta el personaje.");
+            var idea = (concept ?? "").Trim();
+            if (idea.Length > MaxMessageLength)
+                return new(null, $"La idea es demasiado larga (máximo {MaxMessageLength} caracteres).");
+            if (idea.Length > 0 && PlayerInputGuard.Check(idea) is { Allowed: false } verdict)
+                return new(null, verdict.Notice);
+            // A draft may still lack a name; the checks of a finished character apply to everything else.
+            var (clean, error) = CleanCharacter(string.IsNullOrWhiteSpace(draft.Name) ? draft with { Name = "Sin nombre" } : draft, settings);
+            if (clean is null)
+                return new(null, error);
+            participant.Generating = true;
+            participant.Generations++;
+            suggest = suggester;
+            request = new GearRequest(settings, idea, clean);
+        }
+        try
+        {
+            return new(await suggest(request, cancellationToken), null);
+        }
+        catch (DmModelException ex)
+        {
+            return new(null, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new(null, $"Claude no pudo sugerir el equipo: {ex.Message}");
+        }
+        finally
+        {
+            lock (_gate)
+                participant.Generating = false;
+        }
+    }
+
     /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>
     private bool MustCreate(Participant p) =>
         IsRoom && _settings is not null && (_stage == LobbyStage.Creating || (_stage == LobbyStage.Playing && p.Seat is null && !FreeSeats().Any()));
@@ -890,6 +953,8 @@ public sealed class LobbyHost
             Experience = Srd5e.ExperienceAtLevel(level),
             Speed = Srd5e.RaceById(c.Race)?.Speed ?? 30,
             SkillProficiencies = c.SkillProficiencies.Where(k => Srd5e.SkillById(k) is not null).Distinct().ToList(),
+            // Only SRD spells, by their English name, so nothing but a known name reaches the DM.
+            Spells = (c.Spells ?? []).Select(SrdSpells.Find).OfType<SrdSpells.SpellInfo>().Select(s => s.Name).Distinct().Take(60).ToList(),
             Coins = Coins.None with { Gold = Math.Clamp(c.Coins.Gold, 0, 1000) },
             CurrentHitPoints = null,
             TemporaryHitPoints = 0,

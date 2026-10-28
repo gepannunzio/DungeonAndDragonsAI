@@ -64,6 +64,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var room = Lobby.LobbyHost.Room(roller: _roller);
             room.Generator = GenerateForRoomAsync;
+            room.GearSuggester = SuggestGearForRoomAsync;
             return room;
         });
         Room.Changed += OnRoomChanged;
@@ -96,6 +97,15 @@ public sealed partial class MainViewModel : ObservableObject
         return generator is null
             ? throw new DmModelException(problem ?? "No hay un motor listo para crear personajes.")
             : generator.GenerateAsync(request, cancellationToken);
+    }
+
+    /// <summary>Claude suggests equipment and spells on this PC for a character a player in the room is making.</summary>
+    private Task<Characters.GearSuggestion> SuggestGearForRoomAsync(Characters.GearRequest request, CancellationToken cancellationToken)
+    {
+        var (generator, problem) = _generators.CreateGenerator();
+        return generator is null
+            ? throw new DmModelException(problem ?? "No hay un motor listo para crear personajes.")
+            : generator.SuggestGearAsync(request, cancellationToken);
     }
 
 

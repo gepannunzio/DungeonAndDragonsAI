@@ -487,6 +487,13 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return result.Character ?? throw new LobbyException(result.Error!);
     }
 
+    public async Task<GearSuggestion> SuggestGearAsync(string token, string concept, Character draft, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = await Host.SuggestGearAsync(token, concept, draft, cancellationToken);
+        return result.Gear ?? throw new LobbyException(result.Error!);
+    }
+
     public ValueTask DisposeAsync()
     {
         Disposed = true;
