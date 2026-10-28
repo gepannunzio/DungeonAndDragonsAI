@@ -20,6 +20,7 @@ public sealed partial class JoinGameViewModel : ObservableObject
     private readonly RemoteLobbyConnector _connect;
     private readonly ISettingsStore _settings;
     private readonly Func<NarratorViewModel>? _narrator;
+    private readonly Func<AmbienceViewModel>? _ambience;
     private IRemoteLobby? _lobby;
     private string _relay = "";
     private string _code = "";
@@ -27,8 +28,10 @@ public sealed partial class JoinGameViewModel : ObservableObject
 
     private readonly Notes.NotesStore? _notes;
 
-    public JoinGameViewModel(RemoteLobbyConnector connect, ISettingsStore settings, Func<NarratorViewModel>? narrator = null, Notes.NotesStore? notes = null)
+    public JoinGameViewModel(RemoteLobbyConnector connect, ISettingsStore settings, Func<NarratorViewModel>? narrator = null, Notes.NotesStore? notes = null,
+        Func<AmbienceViewModel>? ambience = null)
     {
+        _ambience = ambience;
         _notes = notes;
         _connect = connect;
         _settings = settings;
@@ -143,7 +146,8 @@ public sealed partial class JoinGameViewModel : ObservableObject
             var state = await lobby.StateAsync(token, null);
             _settings.Save(_settings.Load() with { PlayerName = Name.Trim(), LastInvite = Invite.Trim() });
             var (relay, code) = (_relay, _code);
-            var table = new RemoteTableViewModel(lobby, token, state, ct => _connect(relay, code, ct), _narrator?.Invoke(), notes: _notes);
+            var table = new RemoteTableViewModel(lobby, token, state, ct => _connect(relay, code, ct), _narrator?.Invoke(), notes: _notes,
+                ambience: _ambience?.Invoke());
             _lobby = null;
             Joined?.Invoke(table);
         }

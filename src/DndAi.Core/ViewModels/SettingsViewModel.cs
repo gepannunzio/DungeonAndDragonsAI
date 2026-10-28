@@ -37,6 +37,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         _images = images;
         _testImagePath = testImagePath ?? Path.Combine(Path.GetTempPath(), "DndAi", "prueba-imagen.png");
         _imagesEnabled = settings.ImagesEnabled;
+        _ambienceEnabled = settings.AmbienceEnabled;
+        _ambienceVolume = Math.Clamp(settings.AmbienceVolume, 0, 1);
         _imageBackend = ImageBackends.First(o => o.Value == StableDiffusion.ParseBackend(settings.ImageBackend));
         _model = settings.Model;
         _engine = EngineOptions.First(o => o.Value == settings.Engine);
@@ -118,6 +120,16 @@ public sealed partial class SettingsViewModel : ObservableObject
             IsTestingVoice = false;
         }
     }
+
+    /// <summary>Play the music for the mood the DM sets.</summary>
+    [ObservableProperty]
+    private bool _ambienceEnabled;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AmbienceVolumeText))]
+    private double _ambienceVolume;
+
+    public string AmbienceVolumeText => $"{AmbienceVolume * 100:0}%";
 
     private readonly IImageGenerator? _images;
     private readonly string _testImagePath;
@@ -286,6 +298,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             VoiceRate = VoiceRate,
             RelayUrl = relay ?? "",
             ImagesEnabled = ImagesEnabled,
+            AmbienceEnabled = AmbienceEnabled,
+            AmbienceVolume = AmbienceVolume,
             ImageBackend = StableDiffusion.BackendId(ImageBackend.Value),
         });
         HasApiKey = _keys.GetApiKey() is not null;

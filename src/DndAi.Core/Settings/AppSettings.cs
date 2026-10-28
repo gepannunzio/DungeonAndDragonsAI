@@ -41,6 +41,12 @@ public sealed record AppSettings
     /// </summary>
     public bool ImagesEnabled { get; init; }
 
+    /// <summary>Whether the app plays the music for the mood the DM sets.</summary>
+    public bool AmbienceEnabled { get; init; } = true;
+
+    /// <summary>How loud the music plays, from 0 to 1. Low, so the DM's voice is heard over it.</summary>
+    public double AmbienceVolume { get; init; } = 0.3;
+
     /// <summary>"cuda" for NVIDIA cards, "vulkan" for other cards (<see cref="Images.StableDiffusion.ParseBackend"/>).</summary>
     public string ImageBackend { get; init; } = "cuda";
 

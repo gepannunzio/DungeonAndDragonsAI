@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Ambience;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
@@ -48,19 +49,22 @@ public sealed partial class ChatViewModel : ObservableObject
 
     /// <param name="narrator">Reads new DM replies aloud; none keeps the chat silent.</param>
     /// <param name="images">Draws the pictures the DM asks for; none shows only their captions.</param>
+    /// <param name="ambience">Plays the music for the mood the DM sets; none only remembers the mood.</param>
     /// <param name="room">The online room opened before the campaign; the campaign uses it instead of a lobby of its own.</param>
     /// <param name="roomSeats">Who in the room plays which character, by participant id, for a campaign just made in it.</param>
     /// <param name="save">Saves the campaign when a player of the room joins with a new character.</param>
     public ChatViewModel(Campaign campaign, IDungeonMasterFactory dmFactory, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null,
         NarratorViewModel? narrator = null, ImageStudio? images = null,
         LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
-        LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null)
+        LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null,
+        AmbienceViewModel? ambience = null)
     {
         _save = save;
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Images = images ?? ImageStudio.None;
+        Ambience = ambience ?? new AmbienceViewModel(null, null, null);
         _dmFactory = dmFactory;
         roller ??= new DiceRoller();
         Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
@@ -80,6 +84,8 @@ public sealed partial class ChatViewModel : ObservableObject
                 AddNarration(message.DisplayText);
             }
         }
+        // The music of the mood the game was left in.
+        _ = Ambience.SetMoodAsync(_mood);
 
         // The host keeps one of the characters the player controls and the others can take the rest; the DM's companions stay with the DM.
         var seats = Seats();
@@ -139,6 +145,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public Task LeaveAsync()
     {
         Notes.Flush();
+        Ambience.Stop();
         if (!_inRoom)
             return Lobby.CloseAsync();
         Lobby.Changed -= OnLobbyChanged;
@@ -271,8 +278,8 @@ public sealed partial class ChatViewModel : ObservableObject
     public CombatBoardViewModel Board { get; }
 
     /// <summary>
-    /// Shows a DM reply without its board, sheet and image blocks, updates the board and the sheets from them, and puts the
-    /// picture it asks for under it. <paramref name="live"/> is a reply that just came in, whose picture may be drawn now.
+    /// Shows a DM reply without its board, sheet, image and ambience blocks, updates the board, the sheets and the music from
+    /// them, and puts the picture it asks for under it. <paramref name="live"/> is a reply that just came in, whose picture may be drawn now.
     /// </summary>
     private string AddNarration(string text, bool live = false)
     {
@@ -284,7 +291,15 @@ public sealed partial class ChatViewModel : ObservableObject
             OnPropertyChanged(nameof(InputPrompt));
         }
         var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
-        var (narration, pictures) = ImageBlock.Extract(withoutSheets);
+        var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
+        var (narration, mood) = AmbienceBlock.Extract(withoutPictures);
+        if (mood is not null)
+        {
+            _mood = mood;
+            // Replayed replies only remember it; the constructor plays the last one.
+            if (live)
+                _ = Ambience.SetMoodAsync(mood);
+        }
         foreach (var change in changes)
         {
             if (Party.FirstOrDefault(p => SheetBlock.IsFor(change, p.Character)) is { } sheet)
@@ -312,6 +327,14 @@ public sealed partial class ChatViewModel : ObservableObject
 
     /// <summary>The DM's voice.</summary>
     public NarratorViewModel Narrator { get; }
+
+    /// <summary>The scene's music.</summary>
+    public AmbienceViewModel Ambience { get; }
+
+    /// <summary>The mood the DM set last, which the players at the table hear too.</summary>
+    public AmbienceMood? Mood => _mood;
+
+    private AmbienceMood? _mood;
 
     /// <summary>
     /// The player moves the characters they control, except the ones another player took in the lobby; campaigns without
