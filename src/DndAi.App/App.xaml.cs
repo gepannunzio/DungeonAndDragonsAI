@@ -47,10 +47,11 @@ public partial class App : Application
         // The scene's music: free tracks downloaded the first time each one plays.
         var ambience = new AmbienceInstaller(AmbienceInstaller.DefaultDirectory, http);
 
-        // Playing from afar: the room server the host deployed (relay/), set in Configuración.
+        // Playing from afar: the room server (relay/) the app publishes to the host's Cloudflare account on the first start,
+        // or one deployed by hand, set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
             images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null,
-            ambienceSource: ambience, music: new MusicPlayer());
+            ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

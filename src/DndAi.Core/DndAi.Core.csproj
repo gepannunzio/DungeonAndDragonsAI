@@ -24,6 +24,8 @@
     <EmbeddedResource Include="Content\DmInstructions\*.md" LogicalName="DndAi.Content.DmInstructions.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Content\Prompts\*.md" LogicalName="DndAi.Content.Prompts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Content\Lobby\*.html" LogicalName="DndAi.Content.Lobby.%(Filename)%(Extension)" />
+    <!-- The room server itself, uploaded by the app to the host's Cloudflare account (RelaySetup). One copy: relay/worker.js. -->
+    <EmbeddedResource Include="..\..\relay\worker.js" LogicalName="DndAi.Relay.worker.js" />
   </ItemGroup>
 
   <ItemGroup>

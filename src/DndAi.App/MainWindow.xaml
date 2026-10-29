@@ -23,6 +23,9 @@
         <DataTemplate DataType="{x:Type vm:RemoteTableViewModel}">
             <views:RemoteTableView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RelaySetupViewModel}">
+            <views:RelaySetupView />
+        </DataTemplate>
         <!-- What can be done with one campaign of the list: right click on it, or its «⋯» button. Each item gets its own copy. -->
         <ContextMenu x:Key="CampaignMenu" x:Shared="False">
             <MenuItem Header="Abrir" Click="OnOpenMenu" InputGestureText="Enter" />

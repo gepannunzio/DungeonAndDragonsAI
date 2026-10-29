@@ -214,10 +214,15 @@
                 </StackPanel>
                 <StackPanel Visibility="{Binding ShowOnline, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="JUGAR A DISTANCIA" Style="{StaticResource SectionTitle}" Margin="0,4,0,0" />
-                    <Label Content="Servidor de salas (solo lo necesita el que hostea)" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Para que tus amigos se unan desde cualquier lugar, la mesa pasa por un servidor chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez y solo lo necesita el que hostea: los que se unen no configuran nada." />
+                    <Button Content="Publicar el servidor desde la app" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                            Command="{Binding SetupRelayCommand}" Visibility="{Binding CanSetupRelay, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Con un token de Cloudflare, la app lo sube y guarda la dirección (sin guardar lo que tengas sin guardar acá)" />
+                    <Label Content="Dirección del servidor de salas" Margin="0,8,0,0" />
                     <TextBox Text="{Binding RelayUrl, UpdateSourceTrigger=PropertyChanged}" ToolTip="Por ejemplo https://dndai-relay.tu-usuario.workers.dev" />
                     <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
-                               Text="Para que tus amigos se unan desde cualquier lugar, la mesa pasa por un servidor chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez: los pasos están en la carpeta relay del proyecto. Los que se unen no tienen que configurar nada." />
+                               Text="La app la completa sola al publicarlo. Si lo publicaste a mano con wrangler (carpeta relay del proyecto), pegala acá." />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

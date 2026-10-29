@@ -30,6 +30,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Lobby.LobbyRelayFactory? _lobbyRelays;
     private readonly Lobby.RemoteLobbyConnector _remoteLobbies;
     private readonly Notes.NotesStore _notes;
+    private readonly Lobby.IRelayDeployer? _relayDeployer;
 
     public MainViewModel(
         ICampaignStore store,
@@ -47,8 +48,10 @@ public sealed partial class MainViewModel : ObservableObject
         Lobby.RemoteLobbyConnector? remoteLobbies = null,
         string? notesRoot = null,
         Ambience.IAmbienceSource? ambienceSource = null,
-        Ambience.IMusicPlayer? music = null)
+        Ambience.IMusicPlayer? music = null,
+        Lobby.IRelayDeployer? relayDeployer = null)
     {
+        _relayDeployer = relayDeployer;
         _ambienceSource = ambienceSource;
         _music = music;
         _notes = new Notes.NotesStore(notesRoot ?? Notes.NotesStore.DefaultRoot);
@@ -197,6 +200,19 @@ public sealed partial class MainViewModel : ObservableObject
             ShowSettings();
             (CurrentPage as SettingsViewModel)?.Show(SettingsPage.DungeonMaster);
         }
+        else if (_relayDeployer is not null && _settings.Load() is { RelayUrl.Length: 0, RelaySetupOffered: false })
+        {
+            // The first start: online play is set up now, once, so opening a room later just works.
+            ShowRelaySetup();
+        }
+    }
+
+    /// <summary>Publishing the room server to the host's Cloudflare account, from the first start or from Configuración.</summary>
+    [RelayCommand]
+    private void ShowRelaySetup()
+    {
+        if (_relayDeployer is not null)
+            CurrentPage = new RelaySetupViewModel(_relayDeployer, _settings, GoHome);
     }
 
     private void CheckSetup()
@@ -297,7 +313,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CheckSetup();
             GoHome();
-        }, _findClaude, _applyAppearance, _speaker, _images);
+        }, _findClaude, _applyAppearance, _speaker, _images, setupRelay: _relayDeployer is null ? null : ShowRelaySetup);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;

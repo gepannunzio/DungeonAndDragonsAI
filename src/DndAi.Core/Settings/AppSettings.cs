@@ -59,6 +59,12 @@ public sealed record AppSettings
     /// <summary>The room server (relay/worker.js) the host deployed to play from afar, such as "https://dndai-relay.ana.workers.dev". Empty: only the local network.</summary>
     public string RelayUrl { get; init; } = "";
 
+    /// <summary>
+    /// Whether the app already offered to publish the room server (on the first start without one). Once offered, it is only
+    /// done again from Configuración → Jugar online.
+    /// </summary>
+    public bool RelaySetupOffered { get; init; }
+
     /// <summary>The name this player gave the last time they joined someone else's table.</summary>
     public string PlayerName { get; init; } = "";
 

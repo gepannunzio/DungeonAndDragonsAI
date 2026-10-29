@@ -28,11 +28,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly Func<string?, string?> _findClaude;
     private readonly Action<Appearance> _applyAppearance;
     private readonly Appearance _savedAppearance;
+    private readonly Action? _setupRelay;
 
     /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
     public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
-        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null, IImageGenerator? images = null, string? testImagePath = null)
+        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null, IImageGenerator? images = null, string? testImagePath = null,
+        Action? setupRelay = null)
     {
+        _setupRelay = setupRelay;
         _store = store;
         _keys = keys;
         _onClose = onClose;
@@ -356,6 +359,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         _keys.SetApiKey(null);
         HasApiKey = _keys.GetApiKey() is not null;
         Status = HasApiKey ? "Se borró la key guardada; se usa la variable ANTHROPIC_API_KEY." : "Se borró la API key.";
+    }
+
+    /// <summary>Whether the app can publish the room server itself (Cloudflare API token), instead of pasting an address.</summary>
+    public bool CanSetupRelay => _setupRelay is not null;
+
+    /// <summary>Leaves these settings unsaved and opens the room server setup.</summary>
+    [RelayCommand]
+    private void SetupRelay()
+    {
+        if (CurrentAppearance != _savedAppearance)
+            _applyAppearance(_savedAppearance);
+        _setupRelay?.Invoke();
     }
 
     /// <summary>Leaves without saving, and puts back the look that was saved.</summary>
