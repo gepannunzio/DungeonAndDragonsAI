@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
 
@@ -14,6 +15,7 @@ public enum SettingsPage
     Sound,
     Images,
     DungeonMaster,
+    Rules,
     Online,
 }
 
@@ -33,9 +35,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
     public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
         Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null, IImageGenerator? images = null, string? testImagePath = null,
-        Action? setupRelay = null)
+        ManualLibrary? manuals = null, Action? setupRelay = null)
     {
         _setupRelay = setupRelay;
+        Manuals = manuals is null ? null : new ManualsViewModel(manuals);
         _store = store;
         _keys = keys;
         _onClose = onClose;
@@ -71,12 +74,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(SettingsPage.Sound, "Voz y música", "La voz del DM y la música de la escena"),
         new(SettingsPage.Images, "Imágenes", "Los dibujos del DM"),
         new(SettingsPage.DungeonMaster, "Dungeon Master", "Claude Code o API, y el modelo"),
+        new(SettingsPage.Rules, "Reglas", "Tus manuales de 5.5e para el DM"),
         new(SettingsPage.Online, "Jugar online", "El servidor de salas para tus amigos"),
     ];
 
     /// <summary>The group shown on the right.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLook), nameof(ShowSound), nameof(ShowImages), nameof(ShowDungeonMaster), nameof(ShowOnline))]
+    [NotifyPropertyChangedFor(nameof(ShowLook), nameof(ShowSound), nameof(ShowImages), nameof(ShowDungeonMaster), nameof(ShowRules), nameof(ShowOnline))]
     private SettingsSection _section;
 
     public bool ShowLook => Section.Page == SettingsPage.Look;
@@ -87,10 +91,15 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool ShowDungeonMaster => Section.Page == SettingsPage.DungeonMaster;
 
+    public bool ShowRules => Section.Page == SettingsPage.Rules;
+
     public bool ShowOnline => Section.Page == SettingsPage.Online;
 
     /// <summary>Shows one group, such as the Dungeon Master's when Claude is missing.</summary>
     public void Show(SettingsPage page) => Section = Sections.First(s => s.Page == page);
+
+    /// <summary>The player's own 2024 rulebooks; null when the app was started without a books folder (tests).</summary>
+    public ManualsViewModel? Manuals { get; }
 
     public IReadOnlyList<Option<DmEngine>> EngineOptions { get; } =
     [

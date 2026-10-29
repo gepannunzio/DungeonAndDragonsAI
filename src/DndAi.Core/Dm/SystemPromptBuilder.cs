@@ -12,14 +12,16 @@ public static class SystemPromptBuilder
     /// given engine, the DM guides and this campaign's settings. The result is stored on the campaign
     /// and never rebuilt.
     /// </summary>
-    /// <param name="srdDirectory">Folder holding the SRD markdown files; required for <see cref="DmEngine.ClaudeCode"/>.</param>
+    /// <param name="srdDirectory">Folder holding the rules for the campaign's edition (<see cref="RulesFolders.For"/>); required for <see cref="DmEngine.ClaudeCode"/>.</param>
     /// <param name="party">The characters made before the campaign started; empty lets the DM ask the player.</param>
     public static string Build(CampaignSettings settings, GameContent content, DmEngine engine = DmEngine.Api, string? srdDirectory = null, IReadOnlyList<Character>? party = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine(content.DmPersona.Trim());
         sb.AppendLine();
-        sb.AppendLine(DescribeRulesReference(engine, srdDirectory));
+        sb.AppendLine(settings.Edition == RulesEdition.Revised2024
+            ? DescribeRules2024Reference(engine, srdDirectory)
+            : DescribeRulesReference(engine, srdDirectory));
         sb.AppendLine();
         sb.AppendLine("# DM guides");
         foreach (var (name, text) in content.DmInstructions)
@@ -65,6 +67,44 @@ public static class SystemPromptBuilder
             "You have a `lookup_srd` tool that searches the D&D 5e System Reference Document (races, classes, equipment, spells, monsters, " +
             "conditions and more). Use it whenever you need exact numbers or wording: a spell's effect, a monster's stat block, a condition. " +
             "Do not invent stats that the SRD defines.\n\n" + shared.Replace("the app saves the campaign for you.", "the app saves the campaign for you, and `lookup_srd` replaces the SRD files.");
+    }
+
+    /// <summary>The 2024 rules: SRD 5.2, plus whatever books the player imported (now or later).</summary>
+    internal static string DescribeRules2024Reference(DmEngine engine, string? rulesDirectory)
+    {
+        const string shared =
+            "This campaign plays by the 2024 rules of D&D (often called 5.5e), not the 2014 ones: use the 2024 versions of spells, " +
+            "feats, conditions, weapon mastery and the rest. The party's sheets were made with the app's own creation steps and may " +
+            "show 2014 terms (race instead of species, for example); keep what they say and play by the 2024 rules.\n\n" +
+            "The player's own books are theirs to use, not to publish: summarize what you take from them in your own words, and " +
+            "never copy long passages to the player.\n\n" +
+            "The rules are in English; translate what you use into the player's language.\n\n" +
+            "The DM guides below sometimes mention files and folders such as `dnd-5e-srd/...` or `campaigns/...`. " +
+            "Those do not exist here: the app saves the campaign for you.";
+
+        if (engine == DmEngine.ClaudeCode)
+        {
+            if (string.IsNullOrWhiteSpace(rulesDirectory))
+                throw new ArgumentException("The rules folder is required for the Claude Code engine.", nameof(rulesDirectory));
+            return
+                "## Rules reference\n\n" +
+                $"The D&D 2024 System Reference Document (SRD 5.2) is in the folder `{Path.Combine(rulesDirectory, "srd-5.2")}`, one markdown file " +
+                "per chapter or class (for example `07 spells.md`, `12 monsters a-z.md`, `08 rules glossary.md`, `03.05 fighter.md`). " +
+                $"The folder `{Path.Combine(rulesDirectory, "manuales")}` holds the player's own rulebooks (for example the 2024 Player's Handbook), " +
+                "turned into text on their computer, one markdown file per book with `[p. N]` page markers. It may be empty, and the player " +
+                "may add books at any time, so look again with Glob when you need one. Use Grep to find an entry by its English name and Read " +
+                "to read it whenever you need exact numbers or wording: a spell's effect, a monster's stat block, a condition, a subclass " +
+                "feature. Look in the player's books for what the SRD lacks (most subclasses, species, backgrounds and spells), and prefer " +
+                "them when the two differ. Do not invent stats that the rules define. Never mention files, folders or tools to the player.\n\n" + shared;
+        }
+
+        return
+            "## Rules reference\n\n" +
+            "You have a `lookup_srd` tool. In this campaign it searches the D&D 2024 System Reference Document (SRD 5.2) and also the " +
+            "player's own rulebooks if they imported any (for example the 2024 Player's Handbook); results from a book name the book. " +
+            "Use it whenever you need exact numbers or wording: a spell's effect, a monster's stat block, a condition, a subclass feature. " +
+            "Prefer the player's books when the two differ. Do not invent stats that the rules define.\n\n" +
+            shared.Replace("the app saves the campaign for you.", "the app saves the campaign for you, and `lookup_srd` replaces the rules files.");
     }
 
     internal static string DescribeCampaign(CampaignSettings s)

@@ -213,7 +213,7 @@ public sealed class ClaudeCodeDungeonMasterTests : IDisposable
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
         string? found = null;
-        var factory = new DungeonMasterFactory(keys, settings, new InMemoryCampaignStore(), TestData.Content, new FakeCliRunner(), "srd", "work", _ => found);
+        var factory = new DungeonMasterFactory(keys, settings, new InMemoryCampaignStore(), TestData.Content, new FakeCliRunner(), RulesFolders.Under("data"), "work", _ => found);
         var ccCampaign = NewCampaign();
         var apiCampaign = TestData.NewCampaign();
 

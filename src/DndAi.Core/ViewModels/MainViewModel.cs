@@ -5,6 +5,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
 
@@ -31,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Lobby.RemoteLobbyConnector _remoteLobbies;
     private readonly Notes.NotesStore _notes;
     private readonly Lobby.IRelayDeployer? _relayDeployer;
+    private readonly ManualLibrary? _manuals;
 
     public MainViewModel(
         ICampaignStore store,
@@ -47,11 +49,13 @@ public sealed partial class MainViewModel : ObservableObject
         Lobby.LobbyRelayFactory? lobbyRelays = null,
         Lobby.RemoteLobbyConnector? remoteLobbies = null,
         string? notesRoot = null,
+        ManualLibrary? manuals = null,
         Ambience.IAmbienceSource? ambienceSource = null,
         Ambience.IMusicPlayer? music = null,
         Lobby.IRelayDeployer? relayDeployer = null)
     {
         _relayDeployer = relayDeployer;
+        _manuals = manuals;
         _ambienceSource = ambienceSource;
         _music = music;
         _notes = new Notes.NotesStore(notesRoot ?? Notes.NotesStore.DefaultRoot);
@@ -313,7 +317,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             CheckSetup();
             GoHome();
-        }, _findClaude, _applyAppearance, _speaker, _images, setupRelay: _relayDeployer is null ? null : ShowRelaySetup);
+        }, _findClaude, _applyAppearance, _speaker, _images, manuals: _manuals, setupRelay: _relayDeployer is null ? null : ShowRelaySetup);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using DndAi.Core.Campaigns;
 
 namespace DndAi.Core.Characters;
 
@@ -13,8 +14,11 @@ public enum WeaponPick
     MartialMelee,
 }
 
-/// <summary>One option of a starting equipment choice. <c>{arma}</c> in the items stands for the weapon picked.</summary>
-public sealed record GearOption(string Label, string Items, WeaponPick Pick = WeaponPick.None);
+/// <summary>
+/// One option of a starting equipment choice. <c>{arma}</c> in the items stands for the weapon picked. The 2024 options
+/// also come with gold pieces.
+/// </summary>
+public sealed record GearOption(string Label, string Items, WeaponPick Pick = WeaponPick.None, int Gold = 0);
 
 /// <summary>The SRD's starting equipment of a class: choices of two or three options, plus what everyone of the class gets.</summary>
 public sealed record ClassGear(IReadOnlyList<IReadOnlyList<GearOption>> Choices, string Fixed);
@@ -116,7 +120,8 @@ public static class StartingGear
         ], "libro de conjuros"),
     };
 
-    public static ClassGear? ForClass(string classId) => ByClass.GetValueOrDefault(classId);
+    public static ClassGear? ForClass(string classId, RulesEdition edition = RulesEdition.Classic2014) =>
+        (edition == RulesEdition.Revised2024 ? Rules2024.ClassGear : ByClass).GetValueOrDefault(classId);
 
     /// <summary>The weapons an option lets the player pick, trained ones of the class only.</summary>
     public static IReadOnlyList<Weapons.WeaponInfo> WeaponsFor(WeaponPick pick, string classId) => pick switch
@@ -130,15 +135,19 @@ public static class StartingGear
     };
 
     /// <summary>The equipment text for the chosen options (weapon slots filled in) and the class's fixed items.</summary>
-    public static string Compose(string classId, IReadOnlyList<(GearOption Option, Weapons.WeaponInfo? Weapon)> chosen)
+    public static string Compose(string classId, IReadOnlyList<(GearOption Option, Weapons.WeaponInfo? Weapon)> chosen,
+        RulesEdition edition = RulesEdition.Classic2014)
     {
         var parts = chosen.Select(c => c.Option.Items.Replace(WeaponSlot, (c.Weapon ?? WeaponsFor(c.Option.Pick, classId).FirstOrDefault())?.Name.ToLowerInvariant() ?? "un arma"))
             .ToList();
-        if (ForClass(classId) is { Fixed.Length: > 0 } gear)
+        if (ForClass(classId, edition) is { Fixed.Length: > 0 } gear)
             parts.Add(gear.Fixed);
         var text = string.Join(", ", parts.Where(p => p.Length > 0));
         return text.Length == 0 ? "" : char.ToUpperInvariant(text[0]) + text[1..];
     }
+
+    /// <summary>The gold pieces the chosen options come with (the 2024 packages).</summary>
+    public static int Gold(IEnumerable<GearOption> chosen) => chosen.Sum(o => o.Gold);
 
     public sealed record ArmorInfo(string Name, int BaseClass, int? DexterityCap, string[] Names);
 
@@ -192,7 +201,8 @@ public static class StartingGear
     /// The armor class the equipment gives, with how it adds up ("Cota de mallas 16 + escudo 2"): worn armor and Dexterity up to
     /// its cap, or the class's unarmored defense (barbarian, monk, the SRD's draconic sorcerer), plus a shield.
     /// </summary>
-    public static (int ArmorClass, string Explanation) ArmorClass(string classId, string? subclass, int level, AbilityScores abilities, string? equipment)
+    public static (int ArmorClass, string Explanation) ArmorClass(string classId, string? subclass, int level, AbilityScores abilities, string? equipment,
+        RulesEdition edition = RulesEdition.Classic2014)
     {
         var dex = abilities.ModifierOf(Ability.Dexterity);
         var (armor, shield) = FindArmor(equipment);
@@ -216,7 +226,13 @@ public static class StartingGear
             total = 10 + dex + abilities.ModifierOf(Ability.Wisdom);
             why = $"Defensa sin armadura 10 {Signed(dex)} DES {Signed(abilities.ModifierOf(Ability.Wisdom))} SAB";
         }
-        else if (classId == "sorcerer" && ClassProgression.IsSrdSubclass(classId, subclass) && level >= 1)
+        else if (classId == "sorcerer" && edition == RulesEdition.Revised2024 && ClassProgression.IsSrdSubclass(classId, subclass, edition) && level >= 3)
+        {
+            var cha = abilities.ModifierOf(Ability.Charisma);
+            total = 10 + dex + cha;
+            why = $"Resiliencia dracónica 10 {Signed(dex)} DES {Signed(cha)} CAR";
+        }
+        else if (classId == "sorcerer" && edition == RulesEdition.Classic2014 && ClassProgression.IsSrdSubclass(classId, subclass) && level >= 1)
         {
             total = 13 + dex;
             why = $"Resistencia dracónica 13 {Signed(dex)} DES";

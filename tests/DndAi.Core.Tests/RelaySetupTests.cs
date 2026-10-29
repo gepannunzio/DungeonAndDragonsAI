@@ -201,7 +201,7 @@ public class RelaySetupTests
     }
 
     private static MainViewModel NewMain(InMemorySettingsStore settings, IRelayDeployer deployer) =>
-        new(new InMemoryCampaignStore(), new Campaigns.CampaignFactory(TestData.Content, settings, "srd"), settings,
+        new(new InMemoryCampaignStore(), new Campaigns.CampaignFactory(TestData.Content, settings, Rules.RulesFolders.Under("srd")), settings,
             new ApiKeyProvider(settings, new ReverseProtector(), () => null), new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude",
             relayDeployer: deployer);
 

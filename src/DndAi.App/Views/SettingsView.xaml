@@ -212,6 +212,39 @@
                     <ComboBox ItemsSource="{Binding ModelOptions}" SelectedValuePath="Value" DisplayMemberPath="Label"
                               SelectedValue="{Binding Model}" />
                 </StackPanel>
+                <StackPanel Visibility="{Binding ShowRules, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="TUS MANUALES DE 5.5E" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
+                    <StackPanel DataContext="{Binding Manuals}" Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
+                                   Text="Las campañas 5.5e (2024) ya traen las reglas abiertas del SRD 5.2. Si tenés los libros en PDF (el Manual del Jugador, por ejemplo), importalos y el DM los consulta para lo que el SRD no trae, como las subclases. Quedan solo en tu PC: la app no los sube a ningún lado." />
+                        <ItemsControl ItemsSource="{Binding Manuals}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2">
+                                        <Button DockPanel.Dock="Right" Content="Quitar" Padding="10,3"
+                                                Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Importar PDF…" Click="OnImportManuals" Padding="12,5">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsImporting}" Value="True">
+                                                <Setter Property="IsEnabled" Value="False" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="480" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
                 <StackPanel Visibility="{Binding ShowOnline, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="JUGAR A DISTANCIA" Style="{StaticResource SectionTitle}" Margin="0,4,0,0" />
                     <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"

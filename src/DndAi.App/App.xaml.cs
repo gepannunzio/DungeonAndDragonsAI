@@ -26,9 +26,9 @@ public partial class App : Application
         var settings = new JsonSettingsStore(JsonSettingsStore.DefaultPath);
         ThemeManager.Apply(Appearance.From(settings.Load()));
         var keys = new ApiKeyProvider(settings, new DpapiSecretProtector());
-        var srd = SrdFiles.EnsureWritten(content, SrdFiles.DefaultDirectory);
-        var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), srd, ClaudeCodeDungeonMaster.DefaultWorkRoot);
-        var campaigns = new CampaignFactory(content, settings, srd);
+        var rules = RulesFolders.Default.EnsureWritten(content);
+        var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), rules, ClaudeCodeDungeonMaster.DefaultWorkRoot);
+        var campaigns = new CampaignFactory(content, settings, rules);
 
         // The DM's voice: natural voices (Supertonic) first, then the basic ones (Piper). Each engine's files are downloaded
         // the first time one of its voices speaks.
@@ -51,7 +51,7 @@ public partial class App : Application
         // or one deployed by hand, set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
             images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null,
-            ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
+            manuals: new ManualLibrary(rules.Manuals), ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

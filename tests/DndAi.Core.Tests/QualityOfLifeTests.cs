@@ -8,7 +8,7 @@ namespace DndAi.Core.Tests;
 public class QualityOfLifeTests
 {
     private static MainViewModel NewMain(InMemoryCampaignStore store, InMemorySettingsStore settings) =>
-        new(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, new ApiKeyProvider(settings, new ReverseProtector(), () => null),
+        new(store, new CampaignFactory(TestData.Content, settings, Rules.RulesFolders.Under("srd")), settings, new ApiKeyProvider(settings, new ReverseProtector(), () => null),
             new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude");
 
     [Fact]
@@ -97,7 +97,7 @@ public class QualityOfLifeTests
         var store = new InMemorySettingsStore();
         var vm = new SettingsViewModel(store, new ApiKeyProvider(store, new ReverseProtector(), () => null), () => { }, _ => null);
 
-        Assert.Equal(["Apariencia", "Voz y música", "Imágenes", "Dungeon Master", "Jugar online"], vm.Sections.Select(s => s.Name));
+        Assert.Equal(["Apariencia", "Voz y música", "Imágenes", "Dungeon Master", "Reglas", "Jugar online"], vm.Sections.Select(s => s.Name));
         Assert.True(vm.ShowLook);
         Assert.False(vm.ShowOnline);
 
@@ -116,7 +116,7 @@ public class QualityOfLifeTests
     public async Task A_missing_claude_opens_the_dungeon_master_settings()
     {
         var settings = new InMemorySettingsStore();
-        var main = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings,
+        var main = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, Rules.RulesFolders.Under("srd")), settings,
             new ApiKeyProvider(settings, new ReverseProtector(), () => null), new FakeDmFactory(() => null), new FakeGenerators(), _ => null);
 
         await main.InitializeAsync();

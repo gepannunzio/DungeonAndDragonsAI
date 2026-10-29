@@ -10,13 +10,13 @@ public sealed class CampaignFactory
 {
     private readonly GameContent _content;
     private readonly ISettingsStore _settings;
-    private readonly string _srdDirectory;
+    private readonly RulesFolders _rules;
 
-    public CampaignFactory(GameContent content, ISettingsStore settings, string srdDirectory)
+    public CampaignFactory(GameContent content, ISettingsStore settings, RulesFolders rules)
     {
         _content = content;
         _settings = settings;
-        _srdDirectory = srdDirectory;
+        _rules = rules;
     }
 
     public Campaign Create(CampaignSettings settings, IReadOnlyList<Character>? party = null)
@@ -28,7 +28,7 @@ public sealed class CampaignFactory
             Settings = settings,
             Engine = engine,
             Party = party.ToList(),
-            SystemPrompt = SystemPromptBuilder.Build(settings, _content, engine, _srdDirectory, party),
+            SystemPrompt = SystemPromptBuilder.Build(settings, _content, engine, _rules.For(settings.Edition), party),
         };
     }
 }

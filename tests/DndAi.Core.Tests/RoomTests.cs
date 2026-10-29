@@ -4,6 +4,7 @@ using DndAi.Core.Conversation;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
 
@@ -39,7 +40,7 @@ public class RoomTests
     }
 
     private static NewCampaignViewModel Form(LobbyViewModel room, Action<Campaign>? created = null) =>
-        new(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "srd"), new FakeGenerators(),
+        new(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), RulesFolders.Under("data")), new FakeGenerators(),
             new DiceRoller(_ => 4), c => { created?.Invoke(c); return Task.CompletedTask; }, () => { }, room);
 
     [Fact]
@@ -423,7 +424,7 @@ public class RoomTests
         await store.SaveAsync(campaign);
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => "sk-ant-x");
-        var main = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys,
+        var main = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, RulesFolders.Under("data")), settings, keys,
             new FakeDmFactory(() => new GatedDm()), new FakeGenerators(), _ => "claude", lobbyRelays: () => new FakeLobbyRelay());
         await main.InitializeAsync();
 
@@ -457,7 +458,7 @@ public class RoomTests
         await store.SaveAsync(SavedCampaign());
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => "sk-ant-x");
-        var main = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys,
+        var main = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, RulesFolders.Under("data")), settings, keys,
             new FakeDmFactory(() => new GatedDm()), new FakeGenerators(), _ => "claude", lobbyRelays: () => new FakeLobbyRelay());
         await main.InitializeAsync();
         await main.OpenCampaignCommand.ExecuteAsync(main.Campaigns.Single());

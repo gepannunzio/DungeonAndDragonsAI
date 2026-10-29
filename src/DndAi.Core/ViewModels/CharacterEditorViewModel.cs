@@ -40,6 +40,11 @@ public sealed partial class AbilityScoreViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Score), nameof(ModifierText), nameof(BonusText), nameof(LevelBonusText))]
     private int _levelBonus;
 
+    /// <summary>Where the bonus comes from: the race (2014) or the background (2024).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BonusText))]
+    private string _bonusSource = "raza";
+
     /// <summary>One the class leans on, marked with a star.</summary>
     [ObservableProperty]
     private bool _isKey;
@@ -58,7 +63,7 @@ public sealed partial class AbilityScoreViewModel : ObservableObject
         {
             var parts = new List<string>();
             if (RacialBonus != 0)
-                parts.Add($"{Signed(RacialBonus)} raza");
+                parts.Add($"{Signed(RacialBonus)} {BonusSource}");
             if (LevelBonus != 0)
                 parts.Add($"{Signed(LevelBonus)} nivel");
             return parts.Count == 0 ? "" : $"{string.Join(" ", parts)} = {Score}";
@@ -200,16 +205,18 @@ public sealed partial class CreationStepViewModel : ObservableObject
     {
         Kind = kind;
         Number = number;
-        Title = title;
-        Heading = heading;
-        Intro = intro;
+        _title = title;
+        _heading = heading;
+        _intro = intro;
     }
 
     /// <summary>The page title, such as "Elegí tu clase".</summary>
-    public string Heading { get; }
+    [ObservableProperty]
+    private string _heading;
 
     /// <summary>One or two sentences that explain the step to someone new to the game.</summary>
-    public string Intro { get; }
+    [ObservableProperty]
+    private string _intro;
 
     public string NumberText => $"PASO {Number} DE 10";
 
@@ -217,7 +224,16 @@ public sealed partial class CreationStepViewModel : ObservableObject
 
     public int Number { get; }
 
-    public string Title { get; }
+    [ObservableProperty]
+    private string _title;
+
+    /// <summary>Changes the words of the step, for the other rules edition.</summary>
+    internal void Rename(string title, string heading, string intro)
+    {
+        Title = title;
+        Heading = heading;
+        Intro = intro;
+    }
 
     [ObservableProperty]
     private bool _isCurrent;
@@ -232,9 +248,13 @@ public sealed partial class CreationStepViewModel : ObservableObject
 /// <summary>One party slot in the new campaign form, filled in step by step like a paper sheet, by hand or by Claude.</summary>
 public sealed partial class CharacterEditorViewModel : ObservableObject
 {
-    /// <summary>Common backgrounds, offered as quick picks; any text works.</summary>
-    public IReadOnlyList<string> BackgroundIdeas { get; } =
+    private static readonly IReadOnlyList<string> BackgroundIdeas2014 =
         ["Acólito", "Soldado", "Criminal", "Sabio", "Noble", "Forastero", "Artesano", "Artista", "Ermitaño", "Héroe del pueblo", "Huérfano", "Marinero"];
+
+    private static readonly IReadOnlyList<string> BackgroundIdeas2024 = Rules2024.Backgrounds.Select(b => b.Name).ToList();
+
+    /// <summary>Common backgrounds, offered as quick picks; any text works. In 2024, the backgrounds of the rules.</summary>
+    public IReadOnlyList<string> BackgroundIdeas => IsRevised ? BackgroundIdeas2024 : BackgroundIdeas2014;
 
     private readonly ICharacterGeneratorFactory _generators;
     private readonly DiceRoller _roller;
@@ -258,25 +278,12 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         _campaign = campaign;
         _otherMembers = otherMembers;
 
-        RaceOptions = Srd5e.Races
-            .Select(r => new RaceChoice(r.Id, r.Name, r.Speed, Srd5e.RacialBonusText(r.Id), Srd5e.RaceTraits.GetValueOrDefault(r.Id) ?? []))
-            .ToList();
-        ClassOptions = Srd5e.Classes
-            .Select(c => new ClassChoice(c.Id, c.Name, $"d{c.HitDie}",
-                Srd5e.AbilityNames.First(a => a.Ability == Srd5e.ClassBlurbs[c.Id].KeyAbility).Short,
-                Srd5e.ClassBlurbs[c.Id].Summary,
-                string.Join(" y ", c.SavingThrows.Select(Srd5e.AbilityName)),
-                Srd5e.ClassFeatures.GetValueOrDefault(c.Id) ?? []))
-            .ToList();
+        _builtEdition = Edition;
+        _raceOptions = RaceChoices(_builtEdition);
+        _classOptions = ClassChoices(_builtEdition);
         Abilities = new(Srd5e.AbilityNames.Select(a => new AbilityScoreViewModel(a.Ability, a.Name, a.Short, 10)));
         Skills = new(Srd5e.Skills.Select(s => new SkillChoiceViewModel(s)));
-        _allSpells = SrdSpells.All.Select(s => new SpellChoiceViewModel(s)).ToList();
-        foreach (var spell in _allSpells)
-            spell.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(SpellChoiceViewModel.IsSelected))
-                    OnSpellsChanged();
-            };
+        _allSpells = SpellChoices(_builtEdition);
         Steps =
         [
             new(CreationStepKind.Idea, 1, "Idea", "¿Quién es?",
@@ -301,6 +308,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
                 "Así queda tu personaje. Corregí lo que quieras antes de empezar."),
         ];
         _currentStep = Steps[0];
+        RenameSteps();
 
         foreach (var ability in Abilities)
             ability.PropertyChanged += (_, e) =>
@@ -322,6 +330,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
         _race = RaceOptions.First(r => r.Value == "human");
         _class = ClassOptions.First(c => c.Value == "fighter");
+        _originOptions = Rules2024.OriginOptions(Rules2024.OriginAbilities(null, _class.Value), _class.Value);
+        _origin = _originOptions[0];
         _controller = ControllerOptions.First(o => o.Value == controller);
         _preview = new CharacterSheetViewModel(ToCharacter());
         UseStandardArray();
@@ -383,9 +393,173 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(RemoteDetail));
     }
 
-    public IReadOnlyList<RaceChoice> RaceOptions { get; }
+    /// <summary>The races of 2014 or the species of 2024, as the campaign's rules have them.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<RaceChoice> _raceOptions;
 
-    public IReadOnlyList<ClassChoice> ClassOptions { get; }
+    [ObservableProperty]
+    private IReadOnlyList<ClassChoice> _classOptions;
+
+    /// <summary>The rules edition the options were built for, to rebuild them when the campaign changes it.</summary>
+    private RulesEdition _builtEdition;
+
+    private RulesEdition Edition => _campaign().Edition;
+
+    /// <summary>The campaign plays the 2024 rules: species, backgrounds with ability increases and an origin feat.</summary>
+    public bool IsRevised => _builtEdition == RulesEdition.Revised2024;
+
+    private static IReadOnlyList<RaceChoice> RaceChoices(RulesEdition edition) => edition == RulesEdition.Revised2024
+        ? Rules2024.Species.Select(r => new RaceChoice(r.Id, r.Name, r.Speed, r.Handbook ? "Manual del Jugador" : r.Size, r.Traits)).ToList()
+        : Srd5e.Races.Select(r => new RaceChoice(r.Id, r.Name, r.Speed, Srd5e.RacialBonusText(r.Id), Srd5e.RaceTraits.GetValueOrDefault(r.Id) ?? [])).ToList();
+
+    private static IReadOnlyList<ClassChoice> ClassChoices(RulesEdition edition) => Srd5e.Classes
+        .Select(c => new ClassChoice(c.Id, c.Name, $"d{c.HitDie}",
+            Srd5e.AbilityNames.First(a => a.Ability == Srd5e.ClassBlurbs[c.Id].KeyAbility).Short,
+            Srd5e.ClassBlurbs[c.Id].Summary,
+            string.Join(" y ", c.SavingThrows.Select(Srd5e.AbilityName)),
+            ClassProgression.Features(c.Id, 1, null, edition).Take(edition == RulesEdition.Revised2024 ? 3 : 2).ToList()))
+        .ToList();
+
+    private IReadOnlyList<SpellChoiceViewModel> SpellChoices(RulesEdition edition)
+    {
+        var spells = SrdSpells.For(edition).Select(s => new SpellChoiceViewModel(s)).ToList();
+        foreach (var spell in spells)
+            spell.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SpellChoiceViewModel.IsSelected))
+                    OnSpellsChanged();
+            };
+        return spells;
+    }
+
+    /// <summary>The race and background steps say what they give under the campaign's rules.</summary>
+    private void RenameSteps()
+    {
+        var race = Steps.First(s => s.Kind == CreationStepKind.Race);
+        var background = Steps.First(s => s.Kind == CreationStepKind.Background);
+        if (IsRevised)
+        {
+            race.Rename("Especie", "Elegí tu especie",
+                "La especie marca tu tamaño y tu velocidad y te da rasgos. En las reglas de 2024 no suma atributos: eso lo da el trasfondo.");
+            background.Rename("Trasfondo", "De dónde venís",
+                "Qué hacías antes de la aventura. El trasfondo suma a tres atributos (+2 y +1, o +1 a cada uno), te da una dote de origen y dos habilidades.");
+        }
+        else
+        {
+            race.Rename("Raza", "Elegí tu raza", "La raza suma puntos a tus atributos, marca tu velocidad y te da algunos rasgos.");
+            background.Rename("Trasfondo", "De dónde venís", "Qué hacías antes de la aventura y cómo ves el mundo.");
+        }
+        foreach (var ability in Abilities)
+            ability.BonusSource = IsRevised ? "trasfondo" : "raza";
+    }
+
+    /// <summary>The ways to spread the background's increases (2024).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<Rules2024.OriginBonus> _originOptions;
+
+    /// <summary>The spread the player picked for the background's increases (2024).</summary>
+    [ObservableProperty]
+    private Rules2024.OriginBonus? _origin;
+
+    private Rules2024.BackgroundInfo? KnownBackground => IsRevised ? Rules2024.FindBackground(Background) : null;
+
+    /// <summary>What the background gives in 2024: its abilities, origin feat and skills, or how a background of your own works.</summary>
+    public string BackgroundDetail
+    {
+        get
+        {
+            if (!IsRevised)
+                return "";
+            if (KnownBackground is not { } known)
+                return "Un trasfondo propio suma a los tres atributos que más usa tu clase; la dote de origen y las dos habilidades las acordás con el DM.";
+            var abilities = string.Join(", ", known.Abilities.Select(a => Srd5e.AbilityNames.First(n => n.Ability == a).Short));
+            var skills = string.Join(" y ", known.Skills.Select(k => Srd5e.SkillById(k)!.Name));
+            return $"{known.Name}: suma a {abilities}. Dote de origen: {known.Feat.Name}. Habilidades: {skills} (ya marcadas)."
+                + (known.IsSrd ? "" : " Es del Manual del Jugador: los detalles los aplica el DM con tus manuales.");
+        }
+    }
+
+    /// <summary>Recomputes the spreads for the background (or the class, for a background of the player's own), keeping the pick when it still fits.</summary>
+    private void UpdateOriginOptions()
+    {
+        var options = Rules2024.OriginOptions(Rules2024.OriginAbilities(Background, Class.Value), Class.Value);
+        if (options.Select(o => o.Label).SequenceEqual(OriginOptions.Select(o => o.Label)))
+            return;
+        var keep = options.FirstOrDefault(o => o.Bonus == Origin?.Bonus);
+        OriginOptions = options;
+        Origin = keep ?? options[0];
+    }
+
+    partial void OnOriginChanged(Rules2024.OriginBonus? value)
+    {
+        if (!_loading && IsRevised)
+            UpdateRacialBonuses();
+        OnPropertyChanged(nameof(RaceBonusHint));
+    }
+
+    private Rules2024.BackgroundInfo? _skillsBackground;
+
+    partial void OnBackgroundChanged(string value)
+    {
+        OnPropertyChanged(nameof(BackgroundDetail));
+        if (!IsRevised)
+            return;
+        UpdateOriginOptions();
+        OnPropertyChanged(nameof(GearChoices));
+        OnPropertyChanged(nameof(GearFixed));
+        // A known background marks its two skills, and takes back the ones the previous one marked.
+        var known = KnownBackground;
+        if (!_loading && known != _skillsBackground)
+        {
+            foreach (var skill in Skills)
+            {
+                if (_skillsBackground?.Skills.Contains(skill.Skill.Id) == true)
+                    skill.IsSelected = false;
+                if (known?.Skills.Contains(skill.Skill.Id) == true)
+                    skill.IsSelected = true;
+            }
+        }
+        _skillsBackground = known;
+        if (!_loading)
+            UpdateDerived();
+    }
+
+    /// <summary>The 2024 rules came in or out: rebuilds the races, classes, spells and steps for them, keeping what still fits.</summary>
+    public void OnEditionChanged()
+    {
+        if (_builtEdition == Edition)
+            return;
+        var old = _builtEdition;
+        _builtEdition = Edition;
+        var spells = SelectedSpells().Select(s => s.Spell.Name).ToList();
+        if (UsesOtherSubclass && ClassProgression.FindHandbookSubclass(Class.Value, OtherSubclass, old) is not null
+            && ClassProgression.FindHandbookSubclass(Class.Value, OtherSubclass, _builtEdition) is null)
+        {
+            OtherSubclass = "";
+            UsesOtherSubclass = false;
+        }
+        _loading = true;
+        RaceOptions = RaceChoices(_builtEdition);
+        ClassOptions = ClassChoices(_builtEdition);
+        Race = RaceOptions.FirstOrDefault(r => r.Value == Race.Value) ?? RaceOptions.First(r => r.Value == "human");
+        Class = ClassOptions.First(c => c.Value == Class.Value);
+        _allSpells = SpellChoices(_builtEdition);
+        _spellGroupsKey = null;
+        _handbookSubclassesClass = null;
+        _gearChoicesKey = null;
+        _skillsBackground = KnownBackground;
+        _loading = false;
+        SelectSpells(spells);
+        RenameSteps();
+        UpdateOriginOptions();
+        foreach (var name in new[] { nameof(IsRevised), nameof(BackgroundIdeas), nameof(BackgroundDetail), nameof(RaceBonusHint), nameof(GearCaption),
+                     nameof(SkillHint), nameof(SkillCountText), nameof(NextStepLabel) })
+            OnPropertyChanged(name);
+        UpdateClassOptions();
+        UpdateRacialBonuses();
+        OnClassOrLevelChanged();
+        OnSheetChanged();
+    }
 
     public IReadOnlyList<Srd5e.AlignmentInfo> AlignmentOptions => Srd5e.Alignments;
 
@@ -488,20 +662,21 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         get
         {
             var cls = Srd5e.ClassById(Class.Value);
-            return cls is null ? "" : $"{cls.Name}: elegí {cls.SkillChoices} de las marcadas, más 2 de tu trasfondo.";
+            var extra = SpeciesSkills > 0 ? $", más {SpeciesSkills} de tu especie" : "";
+            return cls is null ? "" : $"{cls.Name}: elegí {cls.SkillChoices} de las marcadas, más 2 de tu trasfondo{extra}.";
         }
     }
 
-    public string SkillCountText
-    {
-        get
-        {
-            var expected = (Srd5e.ClassById(Class.Value)?.SkillChoices ?? 2) + 2;
-            return $"Elegiste {Skills.Count(s => s.IsSelected)} de {expected}.";
-        }
-    }
+    /// <summary>The skills the 2024 species adds (the human's and the elf's one).</summary>
+    private int SpeciesSkills => IsRevised ? Rules2024.SpeciesById(Race.Value)?.ExtraSkills ?? 0 : 0;
 
-    public string RaceBonusHint => Race.Value == "human" ? "Humano: +1 a todos los atributos, ya sumado."
+    private int ExpectedSkills => (Srd5e.ClassById(Class.Value)?.SkillChoices ?? 2) + 2 + SpeciesSkills;
+
+    public string SkillCountText => $"Elegiste {Skills.Count(s => s.IsSelected)} de {ExpectedSkills}.";
+
+    public string RaceBonusHint => IsRevised
+        ? $"Trasfondo: {Origin?.Label ?? "sin bonos"}, ya sumado."
+        : Race.Value == "human" ? "Humano: +1 a todos los atributos, ya sumado."
         : $"{Race.Label}: {Srd5e.RacialBonusText(Race.Value)}, ya sumado.";
 
     /// <summary>The weapons found in the equipment, as attacks.</summary>
@@ -522,16 +697,21 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         UpdateRacialBonuses();
         UpdateDerived();
         OnPropertyChanged(nameof(RaceBonusHint));
+        OnPropertyChanged(nameof(SkillHint));
+        OnPropertyChanged(nameof(SkillCountText));
     }
 
     partial void OnClassChanged(ClassChoice? oldValue, ClassChoice newValue)
     {
         // A Handbook subclass of the class left behind does not go with the new one.
-        if (!_loading && oldValue is not null && UsesOtherSubclass && ClassProgression.FindHandbookSubclass(oldValue.Value, OtherSubclass) is not null)
+        if (!_loading && oldValue is not null && oldValue.Value != newValue.Value && UsesOtherSubclass
+            && ClassProgression.FindHandbookSubclass(oldValue.Value, OtherSubclass, _builtEdition) is not null)
         {
             OtherSubclass = "";
             UsesOtherSubclass = false;
         }
+        if (IsRevised && !_loading)
+            UpdateOriginOptions();
         UpdateClassOptions();
         UpdateRacialBonuses();
         OnClassOrLevelChanged();
@@ -565,7 +745,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
          nameof(ClassFeaturesAtLevel), nameof(ClassFeaturesHeading), nameof(UsesSrdSubclass), nameof(HandbookSubclasses), nameof(HasHandbookSubclasses),
          nameof(Number), nameof(Heading), nameof(IsRemoteReady), nameof(RemoteHeading), nameof(RemoteTitle), nameof(RemoteDetail),
          nameof(ArmorClassHint), nameof(GearChoices), nameof(GearFixed), nameof(SpellGroups), nameof(IsCaster), nameof(CantripsToPick), nameof(SpellsToPick),
-         nameof(SpellCountText), nameof(SpellRule), nameof(NotCasterHint)];
+         nameof(SpellCountText), nameof(SpellRule), nameof(NotCasterHint), nameof(RaceOptions), nameof(ClassOptions), nameof(IsRevised),
+         nameof(BackgroundIdeas), nameof(BackgroundDetail), nameof(OriginOptions), nameof(GearCaption)];
 
     private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -616,7 +797,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         Problems.Clear();
         foreach (var problem in ToCharacter().Validate())
             Problems.Add(problem);
-        var expected = (Srd5e.ClassById(Class.Value)?.SkillChoices ?? 2) + 2;
+        var expected = ExpectedSkills;
         var chosen = Skills.Count(s => s.IsSelected);
         if (chosen != expected)
             Problems.Add($"Tenés {chosen} habilidades y lo normal son {expected}. Podés seguir igual.");
@@ -630,7 +811,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     private void UpdateClassOptions()
     {
-        var options = Srd5e.ClassById(Class.Value)?.SkillOptions ?? [];
+        var options = Srd5e.ClassById(Class.Value, _builtEdition)?.SkillOptions ?? [];
         foreach (var skill in Skills)
             skill.IsClassOption = options.Contains(skill.Skill.Id);
         var key = ClassProgression.AbilityPriority(Class.Value).Take(2).ToHashSet() ?? [];
@@ -640,7 +821,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     private void UpdateRacialBonuses()
     {
-        var bonuses = Srd5e.RacialBonuses(Race.Value, BaseScores());
+        var bonuses = IsRevised ? Origin?.Bonus ?? new AbilityScores(0, 0, 0, 0, 0, 0) : Srd5e.RacialBonuses(Race.Value, BaseScores());
         foreach (var ability in Abilities)
             ability.RacialBonus = bonuses[ability.Ability];
         if (!_keepImprovements)
@@ -649,7 +830,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     }
 
     /// <summary>Two points per ability score improvement of the starting level: 0 at level 1 to 3, 10 at level 19.</summary>
-    public int ImprovementPoints => 2 * ClassProgression.AbilityScoreImprovements(Class.Value, Level);
+    public int ImprovementPoints => 2 * ClassProgression.AbilityScoreImprovements(Class.Value, Level, _builtEdition);
 
     public int ImprovementPointsLeft => ImprovementPoints - Abilities.Sum(a => a.LevelBonus);
 
@@ -682,7 +863,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     }
 
     /// <summary>The SRD subclass of the class, or null for a class without one.</summary>
-    private ClassProgression.SubclassInfo? SrdSubclassInfo => ClassProgression.SrdSubclass(Class.Value);
+    private ClassProgression.SubclassInfo? SrdSubclassInfo => ClassProgression.SrdSubclass(Class.Value, _builtEdition);
 
     /// <summary>The starting level reaches the subclass, so the class step offers it.</summary>
     public bool HasSubclass => SrdSubclassInfo is { } info && Level >= info.Level;
@@ -696,7 +877,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     public string SrdSubclassSummary => SrdSubclassInfo?.Summary ?? "";
 
-    public IReadOnlyList<string> SrdSubclassFeatures => ClassProgression.SrdSubclassFeatures(Class.Value, Level);
+    public IReadOnlyList<string> SrdSubclassFeatures => ClassProgression.SrdSubclassFeatures(Class.Value, Level, _builtEdition);
 
     /// <summary>Another subclass than the SRD's, picked from the Handbook's or written by the player; the DM applies its features.</summary>
     [ObservableProperty]
@@ -714,7 +895,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     /// <summary>The subclass as it goes on the sheet: empty below its level.</summary>
     private string SubclassName => !HasSubclass ? ""
-        : UsesOtherSubclass && !string.IsNullOrWhiteSpace(OtherSubclass) ? ClassProgression.SubclassName(Class.Value, OtherSubclass)
+        : UsesOtherSubclass && !string.IsNullOrWhiteSpace(OtherSubclass) ? ClassProgression.SubclassName(Class.Value, OtherSubclass, _builtEdition)
         : SrdSubclassName;
 
     private IReadOnlyList<SubclassChoiceViewModel> _handbookSubclasses = [];
@@ -728,7 +909,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             if (_handbookSubclassesClass != Class.Value)
             {
                 _handbookSubclassesClass = Class.Value;
-                _handbookSubclasses = ClassProgression.HandbookSubclassOptions(Class.Value).Select(i => new SubclassChoiceViewModel(this, i)).ToList();
+                _handbookSubclasses = ClassProgression.HandbookSubclassOptions(Class.Value, _builtEdition).Select(i => new SubclassChoiceViewModel(this, i)).ToList();
             }
             return _handbookSubclasses;
         }
@@ -737,7 +918,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     public bool HasHandbookSubclasses => HandbookSubclasses.Count > 0;
 
     internal bool IsPicked(ClassProgression.SubclassInfo info) =>
-        UsesOtherSubclass && ClassProgression.FindHandbookSubclass(Class.Value, OtherSubclass) == info;
+        UsesOtherSubclass && ClassProgression.FindHandbookSubclass(Class.Value, OtherSubclass, _builtEdition) == info;
 
     internal void PickSubclass(ClassProgression.SubclassInfo info)
     {
@@ -746,7 +927,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     }
 
     /// <summary>The class's features at the starting level, for the class step.</summary>
-    public IReadOnlyList<string> ClassFeaturesAtLevel => ClassProgression.Features(Class.Value, Level, SubclassName);
+    public IReadOnlyList<string> ClassFeaturesAtLevel => ClassProgression.Features(Class.Value, Level, SubclassName, _builtEdition);
 
     public string ClassFeaturesHeading => $"AL NIVEL {Level}";
 
@@ -779,16 +960,18 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     public string ArmorClassHint => SuggestedArmorClass().Explanation;
 
     private (int ArmorClass, string Explanation) SuggestedArmorClass() =>
-        StartingGear.ArmorClass(Class.Value, SubclassName, Level, CurrentScores(), Equipment);
+        StartingGear.ArmorClass(Class.Value, SubclassName, Level, CurrentScores(), Equipment, _builtEdition);
 
     /// <summary>The armor class follows the equipment, class and Dexterity until the player types their own.</summary>
     private void UpdateArmorClass()
     {
         if (!_armorClassEdited)
         {
+            // This runs inside UpdateDerived too (through the sheet redraw), so it puts the flag back as it found it.
+            var setting = _settingDerived;
             _settingDerived = true;
             ArmorClass = SuggestedArmorClass().ArmorClass;
-            _settingDerived = false;
+            _settingDerived = setting;
         }
         OnPropertyChanged(nameof(ArmorClassHint));
     }
@@ -801,31 +984,43 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     }
 
     private IReadOnlyList<GearChoiceViewModel> _gearChoices = [];
-    private string? _gearChoicesClass;
+    private string? _gearChoicesKey;
 
-    /// <summary>The SRD's starting equipment choices of the class.</summary>
+    /// <summary>The SRD's starting equipment choices of the class, and in 2024 the background's.</summary>
     public IReadOnlyList<GearChoiceViewModel> GearChoices
     {
         get
         {
-            if (_gearChoicesClass != Class.Value)
+            var backgroundGear = IsRevised ? Rules2024.BackgroundGear(Background) : null;
+            var key = $"{Class.Value}/{_builtEdition}/{(backgroundGear is null ? "" : KnownBackground!.Name)}";
+            if (_gearChoicesKey != key)
             {
-                _gearChoicesClass = Class.Value;
-                _gearChoices = (StartingGear.ForClass(Class.Value)?.Choices ?? []).Select(c => new GearChoiceViewModel(c, Class.Value)).ToList();
+                _gearChoicesKey = key;
+                _gearChoices = (StartingGear.ForClass(Class.Value, _builtEdition)?.Choices ?? []).Append(backgroundGear).OfType<IReadOnlyList<GearOption>>()
+                    .Select(c => new GearChoiceViewModel(c, Class.Value)).ToList();
             }
             return _gearChoices;
         }
     }
 
+    public string GearCaption => IsRevised ? "EQUIPO INICIAL DE TU CLASE Y TU TRASFONDO" : "EQUIPO INICIAL DE TU CLASE";
+
     /// <summary>What everyone of the class starts with, besides the choices.</summary>
-    public string GearFixed => StartingGear.ForClass(Class.Value)?.Fixed is { Length: > 0 } items ? $"Además: {items}." : "";
+    public string GearFixed => StartingGear.ForClass(Class.Value, _builtEdition)?.Fixed is { Length: > 0 } items ? $"Además: {items}."
+        : IsRevised && KnownBackground is { IsSrd: false } known ? $"El equipo de «{known.Name}» está en el Manual del Jugador: agregalo a mano o tomá 50 po."
+        : "";
 
-    /// <summary>Writes the chosen starting equipment into the equipment box, replacing what was there.</summary>
+    /// <summary>Writes the chosen starting equipment into the equipment box, replacing what was there; the 2024 packages also set the gold.</summary>
     [RelayCommand]
-    private void UseStartingGear() =>
-        Equipment = StartingGear.Compose(Class.Value, GearChoices.Select(c => (c.Selected.Option, c.Selected.Weapon)).ToList());
+    private void UseStartingGear()
+    {
+        var chosen = GearChoices.Select(c => (c.Selected.Option, c.Selected.Weapon)).ToList();
+        Equipment = StartingGear.Compose(Class.Value, chosen, _builtEdition);
+        if (IsRevised)
+            Gold = StartingGear.Gold(chosen.Select(c => c.Option));
+    }
 
-    private readonly IReadOnlyList<SpellChoiceViewModel> _allSpells;
+    private IReadOnlyList<SpellChoiceViewModel> _allSpells;
     private IReadOnlyList<SpellLevelGroup> _spellGroups = [];
     private string? _spellGroupsKey;
 
@@ -834,15 +1029,15 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     {
         get
         {
-            var top = SrdSpells.MaxSpellLevel(Class.Value, Level);
-            var key = $"{Class.Value}/{top}/{CantripsToPick > 0}";
+            var top = SrdSpells.MaxSpellLevel(Class.Value, Level, _builtEdition);
+            var key = $"{Class.Value}/{top}/{CantripsToPick > 0}/{_builtEdition}";
             if (_spellGroupsKey != key)
             {
                 _spellGroupsKey = key;
                 var levels = Enumerable.Range(CantripsToPick > 0 ? 0 : 1, top + (CantripsToPick > 0 ? 1 : 0)).Where(l => l <= top);
                 _spellGroups = levels
                     .Select(l => new SpellLevelGroup(l == 0 ? "TRUCOS" : $"{l}.º NIVEL",
-                        SrdSpells.ForClass(Class.Value, l).Select(info => _allSpells.First(s => s.Spell == info)).ToList()))
+                        SrdSpells.ForClass(Class.Value, l, _builtEdition).Select(info => _allSpells.First(s => s.Spell == info)).ToList()))
                     .Where(g => g.Spells.Count > 0)
                     .ToList();
             }
@@ -852,7 +1047,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     public int CantripsToPick => SrdSpells.Cantrips(Class.Value, Level);
 
-    public int SpellsToPick => SrdSpells.SpellsToPick(Class.Value, Level, CurrentScores());
+    public int SpellsToPick => SrdSpells.SpellsToPick(Class.Value, Level, CurrentScores(), _builtEdition);
 
     public bool IsCaster => CantripsToPick > 0 || SpellsToPick > 0;
 
@@ -862,9 +1057,9 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         SpellsToPick > 0 ? $"Conjuros: {SelectedSpells().Count(s => s.Spell.Level > 0)} de {SpellsToPick}" : null,
     }.OfType<string>());
 
-    public string SpellRule => SpellsToPick > 0 ? SrdSpells.PickRule(Class.Value, Level, CurrentScores()) : "";
+    public string SpellRule => SpellsToPick > 0 ? SrdSpells.PickRule(Class.Value, Level, CurrentScores(), _builtEdition) : "";
 
-    public string NotCasterHint => Class.Value is "paladin" or "ranger"
+    public string NotCasterHint => Class.Value is "paladin" or "ranger" && !IsRevised
         ? $"{Class.Label}: tus conjuros llegan a nivel 2."
         : $"{Class.Label} no lanza conjuros. Si tu subclase los da (como el Caballero arcano o el Embaucador arcano), anotalos en tus rasgos y el DM te ayuda.";
 
@@ -882,7 +1077,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     /// <summary>Marks these spells (English or Spanish names) and clears the rest.</summary>
     private void SelectSpells(IEnumerable<string> names)
     {
-        var wanted = names.Select(SrdSpells.Find).OfType<SrdSpells.SpellInfo>().ToHashSet();
+        var wanted = names.Select(n => SrdSpells.Find(n, _builtEdition)).OfType<SrdSpells.SpellInfo>().ToHashSet();
         var loading = _loading;
         _loading = true;
         foreach (var spell in _allSpells)
@@ -956,9 +1151,9 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     {
         _settingDerived = true;
         if (!_hitPointsEdited)
-            MaxHitPoints = Srd5e.SuggestedHitPoints(Class.Value, Level, Score(Ability.Constitution), SubclassName);
+            MaxHitPoints = Srd5e.SuggestedHitPoints(Class.Value, Level, Score(Ability.Constitution), SubclassName, _builtEdition, Race.Value, Background);
         if (!_featuresEdited)
-            Features = Srd5e.DefaultFeatures(Race.Value, Class.Value, Level, SubclassName);
+            Features = Srd5e.DefaultFeatures(Race.Value, Class.Value, Level, SubclassName, _builtEdition, Background);
         _settingDerived = false;
     }
 
@@ -1150,11 +1345,17 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         Class = ClassOptions.FirstOrDefault(o => o.Value == character.Class) ?? Class;
         Controller = ControllerOptions.First(o => o.Value == character.Controller);
         Background = character.Background;
-        UsesOtherSubclass = !ClassProgression.IsSrdSubclass(character.Class, character.Subclass);
+        UsesOtherSubclass = !ClassProgression.IsSrdSubclass(character.Class, character.Subclass, _builtEdition);
         OtherSubclass = UsesOtherSubclass ? character.Subclass.Trim() : "";
         Alignment = Srd5e.Alignments.FirstOrDefault(a => a.Id == character.Alignment);
-        // Stored scores include the racial increases; the sheet shows them apart.
-        var bonuses = Srd5e.RacialBonuses(character.Race, character.Abilities);
+        // Stored scores include the racial increases (2014) or the background's (2024, taken as the usual spread); the sheet shows them apart.
+        _skillsBackground = KnownBackground;
+        if (IsRevised)
+        {
+            OriginOptions = Rules2024.OriginOptions(Rules2024.OriginAbilities(character.Background, character.Class), character.Class);
+            Origin = OriginOptions[0];
+        }
+        var bonuses = IsRevised ? Origin!.Bonus : Srd5e.RacialBonuses(character.Race, character.Abilities);
         foreach (var ability in Abilities)
             ability.BaseScore = Math.Max(1, character.Abilities[ability.Ability] - bonuses[ability.Ability]);
         foreach (var skill in Skills)
@@ -1216,7 +1417,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             Abilities = abilities,
             MaxHitPoints = MaxHitPoints,
             ArmorClass = ArmorClass,
-            Speed = Srd5e.RaceById(Race.Value)?.Speed ?? 30,
+            Speed = Srd5e.RaceById(Race.Value, _builtEdition)?.Speed ?? 30,
             SkillProficiencies = Skills.Where(s => s.IsSelected).Select(s => s.Skill.Id).ToList(),
             Equipment = Equipment.Trim(),
             Spells = SelectedSpells().OrderBy(s => s.Spell.Level).ThenBy(s => s.Spell.Spanish).Select(s => s.Spell.Name).ToList(),

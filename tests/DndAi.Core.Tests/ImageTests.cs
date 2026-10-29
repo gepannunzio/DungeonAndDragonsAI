@@ -6,6 +6,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Conversation;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
 
@@ -366,7 +367,7 @@ public sealed class ImageTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "a.png"), "PNG");
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
-        var main = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, _root), settings, keys,
+        var main = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, RulesFolders.Under(_root)), settings, keys,
             new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude", images: new FakeGenerator(), imagesRoot: _root);
         await main.RefreshAsync();
 

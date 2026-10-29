@@ -16,7 +16,7 @@ namespace DndAi.Core.ViewModels;
 public sealed partial class NewCampaignViewModel : ObservableObject
 {
     private static readonly HashSet<string> RoomSettings =
-        [nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel)];
+        [nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel), nameof(Edition)];
 
     private readonly ICampaignStore _store;
     private readonly CampaignFactory _factory;
@@ -41,6 +41,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         _length = LengthOptions[1];
         _tone = ToneOptions[0];
         _difficulty = DifficultyOptions[1];
+        _edition = EditionOptions[0];
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is { } name && RoomSettings.Contains(name) && _roomHost is { } host)
@@ -161,6 +162,13 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         new(CampaignDifficulty.Deadly, "Mortal"),
     ];
 
+    /// <summary>New campaigns play by 2024 unless the player picks 2014.</summary>
+    public IReadOnlyList<Option<RulesEdition>> EditionOptions { get; } =
+    [
+        new(RulesEdition.Revised2024, "D&D 5.5e (2024)"),
+        new(RulesEdition.Classic2014, "D&D 5e (2014)"),
+    ];
+
     public IReadOnlyList<int> PartySizeOptions { get; } =
         Enumerable.Range(CampaignSettings.MinPartySize, CampaignSettings.MaxPartySize).ToList();
 
@@ -179,6 +187,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     [ObservableProperty]
     private Option<CampaignDifficulty> _difficulty;
+
+    [ObservableProperty]
+    private Option<RulesEdition> _edition;
 
     [ObservableProperty]
     private int _partySize = 1;
@@ -221,6 +232,12 @@ public sealed partial class NewCampaignViewModel : ObservableObject
             member.OnLevelChanged();
     }
 
+    partial void OnEditionChanged(Option<RulesEdition> value)
+    {
+        foreach (var member in Party)
+            member.OnEditionChanged();
+    }
+
     public CampaignSettings ToSettings() => new()
     {
         Name = Name.Trim(),
@@ -230,6 +247,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         Difficulty = Difficulty.Value,
         PartySize = PartySize,
         StartingLevel = StartingLevel,
+        Edition = Edition.Value,
     };
 
     private bool CanGoNext() => !string.IsNullOrWhiteSpace(Name);

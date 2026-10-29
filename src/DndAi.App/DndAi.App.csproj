@@ -21,6 +21,8 @@
     <!-- Free fonts (SIL Open Font License) for the five themes; their licenses ship next to the app. -->
     <Resource Include="Fonts\*.ttf" />
     <None Include="Fonts\licenses\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The 2024 rules (SRD 5.2) are CC-BY-4.0: the attribution and license ship next to the app. -->
+    <None Include="..\DndAi.Core\Content\Srd2024\*.txt" Link="licenses\srd-5.2\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

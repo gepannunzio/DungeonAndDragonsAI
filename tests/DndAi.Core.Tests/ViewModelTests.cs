@@ -2,6 +2,7 @@ using DndAi.Core.Dice;
 using DndAi.Core.Characters;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
 
@@ -128,7 +129,7 @@ public class ViewModelTests
     {
         var store = new InMemoryCampaignStore();
         Campaign? created = null;
-        var factory = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "C:/srd");
+        var factory = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), RulesFolders.Under("data"));
         var vm = new NewCampaignViewModel(store, factory, new FakeGenerators(), new DiceRoller(_ => 4), c => { created = c; return Task.CompletedTask; }, () => { });
 
         Assert.False(vm.NextCommand.CanExecute(null));
@@ -174,14 +175,14 @@ public class ViewModelTests
         Assert.Contains("## Bram (played by the player)", created.SystemPrompt);
         Assert.Contains("You play Ilse as a companion", created.SystemPrompt);
         Assert.Equal(DmEngine.ClaudeCode, created.Engine);
-        Assert.Contains("C:/srd", created.SystemPrompt);
+        Assert.Contains(RulesFolders.Under("data").Manuals, created.SystemPrompt); // new campaigns play by 2024
         Assert.True(store.Saved.ContainsKey(created.Id));
     }
 
     [Fact]
     public void Going_back_and_shrinking_the_party_keeps_the_sheets_already_filled()
     {
-        var vm = new NewCampaignViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "srd"),
+        var vm = new NewCampaignViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), RulesFolders.Under("data")),
             new FakeGenerators(), new DiceRoller(), _ => Task.CompletedTask, () => { });
         vm.Name = "X";
         vm.PartySize = 3;
@@ -200,7 +201,7 @@ public class ViewModelTests
     {
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
-        var vm = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), new FakeGenerators(), _ => null);
+        var vm = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, settings, RulesFolders.Under("data")), settings, keys, new FakeDmFactory(() => null), new FakeGenerators(), _ => null);
 
         await vm.InitializeAsync();
 
@@ -215,7 +216,7 @@ public class ViewModelTests
         await store.SaveAsync(TestData.NewCampaign("Una"));
         var settings = new InMemorySettingsStore { Current = new AppSettings { Engine = DmEngine.Api } };
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
-        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude");
+        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, RulesFolders.Under("data")), settings, keys, new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude");
 
         await vm.InitializeAsync();
 
@@ -231,7 +232,7 @@ public class ViewModelTests
         var client = new FakeModelClient().Reply("Empieza la aventura.");
         var settings = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => "sk-ant-x");
-        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, "srd"), settings, keys, new FakeDmFactory(() => TestData.Dm(client, store)), new FakeGenerators(), _ => "claude");
+        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, RulesFolders.Under("data")), settings, keys, new FakeDmFactory(() => TestData.Dm(client, store)), new FakeGenerators(), _ => "claude");
         await vm.InitializeAsync();
         Assert.Null(vm.CurrentPage);
 
