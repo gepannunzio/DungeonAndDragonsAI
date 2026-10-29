@@ -13,6 +13,7 @@
     <local:AllTrueToVisibilityConverter x:Key="AllTrueToVisibility" />
     <local:FontPreviewConverter x:Key="FontPreview" />
     <local:ImageFileConverter x:Key="ImageFile" />
+    <local:ZoomWidthConverter x:Key="ZoomWidth" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">

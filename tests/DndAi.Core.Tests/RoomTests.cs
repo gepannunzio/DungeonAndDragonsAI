@@ -281,7 +281,10 @@ public class RoomTests
         room.HostSeat = "Lira";
         Assert.Equal("Lira", host.HostSeat);
         Assert.Equal(["Bram"], host.View(ana)!.FreeSeats!.Select(s => s.Name));
-        Assert.Equal("¿Qué hacen Bram y Lira?", chat.InputPrompt);
+        // The host is one more player: they answer only for their own character, and see only its sheet.
+        Assert.Equal("¿Qué hace Lira?", chat.InputPrompt);
+        Assert.Equal(["Lira"], chat.VisibleParty.Select(p => p.Name));
+        Assert.Equal("Lira", chat.SelectedMember!.Name);
 
         host.ChooseSeat(ana, "Bram");
         room.HostSeat = "Bram";

@@ -50,6 +50,9 @@ public sealed record AppSettings
     /// <summary>"cuda" for NVIDIA cards, "vulkan" for other cards (<see cref="Images.StableDiffusion.ParseBackend"/>).</summary>
     public string ImageBackend { get; init; } = "cuda";
 
+    /// <summary>How big the full character sheet is drawn: 1 fits the window's width, from <see cref="ViewModels.SheetZoomViewModel.Min"/> to <see cref="ViewModels.SheetZoomViewModel.Max"/>.</summary>
+    public double SheetZoom { get; init; } = 1.0;
+
     /// <summary>Whether the campaign list on the left is hidden.</summary>
     public bool SidebarHidden { get; init; }
 

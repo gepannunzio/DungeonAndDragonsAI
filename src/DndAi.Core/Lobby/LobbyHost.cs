@@ -233,7 +233,7 @@ public sealed class LobbyHost
         }
     }
 
-    /// <summary>The characters participants play; the host plays the rest.</summary>
+    /// <summary>The characters participants play. The host plays only their own; the DM runs the rest until someone takes them.</summary>
     public IReadOnlyList<string> TakenSeats
     {
         get
@@ -348,7 +348,7 @@ public sealed class LobbyHost
             _queue.RemoveAll(q => q.From == participant);
             _pendingRolls.RemoveAll(r => r.From == participant);
             var verb = kicked ? "salió de la mesa" : "dejó la mesa";
-            _notes.Add(participant.Seat is null ? $"{participant.Name} {verb}." : $"{participant.Name} {verb}; a {participant.Seat} lo juega el anfitrión.");
+            _notes.Add(participant.Seat is null ? $"{participant.Name} {verb}." : $"{participant.Name} {verb}; {participant.Seat} queda libre y lo lleva el DM.");
             Bump();
         }
         Changed?.Invoke();
@@ -479,7 +479,7 @@ public sealed class LobbyHost
             parts.AddRange(rolled);
             _pendingRolls.Clear();
             if (!string.IsNullOrEmpty(host))
-                parts.Add(_participants.Count > 0 || _notes.Count > 0 || taken > 0 ? $"{HostSpeaker()}: {host}" : host);
+                parts.Add(_participants.Count > 0 || _notes.Count > 0 || taken > 0 || (_hostSeat is not null && UnplayedSeats().Count > 0) ? $"{HostSpeaker()}: {host}" : host);
             _queue.RemoveRange(0, taken);
             _notes.Clear();
             Bump();
@@ -973,22 +973,28 @@ public sealed class LobbyHost
     public static string TableNote(LobbyHost host)
     {
         var who = new List<string>();
+        List<string> unplayed;
         lock (host._gate)
         {
             foreach (var seat in host.HostSeats())
                 who.Add($"{seat}: the host");
             foreach (var p in host._participants.Where(p => p.Seat is not null))
                 who.Add($"{p.Seat}: {p.Name}");
+            unplayed = host.UnplayedSeats();
         }
-        return "[App note, not written by the player: several people play at this table. " +
+        return "[App note, not written by the player: this table is open for several people to play. " +
             (who.Count > 0 ? "Who plays whom: " + string.Join("; ", who) + ". " : "") +
+            (unplayed.Count > 0
+                ? "Nobody plays " + string.Join(", ", unplayed) + " right now: you run them as companions of the party until a player " +
+                  "takes them, and the host does not decide for them. "
+                : "") +
             "Each player decides only for their own character. Resolve each character's action only from what its own player " +
             "wrote on their own line (\"Character (Player): ...\") and from that player's 🎲 rolls, which the app made and are valid. " +
             "If someone describes what another player's character does, do not take it as that character's action. Do not invent " +
             "actions for a character whose player said nothing: ask that player.]";
     }
 
-    /// <summary>Who the host speaks as: the player's characters nobody took ("Bram y Kael"), or "Anfitrión" when all are taken.</summary>
+    /// <summary>Who the host speaks as: their own character, or "Anfitrión" when they have none.</summary>
     public string HostSpeaker()
     {
         lock (_gate)
@@ -1006,9 +1012,14 @@ public sealed class LobbyHost
     /// <summary>What the join lists show as the holder of the host's own character.</summary>
     public const string HostTakenBy = "el anfitrión";
 
-    /// <summary>The host's own character first, then the ones nobody took, which the host keeps playing.</summary>
-    private List<string> HostSeats() =>
-        (_hostSeat is null ? [] : new List<string> { _hostSeat.Name }).Concat(_seats.Where(s => SeatHolder(s.Name) is null).Select(s => s.Name)).ToList();
+    /// <summary>
+    /// The host's own character. At an open table the host is one more player: the characters nobody took are left to the DM
+    /// (<see cref="UnplayedSeats"/>), not to the host.
+    /// </summary>
+    private List<string> HostSeats() => _hostSeat is null ? [] : [_hostSeat.Name];
+
+    /// <summary>The players' characters that neither the host nor a participant plays: the DM runs them until someone takes them.</summary>
+    private List<string> UnplayedSeats() => _seats.Where(s => SeatHolder(s.Name) is null).Select(s => s.Name).ToList();
 
     private static string Speaker(Participant p) => p.Seat is null ? p.Name : $"{p.Seat} ({p.Name})";
 

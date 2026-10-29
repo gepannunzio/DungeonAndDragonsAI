@@ -7,6 +7,19 @@ using DndAi.Core.Speech;
 
 namespace DndAi.Core.ViewModels;
 
+/// <summary>The groups the settings page is split into, one shown at a time.</summary>
+public enum SettingsPage
+{
+    Look,
+    Sound,
+    Images,
+    DungeonMaster,
+    Online,
+}
+
+/// <summary>One entry of the settings page's side list: "Apariencia", with what it holds under it.</summary>
+public sealed record SettingsSection(SettingsPage Page, string Name, string Hint);
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsStore _store;
@@ -46,7 +59,35 @@ public sealed partial class SettingsViewModel : ObservableObject
         _relayUrl = settings.RelayUrl;
         HasApiKey = _keys.GetApiKey() is not null;
         UpdateClaudeStatus();
+        _section = Sections[0];
     }
+
+    public IReadOnlyList<SettingsSection> Sections { get; } =
+    [
+        new(SettingsPage.Look, "Apariencia", "Estilo de la app y letras"),
+        new(SettingsPage.Sound, "Voz y música", "La voz del DM y la música de la escena"),
+        new(SettingsPage.Images, "Imágenes", "Los dibujos del DM"),
+        new(SettingsPage.DungeonMaster, "Dungeon Master", "Claude Code o API, y el modelo"),
+        new(SettingsPage.Online, "Jugar online", "El servidor de salas para tus amigos"),
+    ];
+
+    /// <summary>The group shown on the right.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLook), nameof(ShowSound), nameof(ShowImages), nameof(ShowDungeonMaster), nameof(ShowOnline))]
+    private SettingsSection _section;
+
+    public bool ShowLook => Section.Page == SettingsPage.Look;
+
+    public bool ShowSound => Section.Page == SettingsPage.Sound;
+
+    public bool ShowImages => Section.Page == SettingsPage.Images;
+
+    public bool ShowDungeonMaster => Section.Page == SettingsPage.DungeonMaster;
+
+    public bool ShowOnline => Section.Page == SettingsPage.Online;
+
+    /// <summary>Shows one group, such as the Dungeon Master's when Claude is missing.</summary>
+    public void Show(SettingsPage page) => Section = Sections.First(s => s.Page == page);
 
     public IReadOnlyList<Option<DmEngine>> EngineOptions { get; } =
     [
@@ -274,6 +315,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             if (!ApiKey.Trim().StartsWith("sk-ant-", StringComparison.Ordinal))
             {
                 Status = "Esa no parece una API key de Anthropic (empiezan con \"sk-ant-\").";
+                Show(SettingsPage.DungeonMaster);
                 return;
             }
             _keys.SetApiKey(ApiKey);
@@ -283,6 +325,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(RelayUrl) && relay is null)
         {
             Status = "La dirección del servidor de salas no es válida. Tiene que ser como https://dndai-relay.tu-usuario.workers.dev.";
+            Show(SettingsPage.Online);
             return;
         }
         _store.Save(_store.Load() with

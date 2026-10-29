@@ -31,7 +31,7 @@ public class LobbyHostTests
         var view = host.View(result.Token)!;
         Assert.Equal("Ana", view.You);
         Assert.Equal("Lira", view.Seat);
-        Assert.Contains("Anfitrión (Bram)", view.Players);
+        Assert.Contains("Anfitrión", view.Players);
         Assert.Contains("Ana (Lira)", view.Players);
         Assert.Equal("Lira", host.Info().Seats[1].Name);
         Assert.Equal("Ana", host.Info().Seats[1].TakenBy);
@@ -47,11 +47,12 @@ public class LobbyHostTests
         Assert.Equal(LobbyHost.HostTakenBy, host.Info().Seats[0].TakenBy);
         Assert.StartsWith("A Lira lo juega el anfitrión", host.Join("Ana", "K7QM", "Lira").Error);
 
-        // The ones nobody took stay with the host, after their own.
-        Assert.Equal("Lira, Bram y Kael", host.HostSpeaker());
+        // The host is one more player: they speak only for their own character, and the DM runs the ones nobody took.
+        Assert.Equal("Lira", host.HostSpeaker());
         var ana = host.Join("Ana", "K7QM", "Bram").Token;
-        Assert.Equal("Lira y Kael", host.HostSpeaker());
-        Assert.Contains("Anfitrión (Lira, Kael)", host.View(ana)!.Players);
+        Assert.Equal("Lira", host.HostSpeaker());
+        Assert.Contains("Anfitrión (Lira)", host.View(ana)!.Players);
+        Assert.EndsWith("Lira: miro", host.TakeBatch("miro"));
     }
 
     [Fact]
@@ -211,25 +212,40 @@ public class LobbyHostTests
 
         var note = LobbyHost.TableNote(host);
 
-        Assert.StartsWith("[App note, not written by the player: several people play at this table. Who plays whom: Bram: the host; Lira: Ana.", note);
+        Assert.StartsWith("[App note, not written by the player: this table is open for several people to play. Who plays whom: Bram: the host; Lira: Ana.", note);
         Assert.Contains("only from what its own player wrote", note);
+        Assert.DoesNotContain("Nobody plays", note);
         Assert.EndsWith("]", note);
     }
 
     [Fact]
-    public void The_host_speaks_as_the_characters_nobody_took()
+    public void The_table_note_leaves_the_characters_nobody_took_to_the_dm()
     {
-        var host = Host();
-        Assert.Equal("espero", host.TakeBatch("  espero "));
-        Assert.Equal("Bram y Lira", host.HostSpeaker());
+        var host = new LobbyHost("La cripta", [.. Seats, new("Kael", "Enano · Clérigo 5")], code: "K7QM", hostSeat: "Bram");
+        host.Join("Ana", "K7QM", "Lira");
+
+        var note = LobbyHost.TableNote(host);
+
+        Assert.Contains("Who plays whom: Bram: the host; Lira: Ana. Nobody plays Kael right now: you run them as companions", note);
+        Assert.Contains("the host does not decide for them", note);
+    }
+
+    [Fact]
+    public void The_host_speaks_only_as_their_own_character()
+    {
+        var host = new LobbyHost("La cripta", Seats, code: "K7QM", hostSeat: "Bram");
+        // Lira has no player yet, so the DM needs to know the host speaks only for Bram.
+        Assert.Equal("Bram: espero", host.TakeBatch("  espero "));
+        Assert.Equal("Bram", host.HostSpeaker());
 
         var ana = host.Join("Ana", "K7QM", "Lira").Token;
         host.Say(ana, "salto");
 
         Assert.Equal("[Mesa: Ana se sumó a la mesa y juega a Lira.]\n\nLira (Ana): salto\n\nBram: espero", host.TakeBatch("espero"));
         Assert.Equal("Bram: miro", host.TakeBatch("miro"));
-        host.Join("Beto", "K7QM", "Bram");
-        Assert.Equal("Anfitrión", host.HostSpeaker());
+        // Without a character of their own (or a free one to leave to the DM), the host just speaks.
+        Assert.Equal("espero", Host().TakeBatch("  espero "));
+        Assert.Equal("Anfitrión", Host().HostSpeaker());
     }
 
     [Fact]
@@ -244,7 +260,7 @@ public class LobbyHostTests
 
         Assert.Empty(host.TakenSeats);
         Assert.False(host.HasQueued);
-        Assert.Equal("[Mesa: Ana dejó la mesa; a Lira lo juega el anfitrión.]\n\nBram y Lira: sigo", host.TakeBatch("sigo"));
+        Assert.Equal("[Mesa: Ana dejó la mesa; Lira queda libre y lo lleva el DM.]\n\nAnfitrión: sigo", host.TakeBatch("sigo"));
         Assert.Null(host.View(ana));
     }
 
@@ -574,6 +590,49 @@ public class LobbyChatTests
     }
 
     [Fact]
+    public async Task With_the_table_open_the_host_is_one_more_player_with_only_their_own_character()
+    {
+        var chat = new ChatViewModel(Campaign(), new FakeDmFactory(() => new GatedDm()), new DiceRoller(_ => 10), _ => Task.CompletedTask,
+            lobbyServers: (_, _) => new FakeLobbyServer());
+        Assert.Equal(["Bram", "Lira", "Ilse"], chat.VisibleParty.Select(p => p.Name));
+        Assert.Equal("¿Qué hacen Bram y Lira?", chat.InputPrompt);
+
+        await chat.Lobby.OpenCommand.ExecuteAsync(null);
+        var host = chat.Lobby.Host!;
+
+        // Nobody joined yet, and still the host plays only Bram: Lira is the DM's until a player takes her.
+        Assert.True(chat.IsAtOpenTable);
+        Assert.Equal(["Bram"], chat.VisibleParty.Select(p => p.Name));
+        Assert.Equal("Bram", chat.SelectedMember!.Name);
+        Assert.Equal("¿Qué hace Bram?", chat.InputPrompt);
+        chat.SelectedMember = chat.Party.Single(p => p.Name == "Lira");
+        await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember.Skills[0]);
+        Assert.Empty(host.Rolls);
+        Assert.StartsWith("Con la mesa abierta sos un jugador más", chat.Status);
+
+        await chat.Lobby.CloseCommand.ExecuteAsync(null);
+        Assert.False(chat.IsAtOpenTable);
+        Assert.Equal(["Bram", "Lira", "Ilse"], chat.VisibleParty.Select(p => p.Name));
+        Assert.Equal("¿Qué hacen Bram y Lira?", chat.InputPrompt);
+    }
+
+    [Fact]
+    public async Task The_dm_learns_the_free_characters_are_its_own_even_before_anyone_joins()
+    {
+        var dm = new GatedDm();
+        var chat = new ChatViewModel(Campaign(), new FakeDmFactory(() => dm), lobbyServers: (_, _) => new FakeLobbyServer());
+        await chat.Lobby.OpenCommand.ExecuteAsync(null);
+
+        chat.Input = "abro la puerta";
+        var sent = chat.SendCommand.ExecuteAsync(null);
+        dm.Answer("Cruje.");
+        await sent;
+
+        Assert.Equal("Bram: abro la puerta", dm.Sent.Single());
+        Assert.Contains("Nobody plays Lira right now", dm.Notes.Single());
+    }
+
+    [Fact]
     public async Task The_host_rolls_only_for_their_own_characters_and_the_others_see_those_rolls()
     {
         var dm = new GatedDm();
@@ -888,7 +947,12 @@ public class LobbyBoardTests
         Assert.True(chat.Board.Tokens.Single(t => t.Name == "Bram").IsPlayers);
         Assert.Equal("lira", host.View(ana)!.Board!.Turn);
 
+        // Free again, Lira is the DM's while the table is open: the host is one more player, with their own character.
         host.Leave(ana);
+        Assert.False(chat.Board.Tokens.Single(t => t.Name == "Lira").CanMove);
+        Assert.True(chat.Board.Tokens.Single(t => t.Name == "Bram").IsPlayers);
+
+        await chat.Lobby.CloseCommand.ExecuteAsync(null);
         Assert.True(chat.Board.Tokens.Single(t => t.Name == "Lira").CanMove);
     }
 }

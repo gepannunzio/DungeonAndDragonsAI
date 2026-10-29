@@ -193,7 +193,10 @@ public sealed partial class MainViewModel : ObservableObject
         CheckSetup();
         await RefreshAsync();
         if (SetupProblem is not null)
+        {
             ShowSettings();
+            (CurrentPage as SettingsViewModel)?.Show(SettingsPage.DungeonMaster);
+        }
     }
 
     private void CheckSetup()
@@ -250,6 +253,44 @@ public sealed partial class MainViewModel : ObservableObject
         await RefreshAsync();
     }
 
+    public const int MaxCampaignName = 80;
+
+    /// <summary>
+    /// Gives a campaign a new name, the one open in the chat included. Only the name in the list and the chat's title change;
+    /// the DM's conversation is never rebuilt. Returns what is wrong with the name, or null once it is saved.
+    /// </summary>
+    public async Task<string?> RenameCampaignAsync(CampaignSummary? summary, string? name)
+    {
+        if (summary is null)
+            return null;
+        var clean = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length == 0)
+            return "La campaña necesita un nombre.";
+        if (clean.Length > MaxCampaignName)
+            return $"El nombre puede tener hasta {MaxCampaignName} letras.";
+        if (clean == summary.Name)
+            return null;
+        try
+        {
+            if (CurrentPage is ChatViewModel chat && chat.Campaign.Id == summary.Id)
+            {
+                chat.Rename(clean);
+                await _store.SaveAsync(chat.Campaign);
+            }
+            else if (await _store.LoadAsync(summary.Id) is { } campaign)
+            {
+                campaign.Settings = campaign.Settings with { Name = clean };
+                await _store.SaveAsync(campaign);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude guardar el nombre nuevo: {ex.Message}";
+        }
+        await RefreshAsync();
+        return null;
+    }
+
     [RelayCommand]
     private void ShowSettings() =>
         CurrentPage = new SettingsViewModel(_settings, _keys, () =>
@@ -277,7 +318,7 @@ public sealed partial class MainViewModel : ObservableObject
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
             lobbyRelays: _lobbyRelays, notes: _notes,
             room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c),
-            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings)) { Input = input };
+            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings), sheetZoom: new SheetZoomViewModel(_settings)) { Input = input };
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

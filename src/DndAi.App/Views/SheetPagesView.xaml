@@ -1,0 +1,55 @@
+<UserControl x:Class="DndAi.App.Views.SheetPagesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:DndAi.App.Views"
+             x:Name="Pages" PreviewMouseWheel="OnPreviewMouseWheel" PreviewKeyDown="OnPreviewKeyDown">
+    <!-- The full sheet in three tabs (the sheet, the character's story, the player's notes) with its zoom, shared by the
+         host's chat and the joined player's table. Ctrl + mouse wheel, Ctrl + «+»/«−»/«0» zoom too. -->
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,4"
+                        ToolTip="Zoom de la hoja (también Ctrl + ruedita del mouse)">
+                <Button Content="−" Width="30" Padding="0,2" FontSize="15" Command="{Binding Zoom.ZoomOutCommand, ElementName=Pages}" ToolTip="Alejar (Ctrl + −)" />
+                <Button Content="{Binding Zoom.Percent, ElementName=Pages}" MinWidth="58" Margin="4,0" Padding="6,4" FontSize="12"
+                        Command="{Binding Zoom.ResetCommand, ElementName=Pages}" ToolTip="Volver a 100%: la hoja al ancho de la ventana (Ctrl + 0)" />
+                <Button Content="+" Width="30" Padding="0,2" FontSize="15" Command="{Binding Zoom.ZoomInCommand, ElementName=Pages}" ToolTip="Acercar (Ctrl + +)" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                <RadioButton x:Name="SheetTab" Content="Hoja" Style="{StaticResource PaperTab}" IsChecked="True" />
+                <RadioButton x:Name="StoryTab" Content="Historia" Style="{StaticResource PaperTab}" />
+                <RadioButton x:Name="NotesTab" Content="Notas" Style="{StaticResource PaperTab}" ToolTip="Tus notas de la campaña: solo las ves vos" />
+            </StackPanel>
+        </DockPanel>
+        <Grid>
+            <!-- At 100% the sheet fits the width (up to 1500), so a long sheet scrolls down instead of shrinking; zoomed in, it scrolls sideways too. -->
+            <ScrollViewer x:Name="SheetScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,10,0,0"
+                          Visibility="{Binding IsChecked, ElementName=SheetTab, Converter={StaticResource BoolToVisibility}}">
+                <Viewbox Stretch="Uniform" StretchDirection="Both" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,0,0,24">
+                    <Viewbox.Width>
+                        <MultiBinding Converter="{StaticResource ZoomWidth}" ConverterParameter="1500">
+                            <Binding Path="ActualWidth" ElementName="SheetScroll" />
+                            <Binding Path="Zoom.Level" ElementName="Pages" />
+                        </MultiBinding>
+                    </Viewbox.Width>
+                    <views:SheetView DataContext="{Binding Sheet, ElementName=Pages}" Margin="0,0,0,12" RollCommand="{Binding RollCommand, ElementName=Pages}" />
+                </Viewbox>
+            </ScrollViewer>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,10,0,0"
+                          Visibility="{Binding IsChecked, ElementName=StoryTab, Converter={StaticResource BoolToVisibility}}">
+                <views:SheetBackView DataContext="{Binding Sheet, ElementName=Pages}" Margin="0,0,0,24">
+                    <views:SheetBackView.LayoutTransform>
+                        <ScaleTransform ScaleX="{Binding Zoom.Level, ElementName=Pages}" ScaleY="{Binding Zoom.Level, ElementName=Pages}" />
+                    </views:SheetBackView.LayoutTransform>
+                </views:SheetBackView>
+            </ScrollViewer>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,10,0,0"
+                          Visibility="{Binding IsChecked, ElementName=NotesTab, Converter={StaticResource BoolToVisibility}}">
+                <views:SheetNotesView DataContext="{Binding Notes, ElementName=Pages}" Margin="0,0,0,24">
+                    <views:SheetNotesView.LayoutTransform>
+                        <ScaleTransform ScaleX="{Binding Zoom.Level, ElementName=Pages}" ScaleY="{Binding Zoom.Level, ElementName=Pages}" />
+                    </views:SheetNotesView.LayoutTransform>
+                </views:SheetNotesView>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</UserControl>

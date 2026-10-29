@@ -147,7 +147,7 @@ public sealed partial class JoinGameViewModel : ObservableObject
             _settings.Save(_settings.Load() with { PlayerName = Name.Trim(), LastInvite = Invite.Trim() });
             var (relay, code) = (_relay, _code);
             var table = new RemoteTableViewModel(lobby, token, state, ct => _connect(relay, code, ct), _narrator?.Invoke(), notes: _notes,
-                ambience: _ambience?.Invoke());
+                ambience: _ambience?.Invoke(), sheetZoom: new SheetZoomViewModel(_settings));
             _lobby = null;
             Joined?.Invoke(table);
         }
