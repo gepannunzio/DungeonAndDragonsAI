@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
+using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
 
@@ -18,8 +19,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
     public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
-        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null, IImageGenerator? images = null, string? testImagePath = null)
+        Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null, IImageGenerator? images = null, string? testImagePath = null,
+        ManualLibrary? manuals = null)
     {
+        Manuals = manuals is null ? null : new ManualsViewModel(manuals);
         _store = store;
         _keys = keys;
         _onClose = onClose;
@@ -47,6 +50,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         HasApiKey = _keys.GetApiKey() is not null;
         UpdateClaudeStatus();
     }
+
+    /// <summary>The player's own 2024 rulebooks; null when the app was started without a books folder (tests).</summary>
+    public ManualsViewModel? Manuals { get; }
 
     public IReadOnlyList<Option<DmEngine>> EngineOptions { get; } =
     [

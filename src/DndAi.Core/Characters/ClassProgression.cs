@@ -1,8 +1,11 @@
+using DndAi.Core.Campaigns;
+
 namespace DndAi.Core.Characters;
 
 /// <summary>
-/// What a class gains from level 2 to 20 (SRD 5.1, with the SRD's one subclass per class), so a character made at a higher
-/// starting level gets its features, spell slots and ability score improvements, not just more hit points.
+/// What a class gains from level 2 to 20 (SRD 5.1, with the SRD's one subclass per class, or the 2024 rules of SRD 5.2 from
+/// <see cref="Rules2024"/>), so a character made at a higher starting level gets its features, spell slots and ability score
+/// improvements, not just more hit points.
 /// </summary>
 public static class ClassProgression
 {
@@ -10,7 +13,7 @@ public static class ClassProgression
     /// A feature line gained at a level. A later line with the same name (the text before "(" or ":") replaces the earlier
     /// one. <paramref name="Sub"/> marks the SRD subclass's lines, left out when the player picks another subclass.
     /// </summary>
-    private sealed record Gain(int Level, string Text, bool Sub = false);
+    internal sealed record Gain(int Level, string Text, bool Sub = false);
 
     /// <summary>The SRD's subclass for a class (in Spanish, and in English as the model may write it), and the level it is chosen at.</summary>
     public sealed record SubclassInfo(string Name, string EnglishName, int Level, string Summary);
@@ -31,7 +34,8 @@ public static class ClassProgression
         ["wizard"] = new("Escuela de evocación", "School of Evocation", 2, "Conjuros de daño que no tocan a los aliados."),
     };
 
-    public static SubclassInfo? SrdSubclass(string classId) => SrdSubclasses.GetValueOrDefault(classId);
+    public static SubclassInfo? SrdSubclass(string classId, RulesEdition edition = RulesEdition.Classic2014) =>
+        (edition == RulesEdition.Revised2024 ? Rules2024.SrdSubclasses : SrdSubclasses).GetValueOrDefault(classId);
 
     /// <summary>
     /// The Player's Handbook's other subclasses, by name only: their rules are not in the SRD and are not open content, so
@@ -107,26 +111,27 @@ public static class ClassProgression
     };
 
     /// <summary>The Player's Handbook's subclasses of a class other than the SRD's, to pick by name.</summary>
-    public static IReadOnlyList<SubclassInfo> HandbookSubclassOptions(string classId) => HandbookSubclasses.GetValueOrDefault(classId) ?? [];
+    public static IReadOnlyList<SubclassInfo> HandbookSubclassOptions(string classId, RulesEdition edition = RulesEdition.Classic2014) =>
+        (edition == RulesEdition.Revised2024 ? Rules2024.HandbookSubclasses : HandbookSubclasses).GetValueOrDefault(classId) ?? [];
 
     /// <summary>A Player's Handbook subclass by its Spanish or English name, whatever the case or accents.</summary>
-    public static SubclassInfo? FindHandbookSubclass(string classId, string? name)
+    public static SubclassInfo? FindHandbookSubclass(string classId, string? name, RulesEdition edition = RulesEdition.Classic2014)
     {
         var wanted = Weapons.Normalize((name ?? "").Trim());
         return wanted.Length == 0 ? null
-            : HandbookSubclassOptions(classId).FirstOrDefault(s => Weapons.Normalize(s.Name) == wanted || Weapons.Normalize(s.EnglishName) == wanted);
+            : HandbookSubclassOptions(classId, edition).FirstOrDefault(s => Weapons.Normalize(s.Name) == wanted || Weapons.Normalize(s.EnglishName) == wanted);
     }
 
     /// <summary>The subclass as it goes on the sheet: a known one by its Spanish name, anything else as written.</summary>
-    public static string SubclassName(string classId, string? subclass) =>
-        IsSrdSubclass(classId, subclass) ? SrdSubclass(classId)?.Name ?? ""
-        : FindHandbookSubclass(classId, subclass)?.Name ?? subclass!.Trim();
+    public static string SubclassName(string classId, string? subclass, RulesEdition edition = RulesEdition.Classic2014) =>
+        IsSrdSubclass(classId, subclass, edition) ? SrdSubclass(classId, edition)?.Name ?? ""
+        : FindHandbookSubclass(classId, subclass, edition)?.Name ?? subclass!.Trim();
 
     /// <summary>Whether the subclass is the SRD's (what an empty name means too), so the app knows its features.</summary>
-    public static bool IsSrdSubclass(string classId, string? subclass) =>
+    public static bool IsSrdSubclass(string classId, string? subclass, RulesEdition edition = RulesEdition.Classic2014) =>
         string.IsNullOrWhiteSpace(subclass)
-        || string.Equals(subclass.Trim(), SrdSubclass(classId)?.Name, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(subclass.Trim(), SrdSubclass(classId)?.EnglishName, StringComparison.OrdinalIgnoreCase);
+        || string.Equals(subclass.Trim(), SrdSubclass(classId, edition)?.Name, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(subclass.Trim(), SrdSubclass(classId, edition)?.EnglishName, StringComparison.OrdinalIgnoreCase);
 
     private static readonly IReadOnlyDictionary<string, Gain[]> Gains = new Dictionary<string, Gain[]>
     {
@@ -371,10 +376,10 @@ public static class ClassProgression
     }
 
     /// <summary>The SRD subclass's own lines up to a level, as they stand at that level.</summary>
-    public static IReadOnlyList<string> SrdSubclassFeatures(string classId, int level)
+    public static IReadOnlyList<string> SrdSubclassFeatures(string classId, int level, RulesEdition edition = RulesEdition.Classic2014)
     {
         var lines = new List<string>();
-        foreach (var gain in (Gains.GetValueOrDefault(classId) ?? []).Where(g => g.Sub && g.Level <= level))
+        foreach (var gain in GainsOf(classId, edition).Where(g => g.Sub && g.Level <= level))
         {
             var index = lines.FindIndex(l => NameOf(l) == NameOf(gain.Text));
             if (index >= 0)
@@ -384,6 +389,9 @@ public static class ClassProgression
         }
         return lines;
     }
+
+    private static IReadOnlyList<Gain> GainsOf(string classId, RulesEdition edition) =>
+        (edition == RulesEdition.Revised2024 ? Rules2024.Gains : Gains).GetValueOrDefault(classId) ?? [];
 
     /// <summary>The name a line goes by, so a stronger version can replace a weaker one.</summary>
     private static string NameOf(string line)
@@ -396,17 +404,18 @@ public static class ClassProgression
     /// The class's features up to a level: the level 1 lines, then what each later level adds or improves. With a subclass
     /// other than the SRD's, its lines are left out and one line names it: the DM applies its features.
     /// </summary>
-    public static IReadOnlyList<string> Features(string classId, int level, string? subclass = null)
+    public static IReadOnlyList<string> Features(string classId, int level, string? subclass = null, RulesEdition edition = RulesEdition.Classic2014)
     {
         level = Math.Clamp(level, 1, 20);
-        var srd = IsSrdSubclass(classId, subclass);
-        var lines = new List<string>(Srd5e.ClassFeatures.GetValueOrDefault(classId) ?? []);
-        var gains = (Gains.GetValueOrDefault(classId) ?? []).Where(g => g.Level <= level && (srd || !g.Sub)).Select(g => g.Text);
-        if (!srd && SrdSubclass(classId) is { } info && level >= info.Level)
-            gains = gains.Append(FindHandbookSubclass(classId, subclass) is { } known
-                ? $"Subclase: {known.Name} ({known.EnglishName}, Manual del Jugador). No está en el SRD; sus rasgos los aplica el DM según las reglas."
+        var revised = edition == RulesEdition.Revised2024;
+        var srd = IsSrdSubclass(classId, subclass, edition);
+        var lines = new List<string>((revised ? Rules2024.ClassFeatures : Srd5e.ClassFeatures).GetValueOrDefault(classId) ?? []);
+        var gains = GainsOf(classId, edition).Where(g => g.Level <= level && (srd || !g.Sub)).Select(g => g.Text);
+        if (!srd && SrdSubclass(classId, edition) is { } info && level >= info.Level)
+            gains = gains.Append(FindHandbookSubclass(classId, subclass, edition) is { } known
+                ? $"Subclase: {known.Name} ({known.EnglishName}, Manual del Jugador{(revised ? " 2024" : "")}). No está en el SRD; sus rasgos los aplica el DM según las reglas."
                 : $"Subclase: {subclass!.Trim()}. No está en el SRD; sus rasgos los aplica el DM según las reglas.");
-        foreach (var line in gains.Concat(Counters(classId, level)))
+        foreach (var line in gains.Concat(revised ? Rules2024.Counters(classId, level) : Counters(classId, level)))
         {
             var index = lines.FindIndex(l => NameOf(l) == NameOf(line));
             if (index >= 0)
@@ -414,10 +423,12 @@ public static class ClassProgression
             else
                 lines.Add(line);
         }
-        if (SpellSlotsText(classId, level) is { } slots)
+        if (SpellSlotsText(classId, level, edition) is { } slots)
             lines.Add(slots);
-        if (AbilityScoreImprovements(classId, level) is > 0 and var improvements)
-            lines.Add($"Mejoras de característica: {improvements} (+2 a repartir cada una, ya sumadas a los atributos).");
+        if (AbilityScoreImprovements(classId, level, edition) is > 0 and var improvements)
+            lines.Add(revised
+                ? $"Mejoras de característica: {improvements} (la dote Mejora de característica, +2 a repartir cada una, ya sumadas; podés cambiar alguna por otra dote con el DM)."
+                : $"Mejoras de característica: {improvements} (+2 a repartir cada una, ya sumadas a los atributos).");
         return lines;
     }
 
@@ -441,8 +452,11 @@ public static class ClassProgression
     /// <summary>The abilities a class needs, best first; any order for an unknown class.</summary>
     public static IReadOnlyList<Ability> AbilityPriority(string classId) => Priorities.GetValueOrDefault(classId) ?? Enum.GetValues<Ability>();
 
-    /// <summary>The levels at which every class gets an ability score improvement, plus the fighter's and rogue's extra ones.</summary>
-    public static int AbilityScoreImprovements(string classId, int level)
+    /// <summary>
+    /// The levels at which every class gets an ability score improvement, plus the fighter's and rogue's extra ones. In 2024
+    /// level 19 brings an epic boon instead.
+    /// </summary>
+    public static int AbilityScoreImprovements(string classId, int level, RulesEdition edition = RulesEdition.Classic2014)
     {
         int[] levels = classId switch
         {
@@ -450,7 +464,7 @@ public static class ClassProgression
             "rogue" => [4, 8, 10, 12, 16, 19],
             _ => [4, 8, 12, 16, 19],
         };
-        return levels.Count(l => l <= level);
+        return levels.Count(l => l <= level && !(l == 19 && edition == RulesEdition.Revised2024));
     }
 
     /// <summary>
@@ -500,19 +514,20 @@ public static class ClassProgression
     ];
 
     /// <summary>Spell slots per spell level (index 0 is 1st level), or empty for a class without spells at that level.</summary>
-    public static IReadOnlyList<int> SpellSlots(string classId, int level)
+    /// <remarks>In 2024 the paladin and the ranger cast from level 1.</remarks>
+    public static IReadOnlyList<int> SpellSlots(string classId, int level, RulesEdition edition = RulesEdition.Classic2014)
     {
         level = Math.Clamp(level, 1, 20);
         return classId switch
         {
             "bard" or "cleric" or "druid" or "sorcerer" or "wizard" => FullCasterSlots[level - 1],
-            "paladin" or "ranger" when level >= 2 => FullCasterSlots[(level + 1) / 2 - 1],
+            "paladin" or "ranger" when level >= 2 || edition == RulesEdition.Revised2024 => FullCasterSlots[(level + 1) / 2 - 1],
             _ => [],
         };
     }
 
     /// <summary>The spell slots in words for the features list, including the warlock's pact slots.</summary>
-    public static string? SpellSlotsText(string classId, int level)
+    public static string? SpellSlotsText(string classId, int level, RulesEdition edition = RulesEdition.Classic2014)
     {
         level = Math.Clamp(level, 1, 20);
         if (classId == "warlock")
@@ -520,7 +535,7 @@ public static class ClassProgression
             var count = level switch { 1 => 1, <= 10 => 2, <= 16 => 3, _ => 4 };
             return $"Espacios de pacto: {count} de {Math.Min(5, (level + 1) / 2)}.º nivel, vuelven con descanso corto.";
         }
-        var slots = SpellSlots(classId, level);
+        var slots = SpellSlots(classId, level, edition);
         return slots.Count == 0 ? null : "Espacios de conjuro por descanso largo: " + string.Join(", ", slots.Select((n, i) => $"{n} de {i + 1}.º"));
     }
 }

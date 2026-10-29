@@ -40,17 +40,23 @@ public static class GearPrompt
         }
     }
 
-    private static IReadOnlyList<SrdSpells.SpellInfo> Cantrips(Character c) =>
-        SrdSpells.Cantrips(c.Class, c.Level) > 0 ? SrdSpells.ForClass(c.Class, 0) : [];
+    private static IReadOnlyList<SrdSpells.SpellInfo> Cantrips(Character c, RulesEdition edition) =>
+        SrdSpells.Cantrips(c.Class, c.Level) > 0 ? SrdSpells.ForClass(c.Class, 0, edition) : [];
 
-    private static IReadOnlyList<SrdSpells.SpellInfo> LeveledSpells(Character c) =>
-        Enumerable.Range(1, SrdSpells.MaxSpellLevel(c.Class, c.Level)).SelectMany(l => SrdSpells.ForClass(c.Class, l)).ToList();
+    private static IReadOnlyList<SrdSpells.SpellInfo> LeveledSpells(Character c, RulesEdition edition) =>
+        Enumerable.Range(1, SrdSpells.MaxSpellLevel(c.Class, c.Level, edition)).SelectMany(l => SrdSpells.ForClass(c.Class, l, edition)).ToList();
+
+    private static int SpellCount(GearRequest request) =>
+        SrdSpells.SpellsToPick(request.Draft.Class, request.Draft.Level, request.Draft.Abilities, request.Campaign.Edition);
 
     public static string UserPrompt(GearRequest request)
     {
         var c = request.Draft;
+        var edition = request.Campaign.Edition;
         var cls = Srd5e.ClassById(c.Class);
         var sb = new StringBuilder();
+        if (edition == RulesEdition.Revised2024)
+            sb.AppendLine("Rules: the 2024 rules (System Reference Document 5.2).");
         sb.AppendLine($"Character: {(string.IsNullOrWhiteSpace(c.Name) ? "unnamed" : c.Name.Trim())}, level {c.Level} {c.Race} {c.Class}" +
             (string.IsNullOrWhiteSpace(c.Subclass) ? "" : $" ({c.Subclass.Trim()})") + ".");
         sb.AppendLine("Ability scores: " + string.Join(", ", Enum.GetValues<Ability>().Select(a => $"{a} {c.Abilities[a]}")) + ".");
@@ -70,14 +76,14 @@ public static class GearPrompt
             sb.AppendLine($"Campaign premise: {request.Campaign.Premise.Trim()}");
 
         var cantrips = SrdSpells.Cantrips(c.Class, c.Level);
-        var spells = SrdSpells.SpellsToPick(c.Class, c.Level, c.Abilities);
+        var spells = SpellCount(request);
         if (cantrips + spells == 0)
             sb.AppendLine($"A level {c.Level} {cls?.Name ?? c.Class} has no spells: leave cantrips and spells empty.");
         if (cantrips > 0)
-            sb.AppendLine($"Pick {cantrips} cantrips from: {string.Join(", ", Cantrips(c).Select(s => s.Name))}.");
+            sb.AppendLine($"Pick {cantrips} cantrips from: {string.Join(", ", Cantrips(c, edition).Select(s => s.Name))}.");
         if (spells > 0)
-            sb.AppendLine($"Pick {spells} spells (spell level up to {SrdSpells.MaxSpellLevel(c.Class, c.Level)}) from: " +
-                string.Join(", ", LeveledSpells(c).Select(s => $"{s.Name} ({s.Level})")) + ".");
+            sb.AppendLine($"Pick {spells} spells (spell level up to {SrdSpells.MaxSpellLevel(c.Class, c.Level, edition)}) from: " +
+                string.Join(", ", LeveledSpells(c, edition).Select(s => $"{s.Name} ({s.Level})")) + ".");
         sb.AppendLine($"Write the equipment in {request.Campaign.Language}.");
         return sb.ToString().TrimEnd();
     }
@@ -97,8 +103,8 @@ public static class GearPrompt
             {
                 ["equipment"] = new JsonObject { ["type"] = "string" },
                 ["gold"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = MaxGold },
-                ["cantrips"] = List(Cantrips(c), SrdSpells.Cantrips(c.Class, c.Level)),
-                ["spells"] = List(LeveledSpells(c), SrdSpells.SpellsToPick(c.Class, c.Level, c.Abilities)),
+                ["cantrips"] = List(Cantrips(c, request.Campaign.Edition), SrdSpells.Cantrips(c.Class, c.Level)),
+                ["spells"] = List(LeveledSpells(c, request.Campaign.Edition), SpellCount(request)),
             },
             ["required"] = Enum(["equipment", "gold", "cantrips", "spells"]),
             ["additionalProperties"] = false,
@@ -121,11 +127,12 @@ public static class GearPrompt
                 throw new DmModelException("Claude devolvió el equipo vacío. Reintentá.", retryable: true);
             var gold = root.TryGetProperty("gold", out var g) && g.TryGetInt32(out var n) ? Math.Clamp(n, 0, MaxGold) : 0;
             var c = request.Draft;
+            var edition = request.Campaign.Edition;
             return new GearSuggestion(
                 equipment.Length > 1000 ? equipment[..1000] : equipment,
                 gold,
-                [.. PickSpells(root, "cantrips", Cantrips(c), SrdSpells.Cantrips(c.Class, c.Level)),
-                 .. PickSpells(root, "spells", LeveledSpells(c), SrdSpells.SpellsToPick(c.Class, c.Level, c.Abilities))]);
+                [.. PickSpells(root, "cantrips", Cantrips(c, edition), SrdSpells.Cantrips(c.Class, c.Level), edition),
+                 .. PickSpells(root, "spells", LeveledSpells(c, edition), SpellCount(request), edition)]);
         }
         catch (JsonException)
         {
@@ -134,11 +141,12 @@ public static class GearPrompt
     }
 
     /// <summary>The spells of a JSON array the character can have, in the canonical English name, without repeats, up to the count.</summary>
-    internal static IReadOnlyList<string> PickSpells(JsonElement root, string property, IReadOnlyList<SrdSpells.SpellInfo> allowed, int count) =>
+    internal static IReadOnlyList<string> PickSpells(JsonElement root, string property, IReadOnlyList<SrdSpells.SpellInfo> allowed, int count,
+        RulesEdition edition = RulesEdition.Classic2014) =>
         root.TryGetProperty(property, out var list) && list.ValueKind == JsonValueKind.Array
             ? list.EnumerateArray()
                 .Where(x => x.ValueKind == JsonValueKind.String)
-                .Select(x => SrdSpells.Find(x.GetString()))
+                .Select(x => SrdSpells.Find(x.GetString(), edition))
                 .OfType<SrdSpells.SpellInfo>()
                 .Where(allowed.Contains)
                 .Distinct()

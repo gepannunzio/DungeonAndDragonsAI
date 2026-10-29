@@ -628,8 +628,8 @@ public sealed class LobbyHost
     }
 
     /// <summary>
-    /// The host changed the new campaign's settings. A new starting level sends the characters already made back to their
-    /// players, who send them again at the new level.
+    /// The host changed the new campaign's settings. A new starting level or rules edition sends the characters already made
+    /// back to their players, who send them again at the new level or with the other rules.
     /// </summary>
     public void UpdateCreation(object owner, CampaignSettings settings)
     {
@@ -637,7 +637,7 @@ public sealed class LobbyHost
         {
             if (_stage != LobbyStage.Creating || _owner != owner || settings == _settings)
                 return;
-            if (_settings is { } before && before.StartingLevel != settings.StartingLevel)
+            if (_settings is { } before && (before.StartingLevel != settings.StartingLevel || before.Edition != settings.Edition))
             {
                 foreach (var p in _participants)
                     p.Submitted = null;
@@ -951,7 +951,7 @@ public sealed class LobbyHost
             Level = level,
             Controller = CharacterController.Player,
             Experience = Srd5e.ExperienceAtLevel(level),
-            Speed = Srd5e.RaceById(c.Race)?.Speed ?? 30,
+            Speed = Srd5e.RaceById(c.Race, settings.Edition)?.Speed ?? 30,
             SkillProficiencies = c.SkillProficiencies.Where(k => Srd5e.SkillById(k) is not null).Distinct().ToList(),
             // Only SRD spells, by their English name, so nothing but a known name reaches the DM.
             Spells = (c.Spells ?? []).Select(SrdSpells.Find).OfType<SrdSpells.SpellInfo>().Select(s => s.Name).Distinct().Take(60).ToList(),

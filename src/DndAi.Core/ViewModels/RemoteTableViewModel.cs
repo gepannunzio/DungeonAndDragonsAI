@@ -135,6 +135,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             return;
         }
         var levelChanged = _creation is { } before && before.StartingLevel != settings.StartingLevel;
+        var editionChanged = _creation is { } earlier && earlier.Edition != settings.Edition;
         _creation = settings;
         if (Editor is null)
         {
@@ -142,6 +143,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
                 CharacterController.Player);
             if (view.Submitted is { } sent)
                 Editor.Load(sent);
+        }
+        else if (editionChanged)
+        {
+            Editor.OnEditionChanged();
         }
         else if (levelChanged)
         {

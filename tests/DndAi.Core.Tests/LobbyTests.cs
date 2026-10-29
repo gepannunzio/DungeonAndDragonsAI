@@ -8,6 +8,7 @@ using DndAi.Core.Conversation;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
+using DndAi.Core.Rules;
 using DndAi.Core.ViewModels;
 
 namespace DndAi.Core.Tests;
@@ -749,7 +750,7 @@ public class LobbyChatTests
     {
         var (chat, server) = Chat(new GatedDm());
         await chat.Lobby.OpenCommand.ExecuteAsync(null);
-        var main = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "srd"),
+        var main = new MainViewModel(new InMemoryCampaignStore(), new CampaignFactory(TestData.Content, new InMemorySettingsStore(), RulesFolders.Under("data")),
             new InMemorySettingsStore(), new ApiKeyProviderStub().Provider, new FakeDmFactory(() => null), new FakeGenerators(), _ => "claude")
         {
             CurrentPage = chat,

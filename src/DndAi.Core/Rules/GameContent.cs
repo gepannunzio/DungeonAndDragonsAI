@@ -1,8 +1,9 @@
 using System.Reflection;
+using DndAi.Core.Campaigns;
 
 namespace DndAi.Core.Rules;
 
-/// <summary>Markdown content shipped inside the assembly: the DM persona and guardrails, the DM guides and the SRD chapters.</summary>
+/// <summary>Markdown content shipped inside the assembly: the DM persona and guardrails, the DM guides and both SRDs.</summary>
 public sealed class GameContent
 {
     private const string Prefix = "DndAi.Content.";
@@ -30,6 +31,12 @@ public sealed class GameContent
     /// <summary>SRD chapters keyed by file name (for example "07 combat.md"), in chapter order.</summary>
     public required IReadOnlyList<KeyValuePair<string, string>> SrdChapters { get; init; }
 
+    /// <summary>The 2024 rules (SRD 5.2, CC-BY-4.0) keyed by file name (for example "07 spells.md"), in chapter order.</summary>
+    public required IReadOnlyList<KeyValuePair<string, string>> Srd2024Chapters { get; init; }
+
+    public IReadOnlyList<KeyValuePair<string, string>> ChaptersFor(RulesEdition edition) =>
+        edition == RulesEdition.Revised2024 ? Srd2024Chapters : SrdChapters;
+
     private static readonly Lazy<GameContent> Embedded = new(LoadEmbedded);
 
     public static GameContent Load() => Embedded.Value;
@@ -56,6 +63,7 @@ public sealed class GameContent
             DmAmbienceRules = prompts.Single(p => p.Key == "dm-ambience.md").Value,
             DmInstructions = Group("DmInstructions"),
             SrdChapters = Group("Srd"),
+            Srd2024Chapters = Group("Srd2024"),
         };
     }
 

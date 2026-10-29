@@ -1,6 +1,11 @@
+using DndAi.Core.Campaigns;
+
 namespace DndAi.Core.Characters;
 
-/// <summary>The races, classes and skills of the 5e SRD, with Spanish names for the UI.</summary>
+/// <summary>
+/// The races, classes and skills of the 5e SRD, with Spanish names for the UI. The 2024 species and backgrounds live in
+/// <see cref="Rules2024"/>; the methods that take a <see cref="RulesEdition"/> pick between both.
+/// </summary>
 public static class Srd5e
 {
     public sealed record RaceInfo(string Id, string Name, int Speed);
@@ -21,6 +26,11 @@ public static class Srd5e
         new("half-orc", "Semiorco", 30),
         new("tiefling", "Tiflin", 30),
     ];
+
+    private static readonly IReadOnlyList<RaceInfo> Species2024 = Rules2024.Species.Select(s => new RaceInfo(s.Id, s.Name, s.Speed)).ToList();
+
+    /// <summary>The races of 2014, or the species of 2024.</summary>
+    public static IReadOnlyList<RaceInfo> RacesFor(RulesEdition edition) => edition == RulesEdition.Revised2024 ? Species2024 : Races;
 
     public static readonly IReadOnlyList<SkillInfo> Skills =
     [
@@ -145,9 +155,19 @@ public static class Srd5e
         ["wizard"] = ["Lanzamiento de conjuros (Inteligencia), con libro de conjuros.", "Recuperación arcana: una vez por día, tras un descanso corto, recuperás espacios de conjuro."],
     };
 
-    /// <summary>The starting features text: racial traits, then the class features up to the level.</summary>
-    public static string DefaultFeatures(string raceId, string classId, int level = 1, string? subclass = null) =>
-        string.Join("\n", (RaceTraits.GetValueOrDefault(raceId) ?? []).Concat(ClassProgression.Features(classId, level, subclass)));
+    /// <summary>The race's traits of 2014, or the species' of 2024.</summary>
+    public static IReadOnlyList<string> TraitsOf(string raceId, RulesEdition edition = RulesEdition.Classic2014) =>
+        (edition == RulesEdition.Revised2024 ? Rules2024.SpeciesById(raceId)?.Traits : RaceTraits.GetValueOrDefault(raceId)) ?? [];
+
+    /// <summary>
+    /// The starting features text: racial traits, then the class features up to the level. In 2024 the background's origin
+    /// feat goes between them.
+    /// </summary>
+    public static string DefaultFeatures(string raceId, string classId, int level = 1, string? subclass = null, RulesEdition edition = RulesEdition.Classic2014, string? background = null)
+    {
+        var feat = edition == RulesEdition.Revised2024 && Rules2024.FindBackground(background) is { } known ? [Rules2024.FeatLine(known)] : Array.Empty<string>();
+        return string.Join("\n", TraitsOf(raceId, edition).Concat(feat).Concat(ClassProgression.Features(classId, level, subclass, edition)));
+    }
 
     public sealed record ClassBlurb(string Summary, Ability KeyAbility);
 
@@ -193,9 +213,17 @@ public static class Srd5e
     /// <summary>Experience needed to reach the next level, or null at level 20.</summary>
     public static int? ExperienceForNextLevel(int level) => level is >= 1 and < 20 ? XpThresholds[level] : null;
 
-    public static RaceInfo? RaceById(string? id) => Races.FirstOrDefault(r => r.Id == id);
+    /// <summary>A race of 2014 or a species of 2024 (goliath, orc); a race both have comes as 2014 has it.</summary>
+    public static RaceInfo? RaceById(string? id) => Races.FirstOrDefault(r => r.Id == id) ?? Species2024.FirstOrDefault(r => r.Id == id);
+
+    /// <summary>The race as the edition has it (a 2024 dwarf walks 30 feet), or as the other one if it lacks it.</summary>
+    public static RaceInfo? RaceById(string? id, RulesEdition edition) => RacesFor(edition).FirstOrDefault(r => r.Id == id) ?? RaceById(id);
 
     public static ClassInfo? ClassById(string? id) => Classes.FirstOrDefault(c => c.Id == id);
+
+    /// <summary>The class as the edition has it: in 2024 the fighter and the wizard have one more skill to choose from.</summary>
+    public static ClassInfo? ClassById(string? id, RulesEdition edition) =>
+        ClassById(id) is { } cls && edition == RulesEdition.Revised2024 ? cls with { SkillOptions = Rules2024.SkillOptions(cls) } : ClassById(id);
 
     public static SkillInfo? SkillById(string? id) => Skills.FirstOrDefault(s => s.Id == id);
 
@@ -209,15 +237,20 @@ public static class Srd5e
 
     /// <summary>
     /// Hit points with the class's hit die: the maximum at level 1, then the rounded-up average per level. The SRD sorcerer
-    /// (draconic bloodline) adds one per level.
+    /// (draconic bloodline) adds one per level; in 2024 from level 3 (3, then one more per level), plus the dwarf's and the
+    /// Tough feat's.
     /// </summary>
-    public static int SuggestedHitPoints(string classId, int level, int constitutionScore, string? subclass = null)
+    public static int SuggestedHitPoints(string classId, int level, int constitutionScore, string? subclass = null, RulesEdition edition = RulesEdition.Classic2014,
+        string? raceId = null, string? background = null)
     {
         var hitDie = ClassById(classId)?.HitDie ?? 8;
         var con = AbilityScores.Modifier(constitutionScore);
         var perLevel = hitDie / 2 + 1;
         level = Math.Clamp(level, 1, 20);
-        var bloodline = classId == "sorcerer" && ClassProgression.IsSrdSubclass(classId, subclass) ? level : 0;
+        var draconic = classId == "sorcerer" && ClassProgression.IsSrdSubclass(classId, subclass, edition);
+        var bloodline = edition == RulesEdition.Revised2024
+            ? (draconic && level >= 3 ? level : 0) + Rules2024.OriginHitPoints(raceId, background, level)
+            : draconic ? level : 0;
         return Math.Max(1, hitDie + con + (level - 1) * Math.Max(1, perLevel + con) + bloodline);
     }
 }

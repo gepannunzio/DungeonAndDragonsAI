@@ -40,7 +40,7 @@ public class GearTests
         Assert.Equal("Bola de fuego", SrdSpells.Find(" FIREBALL ")!.Spanish);
         Assert.Equal("Legend Lore", SrdSpells.Find("Conocimiento de leyendas")!.Name);
         Assert.Equal("Power Word Stun", SrdSpells.Find("power word stun")!.Name);
-        Assert.Null(SrdSpells.Find("Eldritch Blast"));
+        Assert.DoesNotContain(SrdSpells.All, s => s.Name == "Eldritch Blast");
         Assert.Equal("Evocación de 3.º nivel · 1 acción", SrdSpells.Find("Fireball")!.Details);
         Assert.Equal("Truco de evocación · 1 acción", SrdSpells.Find("Ray of Frost")!.Details);
         Assert.Contains("concentración", SrdSpells.Find("Bless")!.Details);

@@ -3,6 +3,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
+using DndAi.Core.Rules;
 using DndAi.Core.ViewModels;
 
 namespace DndAi.Core.Tests;
@@ -65,7 +66,7 @@ public sealed class CharacterTests
     [Fact]
     public void Validation_names_the_character()
     {
-        var bad = Bram() with { Race = "orc", ArmorClass = 0 };
+        var bad = Bram() with { Race = "kobold", ArmorClass = 0 };
 
         Assert.Equal(["Bram: elegí una raza.", "Bram: la clase de armadura debe estar entre 1 y 30."], bad.Validate());
         Assert.Empty(Bram().Validate());
@@ -108,7 +109,7 @@ public sealed class CharacterTests
         try
         {
             var store = new JsonCampaignStore(dir);
-            var campaign = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), "srd").Create(Settings(), [Bram()]);
+            var campaign = new CampaignFactory(TestData.Content, new InMemorySettingsStore(), RulesFolders.Under("data")).Create(Settings(), [Bram()]);
             await store.SaveAsync(campaign);
 
             var loaded = (await store.LoadAsync(campaign.Id))!;
