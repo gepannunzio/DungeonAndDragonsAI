@@ -414,6 +414,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         RollFeed.Show(view.Rolls);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
+        Sheet?.SetHandouts(view.Sheet?.Handouts);
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");

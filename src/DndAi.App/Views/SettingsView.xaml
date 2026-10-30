@@ -46,8 +46,11 @@
             </DockPanel>
         </Border>
 
-        <StackPanel DockPanel.Dock="Left" Width="250" Margin="32,28,0,0">
-            <TextBlock Text="Configuración" Style="{StaticResource DisplayText}" FontSize="30" Margin="4,0,0,18" />
+        <!-- The title spans the page: in a wide display font it does not fit over the list. -->
+        <TextBlock DockPanel.Dock="Top" Text="Configuración" Style="{StaticResource DisplayText}" FontSize="30" Margin="36,26,40,14"
+                   TextWrapping="Wrap" />
+
+        <StackPanel DockPanel.Dock="Left" Width="250" Margin="32,0,0,0">
             <ListBox ItemsSource="{Binding Sections}" SelectedItem="{Binding Section}" Background="Transparent" BorderThickness="0"
                      HorizontalContentAlignment="Stretch" ItemContainerStyle="{StaticResource CampaignItem}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -63,7 +66,7 @@
         </StackPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="36,34,40,28" MaxWidth="720" HorizontalAlignment="Left">
+            <StackPanel Margin="36,4,40,28" MaxWidth="720" HorizontalAlignment="Left">
                 <StackPanel Visibility="{Binding ShowLook, Converter={StaticResource BoolToVisibility}}">
                     <!-- Theme: applied at once so the player sees it; Cancelar puts the saved one back. -->
                     <TextBlock Text="ESTILO DE LA APP" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
@@ -122,7 +125,8 @@
                                     <Run Text="Velocidad: " /><Run Text="{Binding VoiceRateText, Mode=OneWay}" />
                                 </TextBlock>
                             </Label>
-                            <Slider Minimum="0.5" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding VoiceRate}" Margin="0,8,0,0" />
+                            <Slider Minimum="0.5" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.1"
+                                    Value="{Binding VoiceRate}" Margin="0,8,0,0" />
                         </StackPanel>
                     </UniformGrid>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -141,7 +145,7 @@
                             <Run Text="Volumen: " /><Run Text="{Binding AmbienceVolumeText, Mode=OneWay}" />
                         </TextBlock>
                     </Label>
-                    <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding AmbienceVolume}" Margin="0,8,0,0" MaxWidth="320" HorizontalAlignment="Left" Width="320" />
+                    <Slider Minimum="0" Maximum="1" TickFrequency="0.01" IsSnapToTickEnabled="True" SmallChange="0.01" LargeChange="0.1" Value="{Binding AmbienceVolume}" Margin="0,8,0,0" MaxWidth="320" HorizontalAlignment="Left" Width="320" />
                 </StackPanel>
                 <StackPanel Visibility="{Binding ShowImages, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="LAS IMÁGENES DEL DM" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />

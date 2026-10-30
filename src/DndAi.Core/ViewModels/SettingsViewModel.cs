@@ -137,7 +137,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(VoiceRateText))]
     private double _voiceRate;
 
-    public string VoiceRateText => $"{VoiceRate:0.0}x";
+    public string VoiceRateText => $"{VoiceRate:0.0#}x";
 
     /// <summary>A download in progress, or what went wrong with the voice test.</summary>
     [ObservableProperty]

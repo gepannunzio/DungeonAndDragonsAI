@@ -121,13 +121,24 @@ public sealed partial class LobbyViewModel : ObservableObject
 
     /// <summary>The characters the host can play at this table. A room gets them from each campaign the host opens in it.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSeats), nameof(CanChangeHostSeat))]
+    [NotifyPropertyChangedFor(nameof(HasSeats), nameof(CanChangeHostSeat), nameof(HostSeatChoices))]
     private IReadOnlyList<string> _seats;
+
+    /// <summary>The characters the host can switch to: their own, and the ones no other player took.</summary>
+    public IReadOnlyList<string> HostSeatChoices
+    {
+        get
+        {
+            var taken = Host?.TakenSeats ?? [];
+            return Seats.Where(s => s == HostSeat || !taken.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
+        }
+    }
 
     public bool HasSeats => Seats.Count > 0;
 
     /// <summary>The character the host plays; the others pick from the rest.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HostSeatChoices))]
     private string? _hostSeat;
 
     private bool _syncingSeats;
@@ -434,6 +445,7 @@ public sealed partial class LobbyViewModel : ObservableObject
                 Participants.Add(row);
             OnPropertyChanged(nameof(HasParticipants));
             OnPropertyChanged(nameof(ButtonText));
+            OnPropertyChanged(nameof(HostSeatChoices));
         }
         if (changed || always)
             Changed?.Invoke();

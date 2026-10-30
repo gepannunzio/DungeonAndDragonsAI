@@ -229,6 +229,37 @@ public class RoomTests
     }
 
     [Fact]
+    public async Task Opening_a_saved_campaign_the_host_picks_a_character_nobody_else_plays()
+    {
+        var room = await OpenRoom();
+        var host = room.Host!;
+        var ana = host.Join("Ana", Code, null).Token;
+        var chat = new ChatViewModel(SavedCampaign(), new FakeDmFactory(() => new GatedDm()), room: room);
+
+        // Until the host picks, every character is free for the others.
+        Assert.True(chat.NeedsHostSeat);
+        Assert.Null(host.HostSeat);
+        Assert.Equal(["Bram", "Lira"], host.View(ana)!.FreeSeats!.Select(s => s.Name));
+        host.ChooseSeat(ana, "Lira");
+        Assert.Equal(["Bram"], chat.HostSeatOptions.Select(s => s.Name));
+        Assert.Equal(["Bram"], room.HostSeatChoices);
+
+        chat.ChooseHostSeatCommand.Execute(new LobbySeat("Lira", ""));
+        Assert.StartsWith("A Lira lo acaba de elegir otro jugador", chat.Status);
+        Assert.True(chat.NeedsHostSeat);
+
+        chat.ChooseHostSeatCommand.Execute(chat.HostSeatOptions.Single());
+        Assert.False(chat.NeedsHostSeat);
+        Assert.Equal("Bram", host.HostSeat);
+        Assert.Equal(["Bram"], chat.VisibleParty.Select(p => p.Name));
+
+        // The host cannot switch to the character Ana plays.
+        room.HostSeat = "Lira";
+        Assert.Equal("Bram", host.HostSeat);
+        Assert.Equal("Bram", room.HostSeat);
+    }
+
+    [Fact]
     public async Task A_player_without_a_character_joins_a_saved_campaign_with_a_new_one()
     {
         var room = await OpenRoom();
@@ -240,6 +271,8 @@ public class RoomTests
         var campaign = SavedCampaign();
         var chat = new ChatViewModel(campaign, new FakeDmFactory(() => dm), room: room, save: c => store.SaveAsync(c));
         Assert.Equal(["Bram", "Lira"], room.Seats);
+        Assert.True(chat.NeedsHostSeat);
+        chat.ChooseHostSeatCommand.Execute(chat.HostSeatOptions.Single(s => s.Name == "Bram"));
         Assert.Equal("Bram", room.HostSeat);
         Assert.True(room.CanChangeHostSeat);
         host.ChooseSeat(ana, "Lira");
@@ -281,6 +314,7 @@ public class RoomTests
 
         room.HostSeat = "Lira";
         Assert.Equal("Lira", host.HostSeat);
+        Assert.False(chat.NeedsHostSeat);
         Assert.Equal(["Bram"], host.View(ana)!.FreeSeats!.Select(s => s.Name));
         // The host is one more player: they answer only for their own character, and see only its sheet.
         Assert.Equal("¿Qué hace Lira?", chat.InputPrompt);

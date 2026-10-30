@@ -106,7 +106,7 @@ public sealed partial class ChatViewModel : ObservableObject
         Dice.Rolled += (roll, label) => Table?.RecordHostRoll(roll, label);
         if (room is not null)
         {
-            room.UseSeats(seats.Select(s => s.Name).ToList(), seats.FirstOrDefault(s => roomSeats?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true)?.Name);
+            room.UseSeats(seats.Select(s => s.Name).ToList(), null);
             AttachRoom(roomSeats);
         }
         UpdateVisibleParty();
@@ -125,14 +125,58 @@ public sealed partial class ChatViewModel : ObservableObject
         if (_roomHost is null)
             return;
         var seats = Seats();
-        var hostSeat = seats.FirstOrDefault(s => s.Name == Lobby.HostSeat && assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true)
-            ?? seats.FirstOrDefault(s => assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true);
+        // The host picks their own character among the ones nobody made for themselves; with only one, it is theirs.
+        var candidates = seats.Where(s => assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true).ToList();
+        var hostSeat = _hostSeatChosen ? candidates.FirstOrDefault(s => s.Name == Lobby.HostSeat) : null;
+        hostSeat ??= candidates.Count == 1 ? candidates[0] : null;
+        NeedsHostSeat = hostSeat is null && candidates.Count > 1;
         Lobby.UseSeats(seats.Select(s => s.Name).ToList(), hostSeat?.Name);
         // A character made to join a saved campaign starts at the party's level, not the campaign's first one.
         var level = Party.Where(p => !p.IsCompanion).Select(p => p.Character.Level).DefaultIfEmpty(Campaign.Settings.StartingLevel).Max();
         _roomHost.AttachCampaign(this, Campaign.Settings with { StartingLevel = level }, seats, hostSeat?.Name, assigned,
             Campaign.Party.Select(c => c.Name).ToList());
     }
+
+    private bool _hostSeatChosen;
+
+    /// <summary>
+    /// A campaign opened in the room with more than one character the host could play: the host picks theirs first, like any
+    /// other player, from the ones no one else took. Until then the others can take any of them.
+    /// </summary>
+    [ObservableProperty]
+    private bool _needsHostSeat;
+
+    /// <summary>The characters the host can still pick: the players' ones that no participant took.</summary>
+    public IReadOnlyList<LobbySeat> HostSeatOptions
+    {
+        get
+        {
+            var taken = Table?.TakenSeats ?? [];
+            return Seats().Where(s => !taken.Contains(s.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    [RelayCommand]
+    private void ChooseHostSeat(LobbySeat? seat)
+    {
+        if (seat is null || Table is not { IsRoom: true } room)
+            return;
+        if (!room.SetHostSeat(seat.Name))
+        {
+            Status = $"A {seat.Name} lo acaba de elegir otro jugador. Elegí otro.";
+            OnPropertyChanged(nameof(HostSeatOptions));
+            return;
+        }
+        _hostSeatChosen = true;
+        NeedsHostSeat = false;
+        Status = null;
+        Lobby.UseSeats(Seats().Select(s => s.Name).ToList(), seat.Name);
+        OnLobbyChanged();
+    }
+
+    /// <summary>Every character was taken while the host was choosing: the host goes on without one.</summary>
+    [RelayCommand]
+    private void PlayWithoutSeat() => NeedsHostSeat = false;
 
     /// <summary>Nobody is at this campaign's own lobby and nothing would be lost by opening the campaign again in the room.</summary>
     public bool CanMoveToRoom => !_inRoom && !Lobby.IsOpen && !IsBusy && !CanRetry;
@@ -176,6 +220,12 @@ public sealed partial class ChatViewModel : ObservableObject
         if (_inRoom && Lobby.Host != _roomHost && Lobby.Host is { IsOpen: true })
             AttachRoom(null);
         OnPropertyChanged(nameof(InputPrompt));
+        OnPropertyChanged(nameof(HostSeatOptions));
+        if (Table?.HostSeat is not null)
+        {
+            _hostSeatChosen = true;
+            NeedsHostSeat = false;
+        }
         UpdateVisibleParty();
         Board.RecheckControl();
         if (Table is { } table)
@@ -299,7 +349,8 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
-        var (narration, mood) = AmbienceBlock.Extract(withoutPictures);
+        var (withoutMusic, mood) = AmbienceBlock.Extract(withoutPictures);
+        var (narration, handouts) = HandoutBlock.Extract(withoutMusic);
         if (mood is not null)
         {
             _mood = mood;
@@ -326,7 +377,25 @@ public sealed partial class ChatViewModel : ObservableObject
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
         foreach (var extra in images.Skip(1))
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });
+        foreach (var handout in handouts)
+            GiveHandout(handout);
         return narration;
+    }
+
+    /// <summary>
+    /// Files something written the DM gave in the story of who got it, and says so in the chat. Campaigns without sheets,
+    /// or a name the party does not have, get the text in the chat instead, so nothing the DM wrote is lost.
+    /// </summary>
+    private void GiveHandout(Handout handout)
+    {
+        var holders = Party.Where(p => handout.IsFor(p.Character)).ToList();
+        foreach (var sheet in holders)
+            sheet.AddHandout(handout);
+        Entries.Add(holders.Count == 0
+            ? new ChatEntry(ChatAuthor.System, $"📜 {handout.Title}\n{handout.Text}")
+            : new ChatEntry(ChatAuthor.System, handout.IsForEveryone
+                ? $"📜 El grupo recibe «{handout.Title}». Está en la Historia de cada hoja."
+                : $"📜 {holders[0].Name} recibe «{handout.Title}». Está en la Historia de su hoja."));
     }
 
     /// <summary>The DM's pictures.</summary>

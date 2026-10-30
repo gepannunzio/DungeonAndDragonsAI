@@ -9,7 +9,7 @@
             <Button Content="⏭" Style="{StaticResource ChipButton}" Margin="6,0,0,0" Command="{Binding NextTrackCommand}"
                     ToolTip="Otra música para este ambiente" />
             <Button Content="{Binding MuteText}" Style="{StaticResource ChipButton}" Margin="6,0,0,0" Command="{Binding ToggleMuteCommand}" />
-            <Slider Width="90" Minimum="0" Maximum="1" Value="{Binding Volume}" Margin="8,0,0,0" VerticalAlignment="Center"
+            <Slider Width="90" Minimum="0" Maximum="1" TickFrequency="0.01" IsSnapToTickEnabled="True" SmallChange="0.01" LargeChange="0.1" Value="{Binding Volume}" Margin="8,0,0,0" VerticalAlignment="Center"
                     ToolTip="Volumen de la música" />
         </StackPanel>
         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource MutedText}">
