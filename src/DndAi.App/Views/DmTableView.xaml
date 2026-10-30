@@ -280,6 +280,29 @@
         </DockPanel>
     </Grid>
 
+    <!-- A level up, step by step, before the DM approves it -->
+    <Grid Background="{DynamicResource WindowBackground}" Visibility="{Binding IsLevelUpOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="36,22,36,20">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <Button DockPanel.Dock="Left" Content="← Volver al chat" Command="{Binding CloseLevelUpCommand}" Margin="0,0,16,0" VerticalAlignment="Center"
+                        ToolTip="La subida queda en la lista para revisarla después" />
+                <TextBlock Text="Revisá lo que eligió el jugador, cambiá lo que quieras y aprobalo: la hoja nueva le llega sola."
+                           Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                <TextBlock Text="{Binding LevelUpStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,0,0,8"
+                           Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="Aprobar y subir de nivel" Style="{StaticResource PrimaryButton}" Padding="20,8" Command="{Binding ApproveLevelUpCommand}"
+                            ToolTip="Si eligió tirar los PV, la tirada se hace ahora y queda en su canal" />
+                    <Button Content="Rechazar" Style="{StaticResource SecondaryButton}" Padding="16,8" Margin="10,0,0,0" Command="{Binding RejectLevelUpCommand}"
+                            ToolTip="El jugador ve que no lo aprobaste todavía" />
+                </StackPanel>
+            </StackPanel>
+            <views:LevelUpView DataContext="{Binding LevelUpEditor}" />
+        </DockPanel>
+    </Grid>
+
     <!-- Everyone's rolls as they happen, the private ones too -->
     <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" />
 
@@ -318,8 +341,9 @@
                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                                 <TextBlock Text="{Binding Details}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Content="Aprobar" Style="{StaticResource PrimaryButton}" Padding="12,5"
-                                            Command="{Binding DataContext.ApproveLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                    <Button Content="Revisar" Style="{StaticResource PrimaryButton}" Padding="12,5"
+                                            Command="{Binding DataContext.ReviewLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                            ToolTip="Ver paso a paso lo que eligió, cambiarlo y aprobarlo" />
                                     <Button Content="Rechazar" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="6,0,0,0"
                                             Command="{Binding DataContext.RejectLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}" />
                                 </StackPanel>
@@ -351,7 +375,7 @@
                 <views:SheetEditorView DataContext="{Binding SheetEditor}" Margin="18,0,18,8" />
                 <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
                         Command="{Binding LevelUpSelectedCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
-                        ToolTip="Calcula el nivel siguiente (PV, rasgos, mejora de característica) y te lo muestra para aprobarlo" />
+                        ToolTip="Abre la subida paso a paso: PV, mejora o dote, subclase, conjuros, y cómo queda la hoja" />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

@@ -489,10 +489,12 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return result.Answer ?? throw new LobbyException(result.Error!);
     }
 
-    public Task RequestLevelUpAsync(string token, CancellationToken cancellationToken = default)
+    public Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default)
     {
         Check();
-        var result = Host.RequestLevelUp(token);
+        // Through JSON, as the relay carries it.
+        var sent = choice is null ? null : System.Text.Json.JsonSerializer.Deserialize<LevelUpChoice>(System.Text.Json.JsonSerializer.Serialize(choice, LobbyRpc.Json), LobbyRpc.Json);
+        var result = Host.RequestLevelUp(token, sent);
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 

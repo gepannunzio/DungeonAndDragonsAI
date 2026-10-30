@@ -618,7 +618,8 @@ public sealed class LobbyHost
                 RollsFor(participant), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList(), _snapshot.Board,
                 IsRoom ? _stage : null, mustCreate ? _settings! with { Premise = "" } : null, mustCreate, participant.Submitted,
                 freeSeats is { Count: > 0 } ? freeSeats : null, mustCreate && Generator is not null, _snapshot.Ambience,
-                human, human ? _requests.Where(r => SameSeat(r.Seat, participant.Seat)).ToList() : null);
+                human, human ? _requests.Where(r => SameSeat(r.Seat, participant.Seat)).ToList() : null,
+                human ? _settings!.Edition : null);
         }
     }
 
@@ -1226,9 +1227,19 @@ public sealed class LobbyHost
         }
     }
 
-    /// <summary>A player asks the DM to go up a level. The DM's app works out the new sheet and the DM approves it or not.</summary>
-    public LobbyResult RequestLevelUp(string? token)
+    /// <summary>
+    /// A player asks the DM to go up a level with what they picked (hit points, improvement, subclass, spells). The DM's app
+    /// checks the choice against the sheet, the DM can change it, and approves it or not. A new request replaces the waiting one.
+    /// </summary>
+    public LobbyResult RequestLevelUp(string? token, LevelUpChoice? choice = null)
     {
+        if (choice is not null)
+        {
+            if (choice.NewCantrips.Count + choice.NewSpells.Count > LevelUpChoice.MaxSpells || choice.Texts.Any(t => t.Length > LevelUpChoice.MaxTextLength || t.Contains('`')))
+                return new(false, "La subida de nivel trae demasiado texto.");
+            if (choice.Texts.Where(t => t.Trim().Length > 0).Select(t => PlayerInputGuard.Check(t)).FirstOrDefault(v => !v.Allowed) is { } verdict)
+                return new(false, verdict.Notice);
+        }
         lock (_gate)
         {
             if (Find(token) is not { } participant)
@@ -1237,9 +1248,8 @@ public sealed class LobbyHost
                 return new(false, "Acá el nivel lo sube el DM.");
             if (participant.Seat is not { } seat)
                 return new(false, "Elegí un personaje antes.");
-            if (_events.Any(e => e.Kind == TableMessageKind.LevelUpRequest && SameSeat(e.Channel, seat)))
-                return new(true);
-            _events.Add(new TableMessage { Speaker = Speaker(participant), Text = "", Kind = TableMessageKind.LevelUpRequest, Channel = seat });
+            _events.RemoveAll(e => e.Kind == TableMessageKind.LevelUpRequest && SameSeat(e.Channel, seat));
+            _events.Add(new TableMessage { Speaker = Speaker(participant), Text = "", Kind = TableMessageKind.LevelUpRequest, Channel = seat, LevelUpChoice = choice });
             Bump();
         }
         Changed?.Invoke();

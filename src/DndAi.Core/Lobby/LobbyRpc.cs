@@ -65,7 +65,7 @@ public static class LobbyRpc
                 "generate" => Generated(id, await host.GenerateAsync(body.Token, body.Text, cancellationToken)),
                 "sheet" => Line(id, host.EditSheet(body.Token, body.Sheet)),
                 "move" => Line(id, host.Move(body.Token, body.Square)),
-                "levelup" => Line(id, host.RequestLevelUp(body.Token)),
+                "levelup" => Line(id, host.RequestLevelUp(body.Token, body.LevelUp)),
                 "ask" => Answered(id, await host.AskAsync(body.Token, body.Topic ?? AssistantTopic.Rules, body.Text, cancellationToken)),
                 "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
@@ -147,7 +147,8 @@ public static class LobbyRpc
         long? RequestId = null,
         SheetChange? Sheet = null,
         string? Square = null,
-        AssistantTopic? Topic = null);
+        AssistantTopic? Topic = null,
+        LevelUpChoice? LevelUp = null);
 
     private sealed record AnswerText(string Answer);
 
@@ -194,7 +195,7 @@ public interface IRemoteLobby : IAsyncDisposable
     Task<string> AskAsync(string token, AssistantTopic topic, string question, CancellationToken cancellationToken = default);
 
     /// <summary>At a table a person runs, asks the DM to go up a level.</summary>
-    Task RequestLevelUpAsync(string token, CancellationToken cancellationToken = default);
+    Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default);
 
     /// <summary>In a room, plays one of the free characters of the campaign the host opened.</summary>
     Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default);
@@ -285,8 +286,9 @@ public sealed class RelayRemoteLobby : IRemoteLobby
         (await _client.CallAsync(new JsonObject { ["op"] = "ask", ["token"] = token, ["topic"] = topic.ToString(), ["text"] = question },
             LobbyRpc.GenerateTimeout, cancellationToken))?["answer"]?.GetValue<string>() ?? throw Garbled();
 
-    public async Task RequestLevelUpAsync(string token, CancellationToken cancellationToken = default) =>
-        await _client.CallAsync(new JsonObject { ["op"] = "levelup", ["token"] = token }, CallTimeout, cancellationToken);
+    public async Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "levelup", ["token"] = token, ["levelUp"] = JsonSerializer.SerializeToNode(choice, LobbyRpc.Json) },
+            CallTimeout, cancellationToken);
 
     public async Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "seat", ["token"] = token, ["seat"] = seat }, CallTimeout, cancellationToken);

@@ -51,6 +51,9 @@ public sealed record TableMessage
     /// <summary>The sheet after a <see cref="TableMessageKind.LevelUp"/>.</summary>
     public Character? NewSheet { get; init; }
 
+    /// <summary>What the player picked for a <see cref="TableMessageKind.LevelUpRequest"/>, and what the DM approved for a <see cref="TableMessageKind.LevelUp"/>.</summary>
+    public LevelUpChoice? LevelUpChoice { get; init; }
+
     /// <summary>Something the DM handed out with this note (the session's summary, a letter), filed in the sheets' story tab.</summary>
     public Handout? Handout { get; init; }
 

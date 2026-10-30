@@ -34,12 +34,13 @@ public sealed partial class TableChannelViewModel(string? seat, string name) : O
     public override string ToString() => Name;
 }
 
-/// <summary>A level up waiting for the DM's approval.</summary>
-public sealed record LevelUpRequest(string Character, string By, LevelUpProposal Proposal, bool HasExperience)
+/// <summary>A level up waiting for the DM's approval, with what the player picked (null when the DM started it).</summary>
+public sealed record LevelUpRequest(string Character, string By, LevelUpChoice? Choice, LevelUpProposal Proposal, bool HasExperience)
 {
     public string Title => By == LobbyHost.DmSpeaker ? $"{Character} → nivel {Proposal.Next.Level}" : $"{By} pide nivel {Proposal.Next.Level}";
 
-    public string Details => Proposal.Summary + (HasExperience ? "" : " · todavía no tiene la experiencia");
+    public string Details => (Choice is null && By != LobbyHost.DmSpeaker ? "Sin elegir nada todavía: revisalo vos. " : "")
+        + Proposal.Summary + (HasExperience ? "" : " · todavía no tiene la experiencia");
 }
 
 public sealed record AssistantTopicOption(AssistantTopic Topic, string Name, string Hint)
@@ -57,6 +58,7 @@ public sealed partial class DmTableViewModel : ObservableObject
     private readonly Func<Campaign, Task>? _save;
     private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
     private readonly ImageStudio _images;
+    private readonly DiceRoller _roller;
     private readonly SemaphoreSlim _saving = new(1, 1);
     private LobbyHost? _roomHost;
     private bool _seating;
@@ -76,6 +78,7 @@ public sealed partial class DmTableViewModel : ObservableObject
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         roller ??= new DiceRoller();
+        _roller = roller;
         // The DM's rolls go straight to the table, not into the message being written.
         Dice = new DiceTrayViewModel(roller, _ => { }, delay);
         Dice.Rolled += OnDmRolled;
@@ -326,42 +329,113 @@ public sealed partial class DmTableViewModel : ObservableObject
 
     public bool HasLevelUps => LevelUps.Count > 0;
 
-    private void AskLevelUp(string character, string by)
+    private void AskLevelUp(string character, string by, LevelUpChoice? choice = null)
     {
         if (SheetOf(character) is not { } sheet)
             return;
-        if (LevelUp.Propose(sheet.Character, Campaign.Settings.Edition) is not { } proposal)
+        if (LevelUp.Plan(sheet.Character, Campaign.Settings.Edition) is not { } plan)
         {
             Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = sheet.Name, Text = $"{sheet.Name} ya está en el nivel 20." });
             return;
         }
+        // A choice that does not fit the sheet as it is now (sent before a change) is shown as the app's default.
+        var proposal = LevelUp.Apply(plan, choice is not null && LevelUp.Check(plan, choice) is null ? choice : LevelUp.DefaultChoice(plan));
         LevelUps.Remove(LevelUps.FirstOrDefault(l => l.Character == sheet.Name)!);
-        LevelUps.Add(new LevelUpRequest(sheet.Name, by, proposal, LevelUp.HasExperience(sheet.Character)));
+        LevelUps.Add(new LevelUpRequest(sheet.Name, by, choice, proposal, LevelUp.HasExperience(sheet.Character)));
         OnPropertyChanged(nameof(HasLevelUps));
     }
 
-    /// <summary>The DM levels up the selected character; it waits in the list to be approved like a player's request.</summary>
+    /// <summary>The DM levels up the selected character: the wizard opens with the app's suggestion.</summary>
     [RelayCommand]
     private void LevelUpSelected()
     {
-        if (SelectedMember is { } member)
-            AskLevelUp(member.Name, LobbyHost.DmSpeaker);
+        if (SelectedMember is not { } member)
+            return;
+        AskLevelUp(member.Name, LobbyHost.DmSpeaker);
+        ReviewLevelUp(LevelUps.FirstOrDefault(l => l.Character == member.Name));
+    }
+
+    /// <summary>The level up the DM is looking at, step by step, before approving it.</summary>
+    [ObservableProperty]
+    private LevelUpViewModel? _levelUpEditor;
+
+    [ObservableProperty]
+    private LevelUpRequest? _reviewedLevelUp;
+
+    public bool IsLevelUpOpen => LevelUpEditor is not null;
+
+    partial void OnLevelUpEditorChanged(LevelUpViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsLevelUpOpen));
+        if (value is not null)
+        {
+            IsAssistantOpen = false;
+            IsBoardOpen = false;
+        }
+    }
+
+    [ObservableProperty]
+    private string? _levelUpStatus;
+
+    [RelayCommand]
+    private void ReviewLevelUp(LevelUpRequest? request)
+    {
+        if (request is null || SheetOf(request.Character) is not { } sheet || LevelUp.Plan(sheet.Character, Campaign.Settings.Edition) is not { } plan)
+            return;
+        ReviewedLevelUp = request;
+        LevelUpStatus = request.Choice is { } choice && LevelUp.Check(plan, choice) is { } problem
+            ? $"Lo que eligió no encaja con la hoja de ahora ({problem}). Revisalo."
+            : null;
+        var editor = new LevelUpViewModel(plan, request.Choice);
+        LevelUpEditor = editor;
     }
 
     [RelayCommand]
+    private void CloseLevelUp()
+    {
+        LevelUpEditor = null;
+        ReviewedLevelUp = null;
+        LevelUpStatus = null;
+    }
+
+    /// <summary>
+    /// Approves a level up as the wizard has it now (or, from the list, as the player sent it): a roll for hit points is made
+    /// here and goes to the character's channel, the new sheet replaces the old one, and the line keeps it for the replay.
+    /// </summary>
+    [RelayCommand]
     private void ApproveLevelUp(LevelUpRequest? request)
     {
-        if (request is null || SheetOf(request.Character) is not { } sheet)
+        request ??= ReviewedLevelUp;
+        if (request is null || SheetOf(request.Character) is not { } sheet || LevelUp.Plan(sheet.Character, Campaign.Settings.Edition) is not { } plan)
             return;
+        // Worked out again from the sheet as it is now.
+        var choice = LevelUpEditor is { } editor && ReviewedLevelUp == request ? editor.Choice : request.Choice ?? LevelUp.DefaultChoice(plan);
+        if (LevelUp.Check(plan, choice) is { } problem)
+        {
+            if (LevelUpEditor is null)
+                ReviewLevelUp(request);
+            LevelUpStatus = problem;
+            return;
+        }
+        int? rolled = null;
+        var channel = sheet.IsCompanion ? null : sheet.Name;
+        if (choice.HitPoints == HitPointMethod.Roll)
+        {
+            rolled = _roller.RollDie(plan.HitDie);
+            Post(new TableMessage
+            {
+                Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.Roll, Channel = channel,
+                Text = $"🎲 Puntos de golpe de {sheet.Name} (1d{plan.HitDie}): {rolled}",
+            });
+        }
+        var proposal = LevelUp.Apply(plan, choice, rolled);
         LevelUps.Remove(request);
         OnPropertyChanged(nameof(HasLevelUps));
-        // Worked out again from the sheet as it is now.
-        if (LevelUp.Propose(sheet.Character, Campaign.Settings.Edition) is not { } proposal)
-            return;
+        CloseLevelUp();
         sheet.Update(proposal.Next);
         Post(new TableMessage
         {
-            Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.LevelUp, Channel = sheet.IsCompanion ? null : sheet.Name, NewSheet = proposal.Next,
+            Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.LevelUp, Channel = channel, NewSheet = proposal.Next, LevelUpChoice = choice,
             Text = $"⬆ {sheet.Name} sube de nivel: {proposal.Summary}",
         });
         if (SelectedMember == sheet)
@@ -372,10 +446,13 @@ public sealed partial class DmTableViewModel : ObservableObject
     [RelayCommand]
     private void RejectLevelUp(LevelUpRequest? request)
     {
+        request ??= ReviewedLevelUp;
         if (request is null)
             return;
         LevelUps.Remove(request);
         OnPropertyChanged(nameof(HasLevelUps));
+        if (ReviewedLevelUp == request)
+            CloseLevelUp();
         if (request.By != LobbyHost.DmSpeaker)
             Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = request.Character, Text = $"El DM no aprobó todavía la subida de nivel de {request.Character}." });
     }
@@ -405,14 +482,18 @@ public sealed partial class DmTableViewModel : ObservableObject
     // One overlay at a time over the chat.
     partial void OnIsAssistantOpenChanged(bool value)
     {
-        if (value)
-            IsBoardOpen = false;
+        if (!value)
+            return;
+        IsBoardOpen = false;
+        LevelUpEditor = null;
     }
 
     partial void OnIsBoardOpenChanged(bool value)
     {
-        if (value)
-            IsAssistantOpen = false;
+        if (!value)
+            return;
+        IsAssistantOpen = false;
+        LevelUpEditor = null;
     }
 
     [ObservableProperty]
@@ -683,7 +764,7 @@ public sealed partial class DmTableViewModel : ObservableObject
                     break;
                 case TableMessageKind.LevelUpRequest when message.Channel is { } asker:
                     Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = asker, Text = $"{message.Speaker} pide subir de nivel." });
-                    AskLevelUp(asker, message.Speaker);
+                    AskLevelUp(asker, message.Speaker, message.LevelUpChoice);
                     break;
                 case TableMessageKind.Sheet or TableMessageKind.Move or TableMessageKind.LevelUpRequest or TableMessageKind.LevelUp:
                     break;

@@ -429,18 +429,53 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         : LevelUp.HasExperience(c) ? $"Te alcanza la experiencia para el nivel {c.Level + 1}."
         : $"Para el nivel {c.Level + 1} te faltan {Srd5e.ExperienceAtLevel(c.Level + 1) - c.Experience} PX (el DM igual puede subirte).";
 
-    /// <summary>Asks the DM to go up a level; the DM's app works out the new sheet and the DM approves it.</summary>
+    /// <summary>The table's rules, from the host (2014 until it says).</summary>
+    private RulesEdition _edition = RulesEdition.Classic2014;
+
+    /// <summary>The level up the player is putting together, step by step, before sending it to the DM.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLevelUpOpen))]
+    private LevelUpViewModel? _levelUpEditor;
+
+    public bool IsLevelUpOpen => LevelUpEditor is not null;
+
+    [ObservableProperty]
+    private string? _levelUpStatus;
+
+    /// <summary>Opens the level up with the app's suggestion for the next level.</summary>
+    [RelayCommand]
+    private void OpenLevelUp()
+    {
+        if (Sheet?.Character is not { } c || LevelUp.Plan(c, _edition) is not { } plan)
+        {
+            LevelUpStatus = "Estás en el nivel máximo.";
+            return;
+        }
+        LevelUpStatus = null;
+        LevelUpEditor = new LevelUpViewModel(plan);
+    }
+
+    [RelayCommand]
+    private void CloseLevelUp() => LevelUpEditor = null;
+
+    /// <summary>Sends what the player picked to the DM, who checks it, can change it, and approves it; then the sheet changes by itself.</summary>
     [RelayCommand]
     private async Task RequestLevelUpAsync()
     {
+        if (LevelUpEditor is { } editor && editor.Problem is { } problem)
+        {
+            LevelUpStatus = problem;
+            return;
+        }
         try
         {
-            await _lobby.RequestLevelUpAsync(_token, _stop.Token);
-            ClaudeStatus = "Le pediste al DM subir de nivel. Cuando lo apruebe, tu hoja cambia sola.";
+            await _lobby.RequestLevelUpAsync(_token, LevelUpEditor?.Choice, _stop.Token);
+            LevelUpEditor = null;
+            LevelUpStatus = "Le mandaste la subida de nivel al DM. Cuando la apruebe, tu hoja cambia sola.";
         }
         catch (LobbyException ex)
         {
-            ClaudeStatus = ex.Message;
+            LevelUpStatus = ex.Message;
         }
     }
 
@@ -590,6 +625,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Board.IsLocked = view.DmBusy;
         RollFeed.Show(view.Rolls);
         IsHumanDm = view.HumanDm;
+        _edition = view.Edition ?? RulesEdition.Classic2014;
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
         UpdateRequests(view.RollRequests);

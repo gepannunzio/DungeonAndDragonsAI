@@ -194,9 +194,12 @@
                 <!-- At a table a person runs: level ups the DM approves, and Claude's help on the host's PC -->
                 <StackPanel Margin="18,0,18,16" Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Visibility="{Binding HasSheet, Converter={StaticResource BoolToVisibility}}">
-                        <Button Content="⬆ Pedir subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left"
-                                Command="{Binding RequestLevelUpCommand}" ToolTip="El DM ve el nivel nuevo calculado (PV, rasgos, mejora) y lo aprueba" />
-                        <TextBlock Text="{Binding LevelUpHint}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,14" />
+                        <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left"
+                                Command="{Binding OpenLevelUpCommand}" ToolTip="Elegís paso a paso (PV, mejora o dote, subclase, conjuros) y se lo mandás al DM para que lo apruebe" />
+                        <TextBlock Text="{Binding LevelUpHint}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding LevelUpStatus}" Foreground="{DynamicResource NoticeBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                        <Border Height="14" />
                     </StackPanel>
                     <TextBlock Text="PREGUNTALE A CLAUDE" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                     <ComboBox ItemsSource="{Binding PlayerTopics}" SelectedItem="{Binding SelectedPlayerTopic}" DisplayMemberPath="Name" Margin="0,0,0,6" />
@@ -231,6 +234,25 @@
             </DockPanel>
             <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding Sheet}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
                                   RollCommand="{Binding RollFromSheetCommand}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- The level up, step by step, before it goes to the DM -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding IsLevelUpOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="36,22,36,20">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseLevelUpCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <TextBlock Text="Elegí paso a paso. A la derecha ves cómo queda tu hoja; el DM lo revisa y lo aprueba."
+                           Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                <TextBlock Text="{Binding LevelUpStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,0,0,8"
+                           Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <Button Content="Mandárselo al DM" Style="{StaticResource PrimaryButton}" Padding="20,8" HorizontalAlignment="Left"
+                        Command="{Binding RequestLevelUpCommand}" ToolTip="Si elegiste tirar los PV, la tirada la hace la app del DM al aprobarlo" />
+            </StackPanel>
+            <views:LevelUpView DataContext="{Binding LevelUpEditor}" />
         </DockPanel>
     </Grid>
 

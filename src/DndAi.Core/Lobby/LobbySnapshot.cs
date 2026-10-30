@@ -124,7 +124,8 @@ public sealed record LobbyView(
     bool CanGenerate = false,
     LobbyAmbience? Ambience = null,
     bool HumanDm = false,
-    IReadOnlyList<LobbyRollRequest>? RollRequests = null);
+    IReadOnlyList<LobbyRollRequest>? RollRequests = null,
+    Campaigns.RulesEdition? Edition = null);
 
 /// <summary>The scene's mood on the wire, with its Spanish name and a YouTube search, so the page needs no list of its own.</summary>
 public sealed record LobbyAmbience(string Mood, string Name, string? YouTube)
