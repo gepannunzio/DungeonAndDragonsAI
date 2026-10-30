@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DndAi.Core.Characters;
+using DndAi.Core.Dm;
 
 namespace DndAi.Core.Lobby;
 
@@ -64,6 +65,8 @@ public static class LobbyRpc
                 "generate" => Generated(id, await host.GenerateAsync(body.Token, body.Text, cancellationToken)),
                 "sheet" => Line(id, host.EditSheet(body.Token, body.Sheet)),
                 "move" => Line(id, host.Move(body.Token, body.Square)),
+                "levelup" => Line(id, host.RequestLevelUp(body.Token)),
+                "ask" => Answered(id, await host.AskAsync(body.Token, body.Topic ?? AssistantTopic.Rules, body.Text, cancellationToken)),
                 "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
@@ -85,6 +88,9 @@ public static class LobbyRpc
 
     private static string Generated(int id, LobbyGenerated result) =>
         result.Character is { } character ? Result(id, character) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string Answered(int id, LobbyAnswer result) =>
+        result.Answer is { } answer ? Result(id, new AnswerText(answer)) : Error(id, result.Error, gone: result.Error == GoneError);
 
     private static string Gear(int id, LobbyGear result) =>
         result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
@@ -140,7 +146,10 @@ public static class LobbyRpc
         bool? Private = null,
         long? RequestId = null,
         SheetChange? Sheet = null,
-        string? Square = null);
+        string? Square = null,
+        AssistantTopic? Topic = null);
+
+    private sealed record AnswerText(string Answer);
 
     private sealed record JoinAnswer(string Token);
 
@@ -180,6 +189,12 @@ public interface IRemoteLobby : IAsyncDisposable
 
     /// <summary>At a table a person runs, moves this player's token to a square ("C4") if the rules allow it.</summary>
     Task MoveAsync(string token, string square, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, asks Claude on the host's PC about the rules or how to play the character. It can take a minute.</summary>
+    Task<string> AskAsync(string token, AssistantTopic topic, string question, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, asks the DM to go up a level.</summary>
+    Task RequestLevelUpAsync(string token, CancellationToken cancellationToken = default);
 
     /// <summary>In a room, plays one of the free characters of the campaign the host opened.</summary>
     Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default);
@@ -265,6 +280,13 @@ public sealed class RelayRemoteLobby : IRemoteLobby
 
     public async Task MoveAsync(string token, string square, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "move", ["token"] = token, ["square"] = square }, CallTimeout, cancellationToken);
+
+    public async Task<string> AskAsync(string token, AssistantTopic topic, string question, CancellationToken cancellationToken = default) =>
+        (await _client.CallAsync(new JsonObject { ["op"] = "ask", ["token"] = token, ["topic"] = topic.ToString(), ["text"] = question },
+            LobbyRpc.GenerateTimeout, cancellationToken))?["answer"]?.GetValue<string>() ?? throw Garbled();
+
+    public async Task RequestLevelUpAsync(string token, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "levelup", ["token"] = token }, CallTimeout, cancellationToken);
 
     public async Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "seat", ["token"] = token, ["seat"] = seat }, CallTimeout, cancellationToken);

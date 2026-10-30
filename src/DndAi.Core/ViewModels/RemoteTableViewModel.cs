@@ -51,6 +51,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
             (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
         SheetEditor = new SheetEditorViewModel(EditOnHostAsync);
+        _selectedPlayerTopic = PlayerTopics[0];
         _lobby = lobby;
         _token = token;
         _reconnect = reconnect;
@@ -345,7 +346,11 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     private bool _isHumanDm;
 
     // At a table a person runs, moves happen on the board at once (if the rules allow them) instead of in the message.
-    partial void OnIsHumanDmChanged(bool value) => Board.CommitMove = value ? MoveOnHostAsync : null;
+    partial void OnIsHumanDmChanged(bool value)
+    {
+        Board.CommitMove = value ? MoveOnHostAsync : null;
+        AskClaudeCommand.NotifyCanExecuteChanged();
+    }
 
     private async Task<string?> MoveOnHostAsync(Combat.BoardToken token, Combat.GridPos target)
     {
@@ -357,6 +362,85 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         catch (LobbyException ex)
         {
             return ex.Message;
+        }
+    }
+
+    // --- Claude's help, on the host's PC ------------------------------------------------------------------------------------
+
+    public IReadOnlyList<AssistantTopicOption> PlayerTopics { get; } =
+    [
+        new(AssistantTopic.Rules, "Reglas", "¿Puedo atacar dos veces con dos armas? ¿Cuánto dura Bendición?"),
+        new(AssistantTopic.Roleplay, "Cómo jugaría mi personaje", "¿Cómo reaccionaría con el posadero que nos mintió?"),
+    ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlayerQuestionHint))]
+    private AssistantTopicOption _selectedPlayerTopic = null!;
+
+    public string PlayerQuestionHint => SelectedPlayerTopic?.Hint ?? "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskClaudeCommand))]
+    private string _playerQuestion = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlayerAnswer))]
+    private string? _playerAnswer;
+
+    public bool HasPlayerAnswer => !string.IsNullOrWhiteSpace(PlayerAnswer);
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskClaudeCommand))]
+    private bool _isAskingClaude;
+
+    [ObservableProperty]
+    private string? _claudeStatus;
+
+    private bool CanAskClaude() => IsHumanDm && !IsAskingClaude && !IsEnded && !string.IsNullOrWhiteSpace(PlayerQuestion);
+
+    /// <summary>Asks Claude on the host's PC; only this player reads the answer.</summary>
+    [RelayCommand(CanExecute = nameof(CanAskClaude))]
+    private async Task AskClaudeAsync()
+    {
+        IsAskingClaude = true;
+        ClaudeStatus = "Claude está pensando...";
+        try
+        {
+            PlayerAnswer = await _lobby.AskAsync(_token, SelectedPlayerTopic.Topic, PlayerQuestion.Trim(), _stop.Token);
+            ClaudeStatus = null;
+        }
+        catch (LobbyException ex)
+        {
+            ClaudeStatus = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            ClaudeStatus = null;
+        }
+        finally
+        {
+            IsAskingClaude = false;
+        }
+    }
+
+    /// <summary>"Te alcanza la experiencia para el nivel 4." or what is missing.</summary>
+    public string LevelUpHint => Sheet?.Character is not { } c ? ""
+        : c.Level >= 20 ? "Estás en el nivel máximo."
+        : LevelUp.HasExperience(c) ? $"Te alcanza la experiencia para el nivel {c.Level + 1}."
+        : $"Para el nivel {c.Level + 1} te faltan {Srd5e.ExperienceAtLevel(c.Level + 1) - c.Experience} PX (el DM igual puede subirte).";
+
+    /// <summary>Asks the DM to go up a level; the DM's app works out the new sheet and the DM approves it.</summary>
+    [RelayCommand]
+    private async Task RequestLevelUpAsync()
+    {
+        try
+        {
+            await _lobby.RequestLevelUpAsync(_token, _stop.Token);
+            ClaudeStatus = "Le pediste al DM subir de nivel. Cuando lo apruebe, tu hoja cambia sola.";
+        }
+        catch (LobbyException ex)
+        {
+            ClaudeStatus = ex.Message;
         }
     }
 
@@ -550,6 +634,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     private void UpdateSheet(Character? character)
     {
         SheetEditor.Load(IsHumanDm ? character : null);
+        OnPropertyChanged(nameof(LevelUpHint));
         if (character is null)
             Sheet = null;
         else if (Sheet is null || Sheet.Name != character.Name)

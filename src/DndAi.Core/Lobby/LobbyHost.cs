@@ -50,6 +50,9 @@ public sealed record LobbyGenerated(Character? Character, string? Error);
 /// <summary>Claude's equipment and spells for a participant's character, or why there are none.</summary>
 public sealed record LobbyGear(GearSuggestion? Gear, string? Error);
 
+/// <summary>Claude's answer to a player's question at a table a person runs, or why not.</summary>
+public sealed record LobbyAnswer(string? Answer, string? Error);
+
 /// <summary>
 /// A roll made at the table, shown to everyone as it happens. <see cref="Roller"/> is who rolled ("Lira (Ana)", or the host's
 /// character), set by the host and never by the one rolling. <see cref="Dice"/> are the faces as they fell; empty for a total
@@ -1158,6 +1161,91 @@ public sealed class LobbyHost
         return new(true);
     }
 
+    /// <summary>How many questions each player can ask Claude at one table; it runs on the host's PC, with their plan.</summary>
+    public const int MaxQuestionsPerParticipant = 40;
+
+    /// <summary>Claude's help at a table a person runs, on the host's PC. Set by the host's app.</summary>
+    public Func<AssistantRequest, CancellationToken, Task<string>>? Assistant { get; set; }
+
+    /// <summary>
+    /// A player asks Claude, on the host's PC, about the rules or how their character might act. The answer is for them alone.
+    /// Their questions pass the same guard as their lines, one at a time, up to <see cref="MaxQuestionsPerParticipant"/>.
+    /// </summary>
+    public async Task<LobbyAnswer> AskAsync(string? token, AssistantTopic topic, string? question, CancellationToken cancellationToken = default)
+    {
+        AssistantRequest request;
+        Participant participant;
+        Func<AssistantRequest, CancellationToken, Task<string>> ask;
+        lock (_gate)
+        {
+            if (Find(token) is not { } found)
+                return new(null, GoneError);
+            participant = found;
+            if (!IsHumanDmLocked)
+                return new(null, "Claude ayuda así solo en las mesas que dirige una persona.");
+            if (topic is not (AssistantTopic.Rules or AssistantTopic.Roleplay))
+                return new(null, "Eso solo lo puede pedir el DM.");
+            if (Assistant is not { } assistant)
+                return new(null, "El anfitrión no tiene a Claude listo para ayudar.");
+            if (participant.Asking)
+                return new(null, "Claude todavía está contestando tu pregunta anterior.");
+            if (participant.Questions >= MaxQuestionsPerParticipant)
+                return new(null, $"Ya le hiciste {MaxQuestionsPerParticipant} preguntas a Claude en esta mesa. Preguntale al DM.");
+            var text = (question ?? "").Trim();
+            if (text.Length == 0)
+                return new(null, "Escribí la pregunta.");
+            if (text.Length > AssistantPrompt.MaxQuestionLength)
+                return new(null, $"La pregunta es demasiado larga (máximo {AssistantPrompt.MaxQuestionLength} caracteres).");
+            if (PlayerInputGuard.Check(text) is { Allowed: false } verdict)
+                return new(null, verdict.Notice);
+            participant.Asking = true;
+            participant.Questions++;
+            ask = assistant;
+            // Only what this player sees at the table: the open channel and their own private one.
+            var seen = _snapshot.Entries.Where(e => e.Channel is null || SameSeat(e.Channel, participant.Seat))
+                .Select(e => (e.Speaker ?? (e.Author == "dm" ? DmSpeaker : ""), e.Text));
+            var character = participant.Seat is { } seat && _snapshot.Characters?.TryGetValue(seat, out var c) == true ? c : null;
+            request = new AssistantRequest(topic, text, _settings!.Edition, AssistantPrompt.Scene(seen), character);
+        }
+        try
+        {
+            return new(await ask(request, cancellationToken), null);
+        }
+        catch (DmModelException ex)
+        {
+            return new(null, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return new(null, $"Claude no pudo contestar: {ex.Message}");
+        }
+        finally
+        {
+            lock (_gate)
+                participant.Asking = false;
+        }
+    }
+
+    /// <summary>A player asks the DM to go up a level. The DM's app works out the new sheet and the DM approves it or not.</summary>
+    public LobbyResult RequestLevelUp(string? token)
+    {
+        lock (_gate)
+        {
+            if (Find(token) is not { } participant)
+                return new(false, GoneError);
+            if (!IsHumanDmLocked)
+                return new(false, "Acá el nivel lo sube el DM.");
+            if (participant.Seat is not { } seat)
+                return new(false, "Elegí un personaje antes.");
+            if (_events.Any(e => e.Kind == TableMessageKind.LevelUpRequest && SameSeat(e.Channel, seat)))
+                return new(true);
+            _events.Add(new TableMessage { Speaker = Speaker(participant), Text = "", Kind = TableMessageKind.LevelUpRequest, Channel = seat });
+            Bump();
+        }
+        Changed?.Invoke();
+        return new(true);
+    }
+
     /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>
     private bool MustCreate(Participant p) =>
         IsRoom && _settings is not null && (_stage == LobbyStage.Creating || (_stage == LobbyStage.Playing && p.Seat is null && !FreeSeats().Any()));
@@ -1359,5 +1447,9 @@ public sealed class LobbyHost
         public bool Generating { get; set; }
 
         public int Generations { get; set; }
+
+        public bool Asking { get; set; }
+
+        public int Questions { get; set; }
     }
 }

@@ -18,6 +18,12 @@ public enum TableMessageKind
 
     /// <summary>A player asks to move their token to the square in <see cref="TableMessage.Text"/>. Applied to the board, never kept.</summary>
     Move,
+
+    /// <summary>The DM approved a level up: <see cref="TableMessage.NewSheet"/> replaces the sheet. Replayed.</summary>
+    LevelUp,
+
+    /// <summary>A player asks the DM to go up a level. Shown to the DM to approve, never kept.</summary>
+    LevelUpRequest,
 }
 
 /// <summary>
@@ -42,10 +48,16 @@ public sealed record TableMessage
     /// <summary>The change of a <see cref="TableMessageKind.Sheet"/> line.</summary>
     public SheetChange? Sheet { get; init; }
 
+    /// <summary>The sheet after a <see cref="TableMessageKind.LevelUp"/>.</summary>
+    public Character? NewSheet { get; init; }
+
+    /// <summary>Something the DM handed out with this note (the session's summary, a letter), filed in the sheets' story tab.</summary>
+    public Handout? Handout { get; init; }
+
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
 
-    /// <summary>The app wrote it (a note or a sheet's change), not a person.</summary>
-    public bool IsNote => Kind is TableMessageKind.Note or TableMessageKind.Sheet;
+    /// <summary>The app wrote it (a note, a sheet's change, a level up), not a person.</summary>
+    public bool IsNote => Kind is TableMessageKind.Note or TableMessageKind.Sheet or TableMessageKind.LevelUp;
 
     /// <summary>Whether a player whose character is <paramref name="seat"/> sees this line.</summary>
     public bool IsSeenBy(string? seat) =>

@@ -5,6 +5,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
 using DndAi.Core.Dice;
+using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
@@ -478,6 +479,20 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
     {
         Check();
         var result = Host.Move(token, square);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public async Task<string> AskAsync(string token, AssistantTopic topic, string question, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = await Host.AskAsync(token, topic, question, cancellationToken);
+        return result.Answer ?? throw new LobbyException(result.Error!);
+    }
+
+    public Task RequestLevelUpAsync(string token, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.RequestLevelUp(token);
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 

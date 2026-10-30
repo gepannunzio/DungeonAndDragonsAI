@@ -28,7 +28,7 @@ public interface ICharacterGeneratorFactory
     GeneratorAvailability CreateGenerator();
 }
 
-public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGeneratorFactory
+public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGeneratorFactory, ITableAssistantFactory
 {
     private const string NoClaude = "No encontré Claude Code en esta PC. Instalalo e iniciá sesión, o indicá dónde está en Configuración.";
 
@@ -37,6 +37,7 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
     private readonly ICampaignStore _store;
     private readonly GameContent _content;
     private readonly DmTools _tools;
+    private readonly SrdIndex _srd2014;
     private readonly IClaudeCliRunner _cli;
     private readonly RulesFolders _rules;
     private readonly string _claudeWorkRoot;
@@ -56,7 +57,8 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
         _settings = settings;
         _store = store;
         _content = content;
-        _tools = new DmTools(new SrdIndex(content.SrdChapters));
+        _srd2014 = new SrdIndex(content.SrdChapters);
+        _tools = new DmTools(_srd2014);
         _cli = cli;
         _rules = rules;
         _claudeWorkRoot = claudeWorkRoot;
@@ -104,5 +106,26 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
         return key is null
             ? new GeneratorAvailability(null, "Falta la API key. Cargala en Configuración.")
             : new GeneratorAvailability(new ApiCharacterGenerator(new AnthropicDmModelClient(key, settings.Model)), null);
+    }
+
+    /// <summary>The rules for an edition; the 2024 one with the player's books, read again so books imported since show up.</summary>
+    private SrdIndex RulesIndex(RulesEdition edition) =>
+        edition == RulesEdition.Revised2024 ? new SrdIndex(_content.Srd2024Chapters, new ManualLibrary(_rules.Manuals).Read()) : _srd2014;
+
+    public AssistantAvailability CreateAssistant()
+    {
+        var settings = _settings.Load();
+        if (settings.Engine == DmEngine.ClaudeCode)
+        {
+            var executable = _findClaude(settings.ClaudeExecutablePath);
+            return executable is null
+                ? new AssistantAvailability(null, NoClaude)
+                : new AssistantAvailability(new ClaudeCodeTableAssistant(_cli, executable, settings.Model, Path.Combine(_claudeWorkRoot, "assistant"), RulesIndex), null);
+        }
+
+        var key = _keys.GetApiKey();
+        return key is null
+            ? new AssistantAvailability(null, "Falta la API key. Cargala en Configuración.")
+            : new AssistantAvailability(new ApiTableAssistant(new AnthropicDmModelClient(key, settings.Model), RulesIndex), null);
     }
 }

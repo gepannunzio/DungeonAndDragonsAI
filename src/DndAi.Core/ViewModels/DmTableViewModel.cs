@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Dice;
+using DndAi.Core.Dm;
+using DndAi.Core.Images;
 using DndAi.Core.Lobby;
 
 namespace DndAi.Core.ViewModels;
@@ -32,6 +34,19 @@ public sealed partial class TableChannelViewModel(string? seat, string name) : O
     public override string ToString() => Name;
 }
 
+/// <summary>A level up waiting for the DM's approval.</summary>
+public sealed record LevelUpRequest(string Character, string By, LevelUpProposal Proposal, bool HasExperience)
+{
+    public string Title => By == LobbyHost.DmSpeaker ? $"{Character} → nivel {Proposal.Next.Level}" : $"{By} pide nivel {Proposal.Next.Level}";
+
+    public string Details => Proposal.Summary + (HasExperience ? "" : " · todavía no tiene la experiencia");
+}
+
+public sealed record AssistantTopicOption(AssistantTopic Topic, string Name, string Hint)
+{
+    public override string ToString() => Name;
+}
+
 /// <summary>
 /// The table of a campaign a person runs (<see cref="DmKind.Human"/>), on the DM's PC: the open channel with the whole party,
 /// a private channel with each character, every sheet, and the dice. The players sit at the online room; what they say and
@@ -40,6 +55,8 @@ public sealed partial class TableChannelViewModel(string? seat, string name) : O
 public sealed partial class DmTableViewModel : ObservableObject
 {
     private readonly Func<Campaign, Task>? _save;
+    private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
+    private readonly ImageStudio _images;
     private readonly SemaphoreSlim _saving = new(1, 1);
     private LobbyHost? _roomHost;
     private bool _seating;
@@ -49,10 +66,13 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// <param name="save">Saves the campaign after every line, and when a player joins with a new character.</param>
     public DmTableViewModel(Campaign campaign, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null, LobbyViewModel? room = null,
         IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null, Notes.NotesStore? notes = null,
-        SheetZoomViewModel? sheetZoom = null)
+        SheetZoomViewModel? sheetZoom = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null, ImageStudio? images = null)
     {
         Campaign = campaign;
         _save = save;
+        _assistant = assistant;
+        _images = images ?? ImageStudio.None;
+        _selectedTopic = AssistantTopics[0];
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         roller ??= new DiceRoller();
@@ -61,12 +81,9 @@ public sealed partial class DmTableViewModel : ObservableObject
         Dice.Rolled += OnDmRolled;
         RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == LobbyHost.DmSpeaker);
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
-        // The sheets as play left them: every change at the table, in order.
-        foreach (var change in campaign.Table.Where(m => m.Kind == TableMessageKind.Sheet).Select(m => m.Sheet))
-        {
-            if (change is not null && Party.FirstOrDefault(p => string.Equals(p.Name, change.Name, StringComparison.OrdinalIgnoreCase)) is { } changed)
-                changed.Update(change.ApplyTo(changed.Character));
-        }
+        // The sheets as play left them: every change, level up and handout at the table, in order.
+        foreach (var message in campaign.Table)
+            Replay(message);
         SheetEditor = new SheetEditorViewModel(change => Task.FromResult(ApplySheet(change, LobbyHost.DmSpeaker)));
         _selectedMember = Party.FirstOrDefault();
         SheetEditor.Load(_selectedMember?.Character);
@@ -281,6 +298,230 @@ public sealed partial class DmTableViewModel : ObservableObject
         return null;
     }
 
+    private CharacterSheetViewModel? SheetOf(string? name) =>
+        Party.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What a saved line does to the sheets when the campaign opens again.</summary>
+    private void Replay(TableMessage message)
+    {
+        if (message is { Kind: TableMessageKind.Sheet, Sheet: { } change } && SheetOf(change.Name) is { } changed)
+            changed.Update(change.ApplyTo(changed.Character));
+        if (message is { Kind: TableMessageKind.LevelUp, NewSheet: { } next } && SheetOf(next.Name) is { } levelled)
+            levelled.Update(next);
+        if (message.Handout is { } handout)
+            File(handout);
+    }
+
+    /// <summary>A handout goes in the story tab of every sheet it is for.</summary>
+    private void File(Handout handout)
+    {
+        foreach (var sheet in Party.Where(p => handout.IsFor(p.Character)))
+            sheet.AddHandout(handout);
+    }
+
+    // --- Levels -------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Level ups waiting for the DM: asked by a player, or started by the DM from a sheet.</summary>
+    public ObservableCollection<LevelUpRequest> LevelUps { get; } = [];
+
+    public bool HasLevelUps => LevelUps.Count > 0;
+
+    private void AskLevelUp(string character, string by)
+    {
+        if (SheetOf(character) is not { } sheet)
+            return;
+        if (LevelUp.Propose(sheet.Character, Campaign.Settings.Edition) is not { } proposal)
+        {
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = sheet.Name, Text = $"{sheet.Name} ya está en el nivel 20." });
+            return;
+        }
+        LevelUps.Remove(LevelUps.FirstOrDefault(l => l.Character == sheet.Name)!);
+        LevelUps.Add(new LevelUpRequest(sheet.Name, by, proposal, LevelUp.HasExperience(sheet.Character)));
+        OnPropertyChanged(nameof(HasLevelUps));
+    }
+
+    /// <summary>The DM levels up the selected character; it waits in the list to be approved like a player's request.</summary>
+    [RelayCommand]
+    private void LevelUpSelected()
+    {
+        if (SelectedMember is { } member)
+            AskLevelUp(member.Name, LobbyHost.DmSpeaker);
+    }
+
+    [RelayCommand]
+    private void ApproveLevelUp(LevelUpRequest? request)
+    {
+        if (request is null || SheetOf(request.Character) is not { } sheet)
+            return;
+        LevelUps.Remove(request);
+        OnPropertyChanged(nameof(HasLevelUps));
+        // Worked out again from the sheet as it is now.
+        if (LevelUp.Propose(sheet.Character, Campaign.Settings.Edition) is not { } proposal)
+            return;
+        sheet.Update(proposal.Next);
+        Post(new TableMessage
+        {
+            Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.LevelUp, Channel = sheet.IsCompanion ? null : sheet.Name, NewSheet = proposal.Next,
+            Text = $"⬆ {sheet.Name} sube de nivel: {proposal.Summary}",
+        });
+        if (SelectedMember == sheet)
+            SheetEditor.Load(proposal.Next);
+        BoardEditor.SyncCharacter(proposal.Next);
+    }
+
+    [RelayCommand]
+    private void RejectLevelUp(LevelUpRequest? request)
+    {
+        if (request is null)
+            return;
+        LevelUps.Remove(request);
+        OnPropertyChanged(nameof(HasLevelUps));
+        if (request.By != LobbyHost.DmSpeaker)
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = request.Character, Text = $"El DM no aprobó todavía la subida de nivel de {request.Character}." });
+    }
+
+    // --- Claude's help ------------------------------------------------------------------------------------------------------
+
+    public IReadOnlyList<AssistantTopicOption> AssistantTopics { get; } =
+    [
+        new(AssistantTopic.Rules, "Reglas", "¿Cómo funciona agarrar a alguien? ¿Qué hace el conjuro Sueño?"),
+        new(AssistantTopic.Narrative, "Narración y PNJ", "Describí la entrada a la mina abandonada / ¿Qué le dice el posadero a Lira?"),
+        new(AssistantTopic.Summary, "Resumen de la sesión", "Opcional: en qué hacer foco. Lee lo que se dijo en la Mesa."),
+        new(AssistantTopic.Image, "Imagen", "Describí qué dibujar: el dragón rojo en su guarida, la ciudad bajo la lluvia..."),
+    ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuestionHint))]
+    private AssistantTopicOption _selectedTopic;
+
+    public string QuestionHint => SelectedTopic.Hint;
+
+    [ObservableProperty]
+    private bool _isAssistantOpen;
+
+    [RelayCommand]
+    private void ToggleAssistant() => IsAssistantOpen = !IsAssistantOpen;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskCommand))]
+    private string _question = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnswer))]
+    private string? _answer;
+
+    public bool HasAnswer => !string.IsNullOrWhiteSpace(Answer);
+
+    /// <summary>What the last answer was for, so "Repartir" titles it right.</summary>
+    private AssistantTopic _answered;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskCommand))]
+    private bool _isAsking;
+
+    [ObservableProperty]
+    private string? _assistantStatus;
+
+    /// <summary>The picture the last "Imagen" answer is being drawn into.</summary>
+    [ObservableProperty]
+    private ChatImageViewModel? _image;
+
+    [ObservableProperty]
+    private string _handoutTitle = "";
+
+    private bool CanAsk() => !IsAsking && (SelectedTopic.Topic == AssistantTopic.Summary || !string.IsNullOrWhiteSpace(Question));
+
+    partial void OnSelectedTopicChanged(AssistantTopicOption value) => AskCommand.NotifyCanExecuteChanged();
+
+    /// <summary>
+    /// Asks Claude. It reads the open channel and the channel the DM has open (never the hidden rolls), and only answers the
+    /// DM: nothing reaches the players unless the DM uses it.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanAsk))]
+    private async Task AskAsync()
+    {
+        if (_assistant is null)
+        {
+            AssistantStatus = "Claude no está listo en esta PC: revisá el motor en Configuración.";
+            return;
+        }
+        var topic = SelectedTopic.Topic;
+        var lines = Campaign.Table.Where(m => !m.DmOnly)
+            .Where(m => m.Channel is null || (topic != AssistantTopic.Summary && SelectedChannel.Shows(m)))
+            .Select(m => (m.IsNote ? "" : m.Speaker, m.Text));
+        var request = new AssistantRequest(topic, Question.Trim(), Campaign.Settings.Edition,
+            AssistantPrompt.Scene(lines, topic == AssistantTopic.Summary ? 300 : 60), ForDm: true);
+        IsAsking = true;
+        AssistantStatus = "Claude está pensando...";
+        try
+        {
+            AssistantPrompt.EnsureAllowed(request);
+            Answer = await _assistant(request, CancellationToken.None);
+            _answered = topic;
+            AssistantStatus = null;
+            HandoutTitle = topic == AssistantTopic.Summary ? $"Resumen de la sesión del {DateTime.Now:d/M}" : "Del DM";
+            if (topic == AssistantTopic.Image)
+                Draw(Answer);
+        }
+        catch (DmModelException ex)
+        {
+            AssistantStatus = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
+        {
+            AssistantStatus = $"Claude no pudo contestar: {ex.Message}";
+        }
+        finally
+        {
+            IsAsking = false;
+        }
+    }
+
+    private void Draw(string prompt)
+    {
+        if (!_images.IsAvailable)
+        {
+            AssistantStatus = "Para dibujarla activá las imágenes en Configuración. Mientras, este es el pedido para el motor de imágenes.";
+            return;
+        }
+        var title = Question.Trim();
+        Image = _images.Create(new ImageRequest(ImageKind.Scene, prompt.Length > ImageRequest.MaxPromptLength ? prompt[..ImageRequest.MaxPromptLength] : prompt,
+            title.Length > 60 ? title[..60] : title), live: false);
+        if (Image.GenerateCommand.CanExecute(null))
+            _ = Image.GenerateCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>The answer goes in the DM's message box, to change it and send it where the DM wants.</summary>
+    [RelayCommand]
+    private void UseAnswer()
+    {
+        if (!HasAnswer)
+            return;
+        Input = string.IsNullOrWhiteSpace(Input) ? Answer! : Input.TrimEnd() + "\n\n" + Answer;
+        IsAssistantOpen = false;
+    }
+
+    /// <summary>
+    /// The answer (a session's summary, a letter...) goes to every character's story tab, in their app too, and the open
+    /// channel says so.
+    /// </summary>
+    [RelayCommand]
+    private void HandOut()
+    {
+        if (!HasAnswer)
+            return;
+        var title = HandoutTitle.Trim() is { Length: > 0 } t ? t : "Del DM";
+        var handout = new Handout(title.Length > Handout.MaxTitle ? title[..Handout.MaxTitle] : title,
+            Answer!.Length > Handout.MaxText ? Answer[..Handout.MaxText] : Answer, null);
+        File(handout);
+        Post(new TableMessage
+        {
+            Speaker = "", Kind = TableMessageKind.Note, Handout = handout,
+            Text = _answered == AssistantTopic.Summary ? $"📜 {handout.Title}:\n{handout.Text}" : $"📜 El DM reparte «{handout.Title}». Está en la pestaña Historia de cada hoja.",
+        });
+        AssistantStatus = "Listo: está en la pestaña Historia de cada hoja.";
+    }
+
     // --- Board --------------------------------------------------------------------------------------------------------------
 
     /// <summary>The combat board: the DM draws it and runs it; the players see it and move their own token.</summary>
@@ -427,7 +668,11 @@ public sealed partial class DmTableViewModel : ObservableObject
                         Text = refusal is null ? line! : $"No se pudo mover a {character}: {refusal}",
                     });
                     break;
-                case TableMessageKind.Sheet or TableMessageKind.Move:
+                case TableMessageKind.LevelUpRequest when message.Channel is { } asker:
+                    Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = asker, Text = $"{message.Speaker} pide subir de nivel." });
+                    AskLevelUp(asker, message.Speaker);
+                    break;
+                case TableMessageKind.Sheet or TableMessageKind.Move or TableMessageKind.LevelUpRequest or TableMessageKind.LevelUp:
                     break;
                 default:
                     Post(message);
