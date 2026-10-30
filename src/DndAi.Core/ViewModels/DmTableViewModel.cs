@@ -402,6 +402,19 @@ public sealed partial class DmTableViewModel : ObservableObject
     [RelayCommand]
     private void ToggleAssistant() => IsAssistantOpen = !IsAssistantOpen;
 
+    // One overlay at a time over the chat.
+    partial void OnIsAssistantOpenChanged(bool value)
+    {
+        if (value)
+            IsBoardOpen = false;
+    }
+
+    partial void OnIsBoardOpenChanged(bool value)
+    {
+        if (value)
+            IsAssistantOpen = false;
+    }
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AskCommand))]
     private string _question = "";

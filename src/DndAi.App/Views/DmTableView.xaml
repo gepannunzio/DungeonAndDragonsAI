@@ -39,6 +39,9 @@
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,12">
             <StackPanel>
                 <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="🤖 Claude" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding ToggleAssistantCommand}"
+                            ToolTip="Pedile ayuda a Claude: reglas, narración y PNJ, el resumen de la sesión o una imagen. Solo lo ves vos hasta que lo uses." />
                     <Button DockPanel.Dock="Right" Content="🗺 Tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="16,0,0,0"
                             VerticalAlignment="Center" Command="{Binding ToggleBoardCommand}"
                             ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha." />
@@ -228,6 +231,55 @@
         </DockPanel>
     </Grid>
 
+    <!-- Claude's help over the chat: only the DM reads it until they use it -->
+    <Grid Background="{DynamicResource WindowBackground}" Visibility="{Binding IsAssistantOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="36,22,36,20">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <Button DockPanel.Dock="Left" Content="← Volver al chat" Command="{Binding ToggleAssistantCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <TextBlock Text="Claude te ayuda a dirigir. Lo que contesta lo ves solo vos: lo pasás a tu mensaje o lo repartís si querés."
+                           Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Top">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Preguntar" Style="{StaticResource PrimaryButton}" Padding="20,8" Margin="10,0,0,0"
+                            Command="{Binding AskCommand}" VerticalAlignment="Bottom" />
+                    <ComboBox DockPanel.Dock="Left" Width="210" Margin="0,0,10,0" ItemsSource="{Binding AssistantTopics}" SelectedItem="{Binding SelectedTopic}"
+                              DisplayMemberPath="Name" VerticalAlignment="Top" />
+                    <TextBox Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160"
+                             VerticalScrollBarVisibility="Auto" ToolTip="{Binding QuestionHint}" />
+                </DockPanel>
+                <TextBlock Text="{Binding QuestionHint}" Style="{StaticResource MutedText}" FontSize="12" Margin="220,4,0,0" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding AssistantStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,8,0,0"
+                           Visibility="{Binding AssistantStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="{Binding HasAnswer, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Left" Content="Pasarlo a mi mensaje" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding UseAnswerCommand}"
+                            ToolTip="Lo copia en tu mensaje, para cambiarlo y mandarlo al canal que quieras" />
+                    <Button DockPanel.Dock="Right" Content="Repartir a todos" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
+                            Command="{Binding HandOutCommand}" ToolTip="Va a la pestaña Historia de la hoja de cada personaje, también en la app de cada jugador" />
+                    <TextBox DockPanel.Dock="Right" Width="260" Margin="16,0,0,0" Text="{Binding HandoutTitle, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Título del escrito que reciben todos" />
+                    <TextBlock Text="Título:" Style="{StaticResource MutedText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                </DockPanel>
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
+                <StackPanel>
+                    <TextBox Text="{Binding Answer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                             FontFamily="{DynamicResource ChatFont}" FontSize="17" Foreground="{DynamicResource TextBrush}"
+                             Visibility="{Binding HasAnswer, Converter={StaticResource BoolToVisibility}}" />
+                    <StackPanel DataContext="{Binding Image}" Margin="0,12,0,0"
+                                Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="520" Stretch="Uniform" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding ImagePath}" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   ToolTip="Dónde quedó guardada: podés compartirla con la mesa" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Grid>
+
     <!-- Everyone's rolls as they happen, the private ones too -->
     <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" />
 
@@ -255,6 +307,29 @@
                        Text="En «Mesa» se la pedís a todos; en la pestaña de un personaje, solo a su jugador." />
         </StackPanel>
 
+ <!-- Level ups waiting for the DM -->
+        <StackPanel DockPanel.Dock="Top" Margin="18,18,18,0" Visibility="{Binding HasLevelUps, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="SUBIDAS DE NIVEL" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+            <ItemsControl ItemsSource="{Binding LevelUps}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlRadius}" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="{Binding Details}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Aprobar" Style="{StaticResource PrimaryButton}" Padding="12,5"
+                                            Command="{Binding DataContext.ApproveLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                    <Button Content="Rechazar" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.RejectLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
         <StackPanel DockPanel.Dock="Top" Margin="18,18,18,0">
             <TextBlock Text="EL GRUPO" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
             <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
@@ -273,7 +348,10 @@
                                      RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
                                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <!-- The DM changes the sheet; each change goes to that character's channel -->
-                <views:SheetEditorView DataContext="{Binding SheetEditor}" Margin="18,0,18,16" />
+                <views:SheetEditorView DataContext="{Binding SheetEditor}" Margin="18,0,18,8" />
+                <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
+                        Command="{Binding LevelUpSelectedCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Calcula el nivel siguiente (PV, rasgos, mejora de característica) y te lo muestra para aprobarlo" />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

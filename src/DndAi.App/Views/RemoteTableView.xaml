@@ -191,6 +191,26 @@
                                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <!-- At a table a person runs, the player keeps their own sheet up to date; the DM sees every change -->
                 <views:SheetEditorView DataContext="{Binding SheetEditor}" Margin="18,0,18,16" />
+                <!-- At a table a person runs: level ups the DM approves, and Claude's help on the host's PC -->
+                <StackPanel Margin="18,0,18,16" Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Visibility="{Binding HasSheet, Converter={StaticResource BoolToVisibility}}">
+                        <Button Content="⬆ Pedir subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left"
+                                Command="{Binding RequestLevelUpCommand}" ToolTip="El DM ve el nivel nuevo calculado (PV, rasgos, mejora) y lo aprueba" />
+                        <TextBlock Text="{Binding LevelUpHint}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,14" />
+                    </StackPanel>
+                    <TextBlock Text="PREGUNTALE A CLAUDE" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                    <ComboBox ItemsSource="{Binding PlayerTopics}" SelectedItem="{Binding SelectedPlayerTopic}" DisplayMemberPath="Name" Margin="0,0,0,6" />
+                    <TextBox Text="{Binding PlayerQuestion, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48"
+                             MaxHeight="140" VerticalScrollBarVisibility="Auto" ToolTip="{Binding PlayerQuestionHint}" />
+                    <TextBlock Text="{Binding PlayerQuestionHint}" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,6" />
+                    <Button Content="Preguntar" Style="{StaticResource PrimaryButton}" Padding="14,6" HorizontalAlignment="Left" Command="{Binding AskClaudeCommand}"
+                            ToolTip="Claude contesta en la PC del DM; la respuesta la ves solo vos" />
+                    <TextBlock Text="{Binding ClaudeStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,6,0,0"
+                               Visibility="{Binding ClaudeStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                    <TextBox Text="{Binding PlayerAnswer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                             Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0"
+                             Visibility="{Binding HasPlayerAnswer, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
