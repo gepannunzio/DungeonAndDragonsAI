@@ -185,9 +185,13 @@
                        Visibility="{Binding HasSheet, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
-            <views:MiniSheetView DataContext="{Binding Sheet}" Margin="18,0,18,16"
-                                 RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
-                                 Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+            <StackPanel>
+                <views:MiniSheetView DataContext="{Binding Sheet}" Margin="18,0,18,16"
+                                     RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
+                                     Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <!-- At a table a person runs, the player keeps their own sheet up to date; the DM sees every change -->
+                <views:SheetEditorView DataContext="{Binding SheetEditor}" Margin="18,0,18,16" />
+            </StackPanel>
         </ScrollViewer>
     </DockPanel>
     </Border>

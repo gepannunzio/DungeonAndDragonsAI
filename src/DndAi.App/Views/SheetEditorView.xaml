@@ -1,0 +1,65 @@
+<UserControl x:Class="DndAi.App.Views.SheetEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Changes a sheet in play at a table a person runs. DataContext is a SheetEditorViewModel; shared by the DM's table and the joined player's app. -->
+    <UserControl.Resources>
+        <Style x:Key="Field" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Width" Value="56" />
+            <Setter Property="Margin" Value="0,0,8,6" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Width" Value="110" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Visibility="{Binding HasCharacter, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock Text="{Binding Title, Converter={StaticResource UpperCase}}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+        <WrapPanel>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Puntos de golpe" Style="{StaticResource Label}" />
+                <TextBox Text="{Binding HitPoints}" Style="{StaticResource Field}" />
+                <TextBlock Text="{Binding MaxHitPointsText}" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,0,6" />
+            </StackPanel>
+        </WrapPanel>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="PV temporales" Style="{StaticResource Label}" />
+            <TextBox Text="{Binding TemporaryHitPoints}" Style="{StaticResource Field}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Dados de golpe usados" Style="{StaticResource Label}" />
+            <TextBox Text="{Binding HitDiceUsed}" Style="{StaticResource Field}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Salvaciones de muerte" Style="{StaticResource Label}" />
+            <TextBox Text="{Binding DeathSaveSuccesses}" Style="{StaticResource Field}" ToolTip="Éxitos (0 a 3)" />
+            <TextBox Text="{Binding DeathSaveFailures}" Style="{StaticResource Field}" ToolTip="Fallos (0 a 3)" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="Experiencia" Style="{StaticResource Label}" />
+            <TextBox Text="{Binding Experience}" Style="{StaticResource Field}" Width="72" />
+        </StackPanel>
+        <CheckBox Content="Inspiración" IsChecked="{Binding Inspiration}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8" />
+        <TextBlock Text="Monedas (pc · pp · pe · po · ppt)" Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,0,4" />
+        <WrapPanel>
+            <TextBox Text="{Binding Copper}" Style="{StaticResource Field}" Width="48" ToolTip="Cobre" />
+            <TextBox Text="{Binding Silver}" Style="{StaticResource Field}" Width="48" ToolTip="Plata" />
+            <TextBox Text="{Binding Electrum}" Style="{StaticResource Field}" Width="48" ToolTip="Electro" />
+            <TextBox Text="{Binding Gold}" Style="{StaticResource Field}" Width="48" ToolTip="Oro" />
+            <TextBox Text="{Binding Platinum}" Style="{StaticResource Field}" Width="48" ToolTip="Platino" />
+        </WrapPanel>
+        <TextBlock Text="Agregar un objeto" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,4" />
+        <TextBox Text="{Binding AddItem, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6" />
+        <TextBlock Text="Sacar un objeto" Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,0,4" />
+        <ComboBox ItemsSource="{Binding Items}" SelectedItem="{Binding RemoveItem}" Margin="0,0,0,10" />
+        <StackPanel Orientation="Horizontal">
+            <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,7" Command="{Binding ApplyCommand}" />
+            <Button Content="Deshacer" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="8,0,0,0" Command="{Binding ResetCommand}"
+                    ToolTip="Volver a lo que dice la hoja" />
+        </StackPanel>
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,6,0,0"
+                   Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+    </StackPanel>
+</UserControl>
