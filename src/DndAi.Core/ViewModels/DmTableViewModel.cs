@@ -61,7 +61,17 @@ public sealed partial class DmTableViewModel : ObservableObject
         Dice.Rolled += OnDmRolled;
         RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == LobbyHost.DmSpeaker);
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
+        // The sheets as play left them: every change at the table, in order.
+        foreach (var change in campaign.Table.Where(m => m.Kind == TableMessageKind.Sheet).Select(m => m.Sheet))
+        {
+            if (change is not null && Party.FirstOrDefault(p => string.Equals(p.Name, change.Name, StringComparison.OrdinalIgnoreCase)) is { } changed)
+                changed.Update(change.ApplyTo(changed.Character));
+        }
+        SheetEditor = new SheetEditorViewModel(change => Task.FromResult(ApplySheet(change, LobbyHost.DmSpeaker)));
         _selectedMember = Party.FirstOrDefault();
+        SheetEditor.Load(_selectedMember?.Character);
+        BoardEditor = new DmBoardViewModel(campaign.Settings.Edition, campaign.Board, roller, () => Party.Select(p => p.Character).ToList(),
+            OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker));
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -140,9 +150,9 @@ public sealed partial class DmTableViewModel : ObservableObject
     }
 
     public static ChatEntry ToEntry(TableMessage message) =>
-        new(message.FromDm ? ChatAuthor.DungeonMaster : message.Kind == TableMessageKind.Note ? ChatAuthor.System : ChatAuthor.Player, message.Text)
+        new(message.FromDm ? ChatAuthor.DungeonMaster : message.IsNote ? ChatAuthor.System : ChatAuthor.Player, message.Text)
         {
-            Speaker = message.Kind == TableMessageKind.Note ? null : message.Speaker,
+            Speaker = message.IsNote ? null : message.Speaker,
             Tag = message.DmOnly ? "oculta" : message.Channel is not null ? "privado" : null,
         };
 
@@ -240,6 +250,60 @@ public sealed partial class DmTableViewModel : ObservableObject
     [ObservableProperty]
     private CharacterSheetViewModel? _selectedMember;
 
+    partial void OnSelectedMemberChanged(CharacterSheetViewModel? value) => SheetEditor.Load(value?.Character);
+
+    /// <summary>The DM changes the selected sheet: hit points, coins, items... Each change is logged in that character's channel.</summary>
+    public SheetEditorViewModel SheetEditor { get; }
+
+    /// <summary>
+    /// A change to a sheet, by the DM or by the character's player (<paramref name="by"/>): applied, kept in the table's log
+    /// (in the character's private channel, which the DM reads), and published. Returns why not, or null.
+    /// </summary>
+    private string? ApplySheet(SheetChange change, string by)
+    {
+        if (Party.FirstOrDefault(p => string.Equals(p.Name, change.Name, StringComparison.OrdinalIgnoreCase)) is not { } sheet)
+            return $"{change.Name} no está en el grupo.";
+        var before = sheet.Character;
+        var after = change.ApplyTo(before);
+        var description = SheetChange.Describe(before, after);
+        if (description.Length == 0)
+            return "No cambiaste nada.";
+        sheet.Update(after);
+        var who = by == LobbyHost.DmSpeaker ? "El DM" : by;
+        Post(new TableMessage
+        {
+            Speaker = by, Kind = TableMessageKind.Sheet, Channel = sheet.IsCompanion ? null : sheet.Name, Sheet = change with { Name = sheet.Name },
+            Text = $"📝 {who} cambia la hoja de {sheet.Name}: {description}",
+        });
+        if (SelectedMember == sheet)
+            SheetEditor.Load(after);
+        BoardEditor.SyncCharacter(after);
+        return null;
+    }
+
+    // --- Board --------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The combat board: the DM draws it and runs it; the players see it and move their own token.</summary>
+    public DmBoardViewModel BoardEditor { get; }
+
+    [ObservableProperty]
+    private bool _isBoardOpen;
+
+    [RelayCommand]
+    private void ToggleBoard() => IsBoardOpen = !IsBoardOpen;
+
+    private void OnBoardChanged(Combat.BoardState? state, string? line)
+    {
+        Campaign.Board = Combat.BoardBlock.Write(state);
+        if (line is not null)
+        {
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Text = line });
+            return;
+        }
+        Publish();
+        _ = SaveAsync();
+    }
+
     public SheetZoomViewModel SheetZoom { get; }
 
     /// <summary>The DM's own notes, kept on this PC.</summary>
@@ -302,8 +366,8 @@ public sealed partial class DmTableViewModel : ObservableObject
         if (Table is not { } table)
             return;
         var entries = Campaign.Table.Where(m => !m.DmOnly).TakeLast(LobbySnapshot.MaxEntries).Select(m => new LobbyEntry(
-            m.FromDm ? "dm" : m.Kind == TableMessageKind.Note ? "system" : "player", m.Text,
-            m.Kind == TableMessageKind.Note ? null : m.Speaker, m.Channel)).ToList();
+            m.FromDm ? "dm" : m.IsNote ? "system" : "player", m.Text,
+            m.IsNote ? null : m.Speaker, m.Channel)).ToList();
         var sheets = new Dictionary<string, LobbySheet>(StringComparer.OrdinalIgnoreCase);
         var characters = new Dictionary<string, Character>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
@@ -311,7 +375,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters));
+        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.State)));
     }
 
     /// <summary>The characters the players can take: all but the DM's own companions.</summary>
@@ -348,7 +412,28 @@ public sealed partial class DmTableViewModel : ObservableObject
         if (Table is not { } table)
             return;
         foreach (var message in table.TakeTableEvents())
-            Post(message);
+        {
+            switch (message.Kind)
+            {
+                case TableMessageKind.Sheet when message.Sheet is { } change:
+                    if (ApplySheet(change, message.Speaker) is { } refused && refused != "No cambiaste nada.")
+                        Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = message.Channel, Text = $"No se pudo cambiar la hoja: {refused}" });
+                    break;
+                case TableMessageKind.Move when message.Channel is { } character:
+                    var (line, refusal) = BoardEditor.PlayerMove(character, message.Text);
+                    Post(new TableMessage
+                    {
+                        Speaker = "", Kind = TableMessageKind.Note, Channel = refusal is null ? null : character,
+                        Text = refusal is null ? line! : $"No se pudo mover a {character}: {refusal}",
+                    });
+                    break;
+                case TableMessageKind.Sheet or TableMessageKind.Move:
+                    break;
+                default:
+                    Post(message);
+                    break;
+            }
+        }
     }
 
     /// <summary>Characters made in the room by players who found no free one: they join the party and get their channel.</summary>

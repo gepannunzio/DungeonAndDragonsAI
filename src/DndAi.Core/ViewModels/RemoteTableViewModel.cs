@@ -50,6 +50,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         // The host's board; this player drags only their own character, on its turn, and the move goes in their message.
         Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
             (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
+        SheetEditor = new SheetEditorViewModel(EditOnHostAsync);
         _lobby = lobby;
         _token = token;
         _reconnect = reconnect;
@@ -343,6 +344,38 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
     private bool _isHumanDm;
 
+    // At a table a person runs, moves happen on the board at once (if the rules allow them) instead of in the message.
+    partial void OnIsHumanDmChanged(bool value) => Board.CommitMove = value ? MoveOnHostAsync : null;
+
+    private async Task<string?> MoveOnHostAsync(Combat.BoardToken token, Combat.GridPos target)
+    {
+        try
+        {
+            await _lobby.MoveAsync(_token, target.ToString(), _stop.Token);
+            return null;
+        }
+        catch (LobbyException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>At a table a person runs, the player changes their own sheet; the DM sees each change.</summary>
+    public SheetEditorViewModel SheetEditor { get; }
+
+    private async Task<string?> EditOnHostAsync(SheetChange change)
+    {
+        try
+        {
+            await _lobby.EditSheetAsync(_token, change, _stop.Token);
+            return null;
+        }
+        catch (LobbyException ex)
+        {
+            return ex.Message;
+        }
+    }
+
     /// <summary>At a table a person runs, this player's next lines and rolls go only to the DM.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
@@ -516,6 +549,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     private void UpdateSheet(Character? character)
     {
+        SheetEditor.Load(IsHumanDm ? character : null);
         if (character is null)
             Sheet = null;
         else if (Sheet is null || Sheet.Name != character.Name)

@@ -62,6 +62,8 @@ public static class LobbyRpc
                 "seat" => Line(id, host.ChooseSeat(body.Token, body.Seat)),
                 "character" => Line(id, host.SubmitCharacter(body.Token, body.Character)),
                 "generate" => Generated(id, await host.GenerateAsync(body.Token, body.Text, cancellationToken)),
+                "sheet" => Line(id, host.EditSheet(body.Token, body.Sheet)),
+                "move" => Line(id, host.Move(body.Token, body.Square)),
                 "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
@@ -136,7 +138,9 @@ public static class LobbyRpc
         Dice.RollMode? Mode = null,
         Character? Character = null,
         bool? Private = null,
-        long? RequestId = null);
+        long? RequestId = null,
+        SheetChange? Sheet = null,
+        string? Square = null);
 
     private sealed record JoinAnswer(string Token);
 
@@ -170,6 +174,12 @@ public interface IRemoteLobby : IAsyncDisposable
         bool toDm = false, long? request = null, CancellationToken cancellationToken = default);
 
     Task LeaveAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, changes this player's own sheet; the DM sees the change in their channel.</summary>
+    Task EditSheetAsync(string token, SheetChange change, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, moves this player's token to a square ("C4") if the rules allow it.</summary>
+    Task MoveAsync(string token, string square, CancellationToken cancellationToken = default);
 
     /// <summary>In a room, plays one of the free characters of the campaign the host opened.</summary>
     Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default);
@@ -248,6 +258,13 @@ public sealed class RelayRemoteLobby : IRemoteLobby
 
     public async Task LeaveAsync(string token, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "leave", ["token"] = token }, CallTimeout, cancellationToken);
+
+    public async Task EditSheetAsync(string token, SheetChange change, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "sheet", ["token"] = token, ["sheet"] = JsonSerializer.SerializeToNode(change, LobbyRpc.Json) },
+            CallTimeout, cancellationToken);
+
+    public async Task MoveAsync(string token, string square, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "move", ["token"] = token, ["square"] = square }, CallTimeout, cancellationToken);
 
     public async Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "seat", ["token"] = token, ["seat"] = seat }, CallTimeout, cancellationToken);

@@ -119,11 +119,41 @@ public sealed partial class CombatBoardViewModel : ObservableObject
 
     /// <param name="isPlayers">Whether the player controls a token.</param>
     /// <param name="setMoveLine">Puts a move line in the message, replacing the previous line for the same token (given second), if any.</param>
-    public CombatBoardViewModel(Func<BoardToken, bool> isPlayers, Action<string, string?> setMoveLine)
+    /// <param name="commitMove">
+    /// At a table a person runs, a move is made at once instead of written in the message: this makes it and returns why it
+    /// could not, or null. The player's moves follow <see cref="BoardRules"/> first.
+    /// </param>
+    /// <param name="isDm">The human DM's own board: every token moves anywhere, at any time, with no rules.</param>
+    public CombatBoardViewModel(Func<BoardToken, bool> isPlayers, Action<string, string?> setMoveLine,
+        Func<BoardToken, GridPos, Task<string?>>? commitMove = null, bool isDm = false)
     {
         _isPlayers = isPlayers;
         _setMoveLine = setMoveLine;
+        CommitMove = commitMove;
+        IsDm = isDm;
     }
+
+    /// <summary>See the constructor's <c>commitMove</c>; a joined player's app sets it once it knows a person runs the table.</summary>
+    public Func<BoardToken, GridPos, Task<string?>>? CommitMove { get; set; }
+
+    public bool IsDm { get; }
+
+    /// <summary>Set by the DM's board editor: a click on a square (not on a token) paints it.</summary>
+    public Action<GridPos>? CellClicked { get; set; }
+
+    public bool TakesCellClicks => CellClicked is not null;
+
+    public void ClickCell(int col, int row)
+    {
+        var pos = new GridPos(col, row);
+        if (State?.Contains(pos) == true)
+            CellClicked?.Invoke(pos);
+    }
+
+    /// <summary>The token the DM clicked last, for the editor.</summary>
+    public event Action<BoardTokenViewModel>? TokenPicked;
+
+    public void PickToken(BoardTokenViewModel token) => TokenPicked?.Invoke(token);
 
     public ObservableCollection<BoardCellViewModel> Cells { get; } = [];
 
@@ -239,7 +269,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
     /// <summary>Why the player cannot move this token now, or null when they can.</summary>
     public string? MoveBlockedReason(BoardTokenViewModel token)
     {
-        if (State is null || !token.IsPlayers)
+        if (State is null || !token.IsPlayers || IsDm)
             return null;
         if (IsLocked)
             return "Esperá la respuesta del DM.";
@@ -312,6 +342,8 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         if (MoveBlockedReason(token) is { } reason)
             return Refuse(reason);
         var target = new GridPos(col, row);
+        if (CommitMove is not null)
+            return Commit(token, target);
         if (!State.Contains(target))
             return Refuse("Esa casilla está fuera del mapa.");
         if (State.TerrainAt(target) == TerrainKind.Wall)
@@ -340,6 +372,47 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             ? $"{token.Name} se mueve {feet} pies y su velocidad es {s}: el DM puede pedirte que corras (Dash) o acortar el movimiento."
             : null;
         return true;
+    }
+
+    /// <summary>A move made at once at a table a person runs: checked by the rules (not for the DM), shown, then sent.</summary>
+    private bool Commit(BoardTokenViewModel token, GridPos target)
+    {
+        if (token.Pos == target)
+            return true;
+        if (!State!.Contains(target))
+            return Refuse("Esa casilla está fuera del mapa.");
+        if (IsDm)
+        {
+            if (Tokens.Any(t => t != token && t.Pos == target && !t.IsDown))
+                return Refuse("Esa casilla está ocupada.");
+        }
+        else if (BoardRules.Check(State, token.Token, target).Refusal is { } refusal)
+        {
+            return Refuse(refusal);
+        }
+        Notice = null;
+        token.Pos = target;
+        _ = SendAsync(token, target);
+        return true;
+    }
+
+    private async Task SendAsync(BoardTokenViewModel token, GridPos target)
+    {
+        string? error;
+        try
+        {
+            error = CommitMove is { } commit ? await commit(token.Token, target) : null;
+        }
+        catch (Exception ex) when (ex is Lobby.LobbyException or IOException or TimeoutException)
+        {
+            error = ex.Message;
+        }
+        if (error is null)
+            return;
+        // Back where the table has it.
+        if (Tokens.Contains(token))
+            token.Pos = token.Token.Pos;
+        Notice = error;
     }
 
     private bool Refuse(string reason)

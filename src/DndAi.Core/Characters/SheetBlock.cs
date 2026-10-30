@@ -67,6 +67,38 @@ public sealed record SheetChange(string Name)
             Equipment = equipment,
         };
     }
+
+    /// <summary>What changed, for the table's log: "PV 12 → 8 · PX 300 → 450 · + Cuerda · − Antorcha". Empty when nothing did.</summary>
+    public static string Describe(Character before, Character after)
+    {
+        var parts = new List<string>();
+        void Compare<T>(string label, T a, T b)
+        {
+            if (!EqualityComparer<T>.Default.Equals(a, b))
+                parts.Add($"{label} {a} → {b}");
+        }
+        Compare("PV", before.HitPoints, after.HitPoints);
+        Compare("PV temporales", before.TemporaryHitPoints, after.TemporaryHitPoints);
+        Compare("dados de golpe usados", before.HitDiceUsed, after.HitDiceUsed);
+        Compare("éxitos de muerte", before.DeathSaveSuccesses, after.DeathSaveSuccesses);
+        Compare("fallos de muerte", before.DeathSaveFailures, after.DeathSaveFailures);
+        if (before.Inspiration != after.Inspiration)
+            parts.Add(after.Inspiration ? "gana inspiración" : "usa la inspiración");
+        Compare("PX", before.Experience, after.Experience);
+        Compare("pc", before.Coins.Copper, after.Coins.Copper);
+        Compare("pp", before.Coins.Silver, after.Coins.Silver);
+        Compare("pe", before.Coins.Electrum, after.Coins.Electrum);
+        Compare("po", before.Coins.Gold, after.Coins.Gold);
+        Compare("ppt", before.Coins.Platinum, after.Coins.Platinum);
+        if (before.Equipment != after.Equipment)
+        {
+            var had = Items.Split(before.Equipment);
+            var has = Items.Split(after.Equipment);
+            parts.AddRange(has.Except(had, StringComparer.OrdinalIgnoreCase).Select(i => "+ " + i));
+            parts.AddRange(had.Except(has, StringComparer.OrdinalIgnoreCase).Select(i => "− " + i));
+        }
+        return string.Join(" · ", parts);
+    }
 }
 
 /// <summary>
@@ -185,6 +217,9 @@ public static partial class SheetBlock
 internal static class Items
 {
     private static readonly char[] Separators = [',', ';', '\n'];
+
+    public static List<string> Split(string equipment) =>
+        equipment.Split(Separators).Select(p => p.Trim().TrimEnd('.')).Where(p => p.Length > 0).ToList();
 
     public static string Add(string equipment, string item)
     {

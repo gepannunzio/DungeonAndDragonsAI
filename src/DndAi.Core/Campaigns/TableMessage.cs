@@ -1,3 +1,5 @@
+using DndAi.Core.Characters;
+
 namespace DndAi.Core.Campaigns;
 
 public enum TableMessageKind
@@ -10,6 +12,12 @@ public enum TableMessageKind
 
     /// <summary>What the app tells the table: who joined, what the DM asked to roll.</summary>
     Note,
+
+    /// <summary>A change to a sheet (<see cref="TableMessage.Sheet"/>), made by the DM or by the character's player. Replayed to rebuild the sheets.</summary>
+    Sheet,
+
+    /// <summary>A player asks to move their token to the square in <see cref="TableMessage.Text"/>. Applied to the board, never kept.</summary>
+    Move,
 }
 
 /// <summary>
@@ -31,7 +39,13 @@ public sealed record TableMessage
 
     public bool DmOnly { get; init; }
 
+    /// <summary>The change of a <see cref="TableMessageKind.Sheet"/> line.</summary>
+    public SheetChange? Sheet { get; init; }
+
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>The app wrote it (a note or a sheet's change), not a person.</summary>
+    public bool IsNote => Kind is TableMessageKind.Note or TableMessageKind.Sheet;
 
     /// <summary>Whether a player whose character is <paramref name="seat"/> sees this line.</summary>
     public bool IsSeenBy(string? seat) =>

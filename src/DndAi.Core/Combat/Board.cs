@@ -94,6 +94,9 @@ public sealed record BoardToken
     public int? Speed { get; init; }
 
     public IReadOnlyList<string> Conditions { get; init; } = [];
+
+    /// <summary>Feet this token moved in its turn, at a table a person runs; the next turn starts it at 0.</summary>
+    public int Moved { get; init; }
 }
 
 /// <summary>The combat as the DM last described it.</summary>

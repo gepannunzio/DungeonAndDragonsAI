@@ -43,6 +43,12 @@ public sealed class Campaign
     /// </summary>
     public List<TableMessage> Table { get; init; } = [];
 
+    /// <summary>
+    /// At a table a person runs, the combat board as the DM left it, written like the DM's board block
+    /// (<see cref="Combat.BoardBlock.Write"/>). Null outside combat.
+    /// </summary>
+    public string? Board { get; set; }
+
     [JsonIgnore]
     public bool HasStarted => Transcript.Count > 0;
 

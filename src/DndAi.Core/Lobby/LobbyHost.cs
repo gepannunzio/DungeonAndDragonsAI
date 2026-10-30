@@ -1096,6 +1096,68 @@ public sealed class LobbyHost
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// A player changes their own sheet at a table a person runs (hit points, coins, items...). The change goes to the table,
+    /// where the DM's app applies it and logs it in the player's channel, so the DM sees every change.
+    /// </summary>
+    public LobbyResult EditSheet(string? token, SheetChange? change)
+    {
+        lock (_gate)
+        {
+            if (Find(token) is not { } participant)
+                return new(false, GoneError);
+            if (!IsHumanDmLocked)
+                return new(false, "Acá la hoja la cambia solo el DM.");
+            if (participant.Seat is not { } seat)
+                return new(false, "Elegí un personaje antes.");
+            if (change is null)
+                return new(false, "No cambiaste nada.");
+            var items = change.AddItems.Concat(change.RemoveItems).ToList();
+            if (items.Count > 4 || items.Any(i => i.Length > ViewModels.SheetEditorViewModel.MaxItemLength || i.Contains('`')))
+                return new(false, $"Cada objeto puede tener hasta {ViewModels.SheetEditorViewModel.MaxItemLength} caracteres.");
+            if (items.Select(i => PlayerInputGuard.Check(i)).FirstOrDefault(v => !v.Allowed) is { } verdict)
+                return new(false, verdict.Notice);
+            if (_events.Count(e => e.Speaker == Speaker(participant)) >= MaxWaitingLines)
+                return new(false, "Esperá un momento: tus cambios todavía no llegaron a la mesa.");
+            // The name is the seat's, whatever the app sent.
+            _events.Add(new TableMessage { Speaker = Speaker(participant), Text = "", Kind = TableMessageKind.Sheet, Channel = seat, Sheet = change with { Name = seat } });
+            Bump();
+        }
+        Changed?.Invoke();
+        return new(true);
+    }
+
+    /// <summary>
+    /// A player moves their character's token at a table a person runs. The rules are checked here against the board everyone
+    /// sees, so the player hears at once why not; the DM's app checks again against its own board before it moves the token.
+    /// </summary>
+    public LobbyResult Move(string? token, string? square)
+    {
+        lock (_gate)
+        {
+            if (Find(token) is not { } participant)
+                return new(false, GoneError);
+            if (!IsHumanDmLocked)
+                return new(false, "Los movimientos van en tu mensaje al DM.");
+            if (participant.Seat is not { } seat)
+                return new(false, "Elegí un personaje antes.");
+            if (_snapshot.Board?.ToState() is not { } board)
+                return new(false, "No hay combate en el tablero.");
+            if (board.Tokens.FirstOrDefault(t => Combat.BoardBlock.IsFor(t, seat)) is not { } piece)
+                return new(false, $"{seat} no está en el tablero.");
+            if (!Combat.GridPos.TryParse(square, out var target))
+                return new(false, "Esa casilla no existe.");
+            if (Combat.BoardRules.Check(board, piece, target).Refusal is { } refusal)
+                return new(false, refusal);
+            if (_events.Count(e => e.Speaker == Speaker(participant)) >= MaxWaitingLines)
+                return new(false, "Esperá un momento: tu movimiento anterior todavía no llegó a la mesa.");
+            _events.Add(new TableMessage { Speaker = Speaker(participant), Text = target.ToString(), Kind = TableMessageKind.Move, Channel = seat });
+            Bump();
+        }
+        Changed?.Invoke();
+        return new(true);
+    }
+
     /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>
     private bool MustCreate(Participant p) =>
         IsRoom && _settings is not null && (_stage == LobbyStage.Creating || (_stage == LobbyStage.Playing && p.Seat is null && !FreeSeats().Any()));

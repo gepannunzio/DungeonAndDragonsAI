@@ -467,6 +467,20 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return Task.CompletedTask;
     }
 
+    public Task EditSheetAsync(string token, SheetChange change, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.EditSheet(token, change);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public Task MoveAsync(string token, string square, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.Move(token, square);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
     public Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default)
     {
         Check();

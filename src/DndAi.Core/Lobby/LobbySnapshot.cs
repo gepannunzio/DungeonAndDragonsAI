@@ -52,7 +52,7 @@ public sealed record LobbyTerrain(string Square, TerrainKind Kind);
 
 /// <summary>A token on the wire, with its square written like "C4".</summary>
 public sealed record LobbyToken(string Id, string Name, TokenSide Side, string Square, int? HitPoints = null, int? MaxHitPoints = null,
-    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null);
+    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null, int Moved = 0);
 
 /// <summary>The combat board as the host's chat has it, for the players who joined. Null outside combat.</summary>
 public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
@@ -63,7 +63,7 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
         state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
             .Select(t => new LobbyTerrain(t.Key.ToString(), t.Value)).ToList(),
         state.Tokens.Select(t => new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
-            t.Initiative, t.Speed, t.Conditions)).ToList(),
+            t.Initiative, t.Speed, t.Conditions, t.Moved)).ToList(),
         state.Round, state.Turn, state.AwaitingRoll);
 
     /// <summary>The board for a joined player's app; squares that do not parse are left out.</summary>
@@ -81,7 +81,7 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
             return new BoardToken
             {
                 Id = t.Id, Name = t.Name, Side = t.Side, Pos = pos, HitPoints = t.HitPoints, MaxHitPoints = t.MaxHitPoints,
-                ArmorClass = t.ArmorClass, Initiative = t.Initiative, Speed = t.Speed, Conditions = t.Conditions ?? [],
+                ArmorClass = t.ArmorClass, Initiative = t.Initiative, Speed = t.Speed, Conditions = t.Conditions ?? [], Moved = t.Moved,
             };
         }).ToList();
         return new BoardState
