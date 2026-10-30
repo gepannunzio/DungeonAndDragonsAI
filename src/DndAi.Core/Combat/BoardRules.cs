@@ -85,7 +85,7 @@ public static class BoardRules
         var left = Remaining(state, token);
         if (cost > left)
             return (left == 0
-                ? $"{token.Name} ya usó todo su movimiento en este turno. Pedile al DM que te deje correr (Dash)."
+                ? $"{token.Name} ya usó todo su movimiento en este turno. Si corrés, pedile al DM que te mueva."
                 : $"Llegar ahí cuesta {cost} pies y a {token.Name} le quedan {left}. El terreno difícil cuesta el doble.", cost);
         return (null, cost);
     }

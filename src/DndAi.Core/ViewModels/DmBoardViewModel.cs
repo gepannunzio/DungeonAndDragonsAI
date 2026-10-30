@@ -6,6 +6,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
 using DndAi.Core.Dice;
+using DndAi.Core.Dm;
 
 namespace DndAi.Core.ViewModels;
 
@@ -20,6 +21,14 @@ public sealed record DifficultyOption(EncounterDifficulty Value, string Name)
     public override string ToString() => Name;
 }
 
+/// <summary>A token as the list under the DM's board shows it: hit points, armor class, initiative and conditions.</summary>
+public sealed record BoardTokenRow(string Id, string Name, TokenSide Side, string Stats, string Conditions, bool IsTurn)
+{
+    public bool HasConditions => Conditions.Length > 0;
+
+    public string Marker => IsTurn ? "▶" : "";
+}
+
 /// <summary>
 /// The board of a table a person runs, on the DM's PC: the DM draws the map, puts the party and the SRD's creatures on it
 /// (one by one or as a random encounter for the party), keeps hit points, conditions and initiative, and passes the turns.
@@ -30,17 +39,26 @@ public sealed partial class DmBoardViewModel : ObservableObject
     private readonly RulesEdition _edition;
     private readonly DiceRoller _roller;
     private readonly Func<IReadOnlyList<Character>> _party;
-    private readonly Action<BoardState?, string?> _changed;
+    private readonly Action<BoardState?, string?, bool> _changed;
     private readonly Action<SheetChange> _hurtCharacter;
+    private readonly Func<string, DiceExpression, Task>? _roll;
+    private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
 
     /// <param name="saved">The board as it was saved (<see cref="Campaign.Board"/>).</param>
     /// <param name="party">The party's sheets as they are now.</param>
-    /// <param name="changed">The new board (null when the fight ends) and a line for the whole table, or null.</param>
+    /// <param name="changed">The new board (null when the fight ends), a line about it or null, and whether the players see the line.</param>
     /// <param name="hurtCharacter">Hit points of a party member change on their sheet; the token follows the sheet.</param>
+    /// <param name="shown">Whether the players see the board (the DM sets it up first and shows it when they choose).</param>
+    /// <param name="roll">Rolls with the DM's dice (a creature's attack), as the DM's own rolls go.</param>
+    /// <param name="assistant">Claude, for an encounter from the situation the DM describes.</param>
     public DmBoardViewModel(RulesEdition edition, string? saved, DiceRoller roller, Func<IReadOnlyList<Character>> party,
-        Action<BoardState?, string?> changed, Action<SheetChange> hurtCharacter)
+        Action<BoardState?, string?, bool> changed, Action<SheetChange> hurtCharacter, bool shown = false,
+        Func<string, DiceExpression, Task>? roll = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null)
     {
         _edition = edition;
+        _isShown = shown;
+        _roll = roll;
+        _assistant = assistant;
         _roller = roller;
         _party = party;
         _changed = changed;
@@ -64,7 +82,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
     private void Set(BoardState? state, string? note = null)
     {
         Show(state);
-        _changed(state, note);
+        _changed(state, note, IsShown);
     }
 
     private void Show(BoardState? state)
@@ -73,11 +91,69 @@ public sealed partial class DmBoardViewModel : ObservableObject
         State = state;
         Board.Apply(state is null ? BoardUpdate.End : new BoardUpdate(state, false));
         Tokens.Clear();
+        TokenRows.Clear();
         foreach (var token in state?.InitiativeOrder ?? [])
+        {
             Tokens.Add(token);
+            TokenRows.Add(Row(token, state!));
+        }
         SelectedToken = Tokens.FirstOrDefault(t => t.Id == selected);
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(TurnText));
+        OnPropertyChanged(nameof(HasTokens));
+    }
+
+    /// <summary>Every token under the board, in initiative order, with what the DM keeps track of.</summary>
+    public ObservableCollection<BoardTokenRow> TokenRows { get; } = [];
+
+    public bool HasTokens => TokenRows.Count > 0;
+
+    private static BoardTokenRow Row(BoardToken t, BoardState state)
+    {
+        var stats = new List<string>();
+        if (t.HitPoints is { } hp)
+            stats.Add(t.MaxHitPoints is { } max ? $"PV {hp}/{max}" : $"PV {hp}");
+        if (t.ArmorClass is { } ac)
+            stats.Add($"CA {ac}");
+        if (t.Initiative is { } init)
+            stats.Add($"Inic. {init}");
+        stats.Add($"{t.Pos}");
+        if (t.HitPoints == 0)
+            stats.Add("caído");
+        return new BoardTokenRow(t.Id, t.Name, t.Side, string.Join(" · ", stats), string.Join(", ", t.Conditions), t.Id == state.Turn);
+    }
+
+    /// <summary>Picks a token from the list under the board.</summary>
+    [RelayCommand]
+    private void PickRow(BoardTokenRow? row) => SelectedToken = Tokens.FirstOrDefault(t => t.Id == row?.Id);
+
+    // --- What the players see -----------------------------------------------------------------------------------------------
+
+    /// <summary>The players see the board only once the DM shows it; until then the DM sets it up alone.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownText))]
+    private bool _isShown;
+
+    public string ShownText => IsShown
+        ? "Los jugadores ven el tablero y mueven su ficha en su turno."
+        : "Los jugadores todavía no ven el tablero: armalo tranquilo y mostralo cuando quieras.";
+
+    [RelayCommand]
+    private void ShowToPlayers()
+    {
+        if (!Ready(out var state) || IsShown)
+            return;
+        IsShown = true;
+        _changed(state, "🗺 El DM muestra el tablero.", true);
+    }
+
+    [RelayCommand]
+    private void HideFromPlayers()
+    {
+        if (!IsShown)
+            return;
+        IsShown = false;
+        _changed(State, "🗺 El DM guarda el tablero.", true);
     }
 
     /// <summary>"Ronda 2 · turno de Lira (le quedan 15 pies)".</summary>
@@ -145,7 +221,62 @@ public sealed partial class DmBoardViewModel : ObservableObject
     partial void OnSelectedTokenChanged(BoardToken? value)
     {
         if (value is not null)
+        {
             InitiativeValue = value.Initiative ?? 0;
+            TokenName = value.Name;
+        }
+        OnPropertyChanged(nameof(ShownMonster));
+        OnPropertyChanged(nameof(HasShownMonster));
+        OnPropertyChanged(nameof(CanRename));
+    }
+
+    // --- Names --------------------------------------------------------------------------------------------------------------
+
+    [ObservableProperty]
+    private string _tokenName = "";
+
+    /// <summary>Only creatures and others are renamed: a character is called as on their sheet.</summary>
+    public bool CanRename => SelectedToken is { Side: not TokenSide.Party };
+
+    [RelayCommand]
+    private void RenameToken()
+    {
+        if (State is not { } state || SelectedToken is not { } token)
+            return;
+        if (token.Side == TokenSide.Party)
+        {
+            Status = "Los personajes se llaman como en su hoja.";
+            return;
+        }
+        Status = null;
+        Set(BoardEdits.Rename(state, token.Id, TokenName));
+    }
+
+    // --- Stat blocks --------------------------------------------------------------------------------------------------------
+
+    /// <summary>The stat block to read: the chosen token's creature, or else the one picked in the bestiary.</summary>
+    public Monster? ShownMonster => SelectedToken is { Side: not TokenSide.Party } token && MonsterFor(token) is { } creature ? creature : SelectedMonster;
+
+    public bool HasShownMonster => ShownMonster is not null;
+
+    /// <summary>Who attacks: the chosen token's name ("Goblin 2"), or the creature's.</summary>
+    private string Attacker => SelectedToken is { Side: not TokenSide.Party } token && MonsterFor(token) == ShownMonster ? token.Name : ShownMonster?.Name ?? "";
+
+    /// <summary>The attack roll: d20 plus the attack's bonus, with the DM's dice.</summary>
+    [RelayCommand]
+    private async Task AttackAsync(MonsterAttack? attack)
+    {
+        if (attack is null || _roll is null)
+            return;
+        await _roll($"{Attacker}: {attack.Name}", new DiceExpression(1, 20, attack.Bonus));
+    }
+
+    [RelayCommand]
+    private async Task DamageRollAsync(MonsterAttack? attack)
+    {
+        if (attack?.Damage is not { } damage || _roll is null || !DiceExpression.TryParse(damage, out var expression))
+            return;
+        await _roll($"{Attacker}: daño de {attack.Name}{(attack.DamageType.Length > 0 ? $" ({attack.DamageType})" : "")}", expression);
     }
 
     public bool HasSelection => SelectedToken is not null;
@@ -252,13 +383,6 @@ public sealed partial class DmBoardViewModel : ObservableObject
             Set(BoardEdits.Update(state, token.Id, t => BoardEdits.ToggleCondition(t, Condition.Length > 40 ? Condition[..40] : Condition)));
     }
 
-    [RelayCommand]
-    private void Dash()
-    {
-        if (State is { } state && SelectedToken is { } token)
-            Set(BoardEdits.Update(state, token.Id, BoardEdits.Dash), $"{token.Name} corre (Dash): tiene su velocidad otra vez este turno.");
-    }
-
     [ObservableProperty]
     private int _initiativeValue;
 
@@ -349,6 +473,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
     public ObservableCollection<Monster> Monsters { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownMonster), nameof(HasShownMonster))]
     private Monster? _selectedMonster;
 
     [ObservableProperty]
@@ -401,6 +526,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         Id = BoardBlock.Slug(monster.Name), Name = number is { } n ? $"{monster.Name} {n}" : monster.Name, Side = TokenSide.Enemy,
         HitPoints = monster.HitPoints, MaxHitPoints = monster.HitPoints, ArmorClass = monster.ArmorClass, Speed = monster.Speed,
+        Creature = monster.Name,
     };
 
     [GeneratedRegex(@"\s+\d+$")]
@@ -409,7 +535,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
     /// <summary>The creature a token was made from: "Goblin 2" is a Goblin.</summary>
     private Monster? MonsterFor(BoardToken token)
     {
-        var name = Number().Replace(token.Name, "");
+        var name = token.Creature ?? Number().Replace(token.Name, "");
         return Bestiary.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -435,17 +561,76 @@ public sealed partial class DmBoardViewModel : ObservableObject
 
     public bool HasEncounter => Encounter is { Groups.Count: > 0 };
 
+    /// <summary>The party's level (the average) and size, without the DM's companions.</summary>
+    private (int Level, int Characters) PartyFigures()
+    {
+        var party = _party().Where(c => c.Controller != CharacterController.Claude).ToList();
+        return (party.Count == 0 ? 1 : (int)Math.Round(party.Average(c => c.Level)), Math.Max(1, party.Count));
+    }
+
     /// <summary>A random encounter for the party: their level and size, the difficulty, and the theme if any.</summary>
     [RelayCommand]
     private void GenerateEncounter()
     {
-        var party = _party().Where(c => c.Controller != CharacterController.Claude).ToList();
-        var level = party.Count == 0 ? 1 : (int)Math.Round(party.Average(c => c.Level));
+        var (level, characters) = PartyFigures();
+        EncounterNote = null;
         var words = EncounterTheme.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var pool = words.Length == 0 ? null : Bestiary.Where(m => words.Any(w =>
             m.Name.Contains(w, StringComparison.OrdinalIgnoreCase) || m.Kind.Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
-        Encounter = Combat.Bestiary.Random(_edition, level, Math.Max(1, party.Count), SelectedDifficulty.Value, new Random(_roller.RollDie(int.MaxValue - 1)), pool);
+        Encounter = Combat.Bestiary.Random(_edition, level, characters, SelectedDifficulty.Value, new Random(_roller.RollDie(int.MaxValue - 1)), pool);
         Status = HasEncounter ? null : "No encontré criaturas para ese tema y ese nivel.";
+    }
+
+    public bool CanSuggest => _assistant is not null;
+
+    /// <summary>What the DM tells Claude about the fight: the place, who they are, why they fight.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SuggestEncounterCommand))]
+    private string _situation = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SuggestEncounterCommand))]
+    private bool _isSuggesting;
+
+    /// <summary>Claude's one line on how the creatures fight.</summary>
+    [ObservableProperty]
+    private string? _encounterNote;
+
+    private bool CanSuggestEncounter() => _assistant is not null && !IsSuggesting && Situation.Trim().Length > 0;
+
+    /// <summary>
+    /// Claude picks the creatures for the situation the DM describes, from the edition's SRD creatures within the party's XP
+    /// budget for the difficulty; the app checks every name and the budget before showing it.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSuggestEncounter))]
+    private async Task SuggestEncounterAsync()
+    {
+        if (_assistant is null)
+            return;
+        var (level, characters) = PartyFigures();
+        var budget = Combat.Bestiary.Budget(level, characters, SelectedDifficulty.Value);
+        // Creatures far below the party only pad the list.
+        var pool = Bestiary.Where(m => m.Experience > 0 && m.Experience <= budget && m.Experience * Combat.Bestiary.MaxCreatures * 4 >= budget).ToList();
+        var reference = $"Party: {characters} characters of level {level}. Difficulty: {SelectedDifficulty.Value}. XP budget: {budget}.\n" +
+            "Creatures (name · XP · type):\n" + string.Join("\n", pool.Select(m => $"{m.Name} · {m.Experience} · {m.Kind}"));
+        IsSuggesting = true;
+        Status = "Claude está armando el encuentro…";
+        try
+        {
+            var reply = await _assistant(new AssistantRequest(AssistantTopic.Encounter, Situation.Trim(), _edition, "", ForDm: true, Reference: reference), CancellationToken.None);
+            var (encounter, note) = Combat.Bestiary.ReadEncounter(reply, pool, budget);
+            Encounter = encounter;
+            EncounterNote = note;
+            Status = HasEncounter ? null : "Claude no eligió criaturas del bestiario. Probá describirlo de otra forma o usá el encuentro al azar.";
+        }
+        catch (Exception ex) when (ex is DmModelException or InvalidOperationException or IOException or TimeoutException)
+        {
+            Status = $"Claude no pudo armarlo: {ex.Message}";
+        }
+        finally
+        {
+            IsSuggesting = false;
+        }
     }
 
     [RelayCommand]

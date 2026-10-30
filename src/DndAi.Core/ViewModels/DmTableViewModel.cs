@@ -91,7 +91,7 @@ public sealed partial class DmTableViewModel : ObservableObject
         _selectedMember = Party.FirstOrDefault();
         SheetEditor.Load(_selectedMember?.Character);
         BoardEditor = new DmBoardViewModel(campaign.Settings.Edition, campaign.Board, roller, () => Party.Select(p => p.Character).ToList(),
-            OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker));
+            OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker), campaign.BoardShown, (label, dice) => Dice.RollForAsync(label, dice), assistant);
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -627,12 +627,14 @@ public sealed partial class DmTableViewModel : ObservableObject
     [RelayCommand]
     private void ToggleBoard() => IsBoardOpen = !IsBoardOpen;
 
-    private void OnBoardChanged(Combat.BoardState? state, string? line)
+    private void OnBoardChanged(Combat.BoardState? state, string? line, bool everyone)
     {
         Campaign.Board = Combat.BoardBlock.Write(state);
+        Campaign.BoardShown = BoardEditor.IsShown;
         if (line is not null)
         {
-            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Text = line });
+            // While the DM sets the board up alone, its lines are only the DM's.
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Text = line, DmOnly = !everyone });
             return;
         }
         Publish();
@@ -710,7 +712,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.State)));
+        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.IsShown ? BoardEditor.State : null)));
     }
 
     /// <summary>The characters the players can take: all but the DM's own companions.</summary>

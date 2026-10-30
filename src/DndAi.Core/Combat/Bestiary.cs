@@ -14,7 +14,26 @@ public sealed record Monster(string Name, string Kind, int ArmorClass, int HitPo
     /// <summary>"Small Fey (Goblinoid) · CA 15 · 10 PV · 30 pies".</summary>
     public string Details => $"{Kind} · CA {ArmorClass} · {HitPoints} PV · {Speed} pies";
 
+    /// <summary>The SRD's stat block as plain text, for the DM to read.</summary>
+    public string Block { get; init; } = "";
+
+    /// <summary>The attacks in the block, to roll from it.</summary>
+    public IReadOnlyList<MonsterAttack> Attacks { get; init; } = [];
+
     public override string ToString() => Label;
+}
+
+/// <summary>An attack in a stat block: "Scimitar", +4 to hit, 1d6+2 slashing.</summary>
+public sealed record MonsterAttack(string Name, int Bonus, string? Damage, string DamageType)
+{
+    /// <summary>"Scimitar: +4 · 1d6+2 slashing".</summary>
+    public string Label => $"{Name}: {(Bonus >= 0 ? "+" : "")}{Bonus}" + (Damage is null ? "" : $" · {Damage} {DamageType}".TrimEnd());
+
+    public string HitLabel => $"{Name} {(Bonus >= 0 ? "+" : "")}{Bonus}";
+
+    public string DamageLabel => Damage ?? "";
+
+    public bool HasDamage => Damage is not null;
 }
 
 /// <summary>A group of the same creature in an encounter.</summary>
@@ -92,6 +111,34 @@ public static partial class Bestiary
     [GeneratedRegex(@"\|\s*STR\s*\|\s*DEX[^\n]*\n\|[-|\s]+\n\|[^|\n]*\|\s*\d+\s*\((?<v>[+\-−]\d+)\)")]
     private static partial Regex DexRow2014();
 
+    // "***Scimitar.** Melee Weapon Attack:* +4 to hit" (2014) and "***Scimitar.*** *Melee Attack Roll:* +4" (2024).
+    [GeneratedRegex(@"^\*\*\*(?<name>[^.*\n]+)\.\**\s*\*?[^\n]*?Attack[^\n+\-−]*?(?<bonus>[+\-−]\d+)(?<rest>[^\n]*)", RegexOptions.Multiline)]
+    private static partial Regex AttackLine();
+
+    [GeneratedRegex(@"\((?<dice>\d+d\d+(?:\s*[+\-−]\s*\d+)?)\)\s*(?<type>[A-Za-z]+)?\s*damage")]
+    private static partial Regex DamageDice();
+
+    /// <summary>The attacks of a block, with their first damage roll.</summary>
+    public static IReadOnlyList<MonsterAttack> AttacksIn(string block) => AttackLine().Matches(block).Select(m =>
+    {
+        var damage = DamageDice().Match(m.Groups["rest"].Value);
+        return new MonsterAttack(m.Groups["name"].Value.Trim(), Signed(m.Groups["bonus"].Value),
+            damage.Success ? damage.Groups["dice"].Value.Replace(" ", "").Replace('−', '-') : null,
+            damage.Groups["type"].Value.ToLowerInvariant());
+    }).ToList();
+
+    [GeneratedRegex(@"^\|?[\s\-|:]+\|?$")]
+    private static partial Regex TableRule();
+
+    /// <summary>A stat block's markdown as plain lines: no asterisks or heading marks, tables as spaced columns.</summary>
+    public static string PlainBlock(string block) => string.Join("\n", block.Replace("\r\n", "\n").Split('\n')
+        .Select(l => l.Trim())
+        .Where(l => !TableRule().IsMatch(l) || l.Length == 0)
+        .Select(l => l.StartsWith('|') ? string.Join("   ", l.Trim('|').Split('|').Select(c => c.Trim())) : l)
+        .Select(l => l.TrimStart('#', ' ').Replace("*", "").Replace("_", ""))
+        .Select(l => l.StartsWith("- ") ? l[2..] : l))
+        .Trim().Replace("\n\n\n", "\n\n");
+
     /// <summary>The stat blocks in one chapter. A block missing any number the board needs is left out.</summary>
     public static IReadOnlyList<Monster> Parse(string markdown)
     {
@@ -121,7 +168,11 @@ public static partial class Bestiary
                 int.Parse(speed.Groups["v"].Value, CultureInfo.InvariantCulture),
                 initiative.Success ? Signed(initiative.Groups["v"].Value) : 0,
                 cr.Groups["cr"].Value,
-                int.Parse(cr.Groups["xp"].Value.Replace(",", ""), CultureInfo.InvariantCulture)));
+                int.Parse(cr.Groups["xp"].Value.Replace(",", ""), CultureInfo.InvariantCulture))
+            {
+                Block = PlainBlock(block),
+                Attacks = AttacksIn(block),
+            });
         }
         return monsters;
     }
@@ -154,6 +205,36 @@ public static partial class Bestiary
     }
 
     public const int MaxCreatures = 8;
+
+    [GeneratedRegex(@"^\s*[-•*]?\s*(?<count>\d+)\s*[×xX*]\s*(?<name>.+?)\s*$", RegexOptions.Multiline)]
+    private static partial Regex GroupLine();
+
+    /// <summary>
+    /// The encounter in Claude's reply ("3 × Goblin Warrior" lines, then "Nota: ..."): only creatures of the pool by their exact
+    /// name, at most <see cref="MaxCreatures"/>, and groups that would go over the budget are cut down or left out.
+    /// </summary>
+    public static (Encounter Encounter, string? Note) ReadEncounter(string reply, IReadOnlyList<Monster> pool, int budget)
+    {
+        var groups = new List<EncounterGroup>();
+        var spent = 0;
+        var creatures = 0;
+        foreach (Match line in GroupLine().Matches(reply))
+        {
+            var name = line.Groups["name"].Value.Trim().TrimEnd('.', ',').Trim('*', '"', ' ');
+            if (pool.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)) is not { Experience: > 0 } monster
+                || groups.Any(g => g.Monster == monster))
+                continue;
+            var count = Math.Min(int.Parse(line.Groups["count"].Value, CultureInfo.InvariantCulture), MaxCreatures - creatures);
+            count = Math.Min(count, (budget - spent) / monster.Experience);
+            if (count <= 0)
+                continue;
+            groups.Add(new EncounterGroup(monster, count));
+            spent += count * monster.Experience;
+            creatures += count;
+        }
+        var note = reply.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("Nota:", StringComparison.OrdinalIgnoreCase));
+        return (new Encounter(groups, budget), note is null ? null : note[5..].Trim());
+    }
 
     /// <summary>
     /// A random encounter that spends the budget without going over: a main group of one creature, and sometimes a smaller

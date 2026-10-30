@@ -3,6 +3,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
 using DndAi.Core.Dice;
+using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
 using DndAi.Core.ViewModels;
 
@@ -69,8 +70,11 @@ public class HumanDmBoardTests
         Assert.Contains("le quedan 15", BoardRules.Check(moved, after, Square("H1")).Refusal);
         Assert.Null(BoardRules.Check(moved, after, Square("G1")).Refusal);
         Assert.Contains("no puede moverse", BoardRules.Check(map, lira with { Conditions = ["Agarrado"] }, Square("B1")).Refusal);
-        // A dash gives the speed again.
-        Assert.Null(BoardRules.Check(moved, BoardEdits.Dash(after), Square("J1")).Refusal);
+        // A renamed token keeps its id, so its turn and its moves stay.
+        var renamed = BoardEdits.Rename(moved, after.Id, "Lira la Roja");
+        Assert.Equal("Lira la Roja", renamed.Tokens[0].Name);
+        Assert.Equal(after.Id, renamed.Tokens[0].Id);
+        Assert.Equal("bram 2", BoardEdits.Rename(renamed, after.Id, "bram").Tokens[0].Name);
     }
 
     [Fact]
@@ -226,8 +230,13 @@ public class HumanDmBoardTests
         var lira = table.Party.Single(p => p.Name == "Lira").Character;
         Assert.Equal(lira.MaxHitPoints - 3, lira.HitPoints);
         Assert.Equal(lira.HitPoints, board.State.Tokens.Single(t => t.Name == "Lira").HitPoints);
-        // The players see the board.
+        // The players see the board only once the DM shows it.
+        Assert.Null(host.View(ana)!.Board);
+        board.ShowToPlayersCommand.Execute(null);
         Assert.Equal(2, host.View(ana)!.Board!.Tokens.Count);
+        Assert.True(table.Campaign.BoardShown);
+        board.HideFromPlayersCommand.Execute(null);
+        Assert.Null(host.View(ana)!.Board);
     }
 
     [Fact]
@@ -262,12 +271,91 @@ public class HumanDmBoardTests
     }
 
     [Fact]
+    public async Task The_dm_renames_a_creature_reads_its_stat_block_and_rolls_its_attacks()
+    {
+        var (table, host, ana, campaign) = await Seated();
+        var board = table.BoardEditor;
+        board.ResizeMapCommand.Execute(null);
+        board.MonsterFilter = "goblin warrior";
+        board.MonsterCount = 2;
+        board.AddMonstersCommand.Execute(null);
+        // Hidden while the DM sets it up: its lines are only the DM's.
+        Assert.Null(host.View(ana)!.Board);
+
+        board.SelectedToken = board.Tokens.Single(t => t.Name == "Goblin Warrior 2");
+        Assert.True(board.CanRename);
+        board.TokenName = "Snagg";
+        board.RenameTokenCommand.Execute(null);
+        Assert.Contains(board.Tokens, t => t.Name == "Snagg");
+        Assert.Contains(board.TokenRows, r => r.Name == "Snagg" && r.Stats.Contains("PV 10/10") && r.Stats.Contains("CA 15"));
+
+        // The renamed token keeps its creature, also after saving.
+        board.SelectedToken = board.Tokens.Single(t => t.Name == "Snagg");
+        var goblin = board.ShownMonster!;
+        Assert.Equal("Goblin Warrior", goblin.Name);
+        Assert.Contains("Scimitar", goblin.Block);
+        Assert.DoesNotContain("***", goblin.Block);
+        var scimitar = goblin.Attacks.Single(a => a.Name == "Scimitar");
+        Assert.Equal(4, scimitar.Bonus);
+        Assert.Equal("1d6+2", scimitar.Damage);
+        Assert.Equal("slashing", scimitar.DamageType);
+        Assert.Contains("creature", campaign.Board);
+
+        await board.AttackCommand.ExecuteAsync(scimitar);
+        Assert.Contains(campaign.Table, m => m.Kind == TableMessageKind.Roll && m.Text.Contains("Snagg: Scimitar"));
+        await board.DamageRollCommand.ExecuteAsync(scimitar);
+        Assert.Contains(campaign.Table, m => m.Text.Contains("Snagg: daño de Scimitar (slashing)"));
+
+        board.SelectedToken = board.Tokens.Single(t => t.Name == "Snagg");
+        board.Condition = "Envenenado";
+        board.ToggleConditionCommand.Execute(null);
+        Assert.Contains(board.TokenRows, r => r.Name == "Snagg" && r.Conditions == "Envenenado");
+    }
+
+    [Fact]
+    public void Attacks_are_read_from_both_editions_stat_blocks()
+    {
+        var goblin2014 = Bestiary.For(RulesEdition.Classic2014).Single(m => m.Name == "Goblin");
+        Assert.Contains(goblin2014.Attacks, a => a is { Name: "Shortbow", Bonus: 4, Damage: "1d6+2", DamageType: "piercing" });
+        var dragon = Bestiary.For(RulesEdition.Revised2024).First(m => m.Name.Contains("Red Dragon"));
+        Assert.NotEmpty(dragon.Attacks);
+        Assert.All(dragon.Attacks, a => Assert.InRange(a.Bonus, 1, 20));
+    }
+
+    [Fact]
+    public async Task Claude_picks_the_encounter_for_the_situation_within_the_budget()
+    {
+        var room = LobbyViewModel.Room(() => new FakeLobbyRelay(), () => LobbyHost.Room(Code, new DiceRoller(_ => 15)));
+        await room.OpenCommand.ExecuteAsync(null);
+        AssistantRequest? asked = null;
+        var table = new DmTableViewModel(HumanCampaign(), new DiceRoller(_ => 12), _ => Task.CompletedTask, room, save: _ => Task.CompletedTask,
+            assistant: (request, _) =>
+            {
+                asked = request;
+                return Task.FromResult("3 × Goblin Warrior\n1 × Unicorn\n40 × Goblin Boss\nNota: Emboscan desde los árboles.");
+            });
+        var board = table.BoardEditor;
+        Assert.True(board.CanSuggest);
+        board.Situation = "Una emboscada de goblins en el bosque";
+        await board.SuggestEncounterCommand.ExecuteAsync(null);
+        Assert.Equal(AssistantTopic.Encounter, asked!.Topic);
+        Assert.Contains("Goblin Warrior · 50", asked.Reference);
+        Assert.Equal("Emboscan desde los árboles.", board.EncounterNote);
+        var encounter = board.Encounter!;
+        Assert.Equal("Goblin Warrior", encounter.Groups[0].Monster.Name);
+        Assert.Equal(3, encounter.Groups[0].Count);
+        Assert.True(encounter.Experience <= encounter.Budget);
+        Assert.True(encounter.Groups.Sum(g => g.Count) <= Bestiary.MaxCreatures);
+    }
+
+    [Fact]
     public async Task A_player_moves_their_token_by_the_rules()
     {
         var (table, host, ana, campaign) = await Seated();
         var board = table.BoardEditor;
         board.ResizeMapCommand.Execute(null);
         board.AddPartyCommand.Execute(null);
+        board.ShowToPlayersCommand.Execute(null);
         // Lira gets the first turn.
         board.SelectedToken = board.Tokens.Single(t => t.Name == "Lira");
         board.InitiativeValue = 20;

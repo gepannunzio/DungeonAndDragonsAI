@@ -49,6 +49,9 @@ public sealed class Campaign
     /// </summary>
     public string? Board { get; set; }
 
+    /// <summary>Whether the players see <see cref="Board"/>; the DM sets it up alone first.</summary>
+    public bool BoardShown { get; set; }
+
     [JsonIgnore]
     public bool HasStarted => Transcript.Count > 0;
 

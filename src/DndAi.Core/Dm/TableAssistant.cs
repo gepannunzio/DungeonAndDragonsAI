@@ -23,11 +23,16 @@ public enum AssistantTopic
 
     /// <summary>For the DM: an English prompt for the image engine, from the DM's description.</summary>
     Image,
+
+    /// <summary>For the DM: the creatures for a fight the DM describes, picked from the SRD creatures within the XP budget.</summary>
+    Encounter,
 }
 
 /// <param name="Scene">The latest lines of the table the asker can see, oldest first.</param>
 /// <param name="Character">The asker's character (a player's own), or null.</param>
-public sealed record AssistantRequest(AssistantTopic Topic, string Question, RulesEdition Edition, string Scene, Character? Character = null, bool ForDm = false);
+/// <param name="Reference">What the app gives to pick from (the creatures for an encounter), not checked as the asker's words.</param>
+public sealed record AssistantRequest(AssistantTopic Topic, string Question, RulesEdition Edition, string Scene, Character? Character = null, bool ForDm = false,
+    string Reference = "");
 
 public interface ITableAssistant
 {
@@ -71,6 +76,10 @@ public static class AssistantPrompt
         AssistantTopic.Image =>
             "The DM describes a scene, a place or an important creature to draw. Reply with only one English prompt for an image generator, " +
             "under 900 characters: subject, setting, lighting, mood, fantasy illustration style. No text or letters in the image, no real people.",
+        AssistantTopic.Encounter =>
+            "The DM describes the situation of a fight. Pick the creatures for it only from the list you are given, by their exact name, " +
+            "spending the XP budget without going over it and never more than 8 creatures. Reply with one line per group as \"count × name\", " +
+            "then one line starting \"Nota:\" with one sentence in Spanish on how they fight in this situation.",
         _ => "",
     };
 
@@ -110,6 +119,13 @@ public static class AssistantPrompt
             sb.AppendLine("<rules_excerpts>");
             sb.AppendLine(rules.Lookup(request.Question, maxResults: 3, maxChars: 6000));
             sb.AppendLine("</rules_excerpts>");
+        }
+        if (request.Reference.Length > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("<reference>");
+            sb.AppendLine(request.Reference.Length > MaxSceneChars ? request.Reference[..MaxSceneChars] : request.Reference);
+            sb.AppendLine("</reference>");
         }
         if (request.Scene.Length > 0)
         {

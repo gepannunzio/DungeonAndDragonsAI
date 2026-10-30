@@ -369,7 +369,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
 
         var speed = token.Token.Speed;
         Notice = speed is { } s && feet > s
-            ? $"{token.Name} se mueve {feet} pies y su velocidad es {s}: el DM puede pedirte que corras (Dash) o acortar el movimiento."
+            ? $"{token.Name} se mueve {feet} pies y su velocidad es {s}: si corrés, el DM te mueve."
             : null;
         return true;
     }

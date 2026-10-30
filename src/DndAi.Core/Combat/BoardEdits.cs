@@ -56,6 +56,24 @@ public static class BoardEdits
         return null;
     }
 
+    public const int MaxNameLength = 40;
+
+    /// <summary>A token's new name ("Goblin 2" becomes "Snagg"), different from the others'; its id stays, so turns and moves follow it.</summary>
+    public static BoardState Rename(BoardState state, string id, string name)
+    {
+        name = name.Trim();
+        if (name.Length > MaxNameLength)
+            name = name[..MaxNameLength].Trim();
+        if (name.Length == 0 || state.Tokens.FirstOrDefault(t => t.Id == id) is not { } token || token.Name == name)
+            return state;
+        var others = state with { Tokens = state.Tokens.Where(t => t.Id != id).ToList() };
+        bool Taken(string n) => others.Tokens.Any(t => string.Equals(t.Name, n, StringComparison.OrdinalIgnoreCase));
+        var unique = name;
+        for (var i = 2; Taken(unique); i++)
+            unique = $"{name} {i}";
+        return Update(state, id, t => t with { Name = unique });
+    }
+
     private static string UniqueName(BoardState state, string name)
     {
         bool Taken(string n) => state.Tokens.Any(t => string.Equals(t.Name, n, StringComparison.OrdinalIgnoreCase) || t.Id == BoardBlock.Slug(n));
@@ -108,8 +126,6 @@ public static class BoardEdits
         return state with { Tokens = tokens, Turn = null };
     }
 
-    /// <summary>The token runs (Dash): this turn it gets its speed again.</summary>
-    public static BoardToken Dash(BoardToken token) => token with { Moved = token.Moved - BoardRules.SpeedOf(token) };
 
     /// <summary>Adds a condition, or takes it off when the token has it already.</summary>
     public static BoardToken ToggleCondition(BoardToken token, string condition)
