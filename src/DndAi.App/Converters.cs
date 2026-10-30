@@ -116,3 +116,20 @@ public sealed class ImageFileConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// The width the full sheet is drawn at: the room it has (its scroll viewer's width less the scroll bar, at most the
+/// parameter, 1500) times the zoom. Values: the scroll viewer's ActualWidth, then the zoom level.
+/// </summary>
+public sealed class ZoomWidthConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Length < 2 || values[0] is not double room || values[1] is not double zoom || room <= 0)
+            return double.NaN;
+        var max = double.TryParse(parameter as string, NumberStyles.Float, CultureInfo.InvariantCulture, out var m) ? m : double.PositiveInfinity;
+        return Math.Max(100, Math.Min(room - 24, max) * zoom);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

@@ -57,8 +57,9 @@ public sealed partial class ChatViewModel : ObservableObject
         NarratorViewModel? narrator = null, ImageStudio? images = null,
         LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
         LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null,
-        AmbienceViewModel? ambience = null)
+        AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null)
     {
+        SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         _save = save;
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
@@ -105,9 +106,10 @@ public sealed partial class ChatViewModel : ObservableObject
         Dice.Rolled += (roll, label) => Table?.RecordHostRoll(roll, label);
         if (room is not null)
         {
-            room.UseSeats(seats.Select(s => s.Name).ToList(), seats.FirstOrDefault(s => roomSeats?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true)?.Name);
+            room.UseSeats(seats.Select(s => s.Name).ToList(), null);
             AttachRoom(roomSeats);
         }
+        UpdateVisibleParty();
     }
 
     /// <summary>The characters the players can take: the ones the player controls; the DM's companions stay with the DM.</summary>
@@ -123,14 +125,58 @@ public sealed partial class ChatViewModel : ObservableObject
         if (_roomHost is null)
             return;
         var seats = Seats();
-        var hostSeat = seats.FirstOrDefault(s => s.Name == Lobby.HostSeat && assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true)
-            ?? seats.FirstOrDefault(s => assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true);
+        // The host picks their own character among the ones nobody made for themselves; with only one, it is theirs.
+        var candidates = seats.Where(s => assigned?.Values.Contains(s.Name, StringComparer.OrdinalIgnoreCase) != true).ToList();
+        var hostSeat = _hostSeatChosen ? candidates.FirstOrDefault(s => s.Name == Lobby.HostSeat) : null;
+        hostSeat ??= candidates.Count == 1 ? candidates[0] : null;
+        NeedsHostSeat = hostSeat is null && candidates.Count > 1;
         Lobby.UseSeats(seats.Select(s => s.Name).ToList(), hostSeat?.Name);
         // A character made to join a saved campaign starts at the party's level, not the campaign's first one.
         var level = Party.Where(p => !p.IsCompanion).Select(p => p.Character.Level).DefaultIfEmpty(Campaign.Settings.StartingLevel).Max();
         _roomHost.AttachCampaign(this, Campaign.Settings with { StartingLevel = level }, seats, hostSeat?.Name, assigned,
             Campaign.Party.Select(c => c.Name).ToList());
     }
+
+    private bool _hostSeatChosen;
+
+    /// <summary>
+    /// A campaign opened in the room with more than one character the host could play: the host picks theirs first, like any
+    /// other player, from the ones no one else took. Until then the others can take any of them.
+    /// </summary>
+    [ObservableProperty]
+    private bool _needsHostSeat;
+
+    /// <summary>The characters the host can still pick: the players' ones that no participant took.</summary>
+    public IReadOnlyList<LobbySeat> HostSeatOptions
+    {
+        get
+        {
+            var taken = Table?.TakenSeats ?? [];
+            return Seats().Where(s => !taken.Contains(s.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    [RelayCommand]
+    private void ChooseHostSeat(LobbySeat? seat)
+    {
+        if (seat is null || Table is not { IsRoom: true } room)
+            return;
+        if (!room.SetHostSeat(seat.Name))
+        {
+            Status = $"A {seat.Name} lo acaba de elegir otro jugador. Elegí otro.";
+            OnPropertyChanged(nameof(HostSeatOptions));
+            return;
+        }
+        _hostSeatChosen = true;
+        NeedsHostSeat = false;
+        Status = null;
+        Lobby.UseSeats(Seats().Select(s => s.Name).ToList(), seat.Name);
+        OnLobbyChanged();
+    }
+
+    /// <summary>Every character was taken while the host was choosing: the host goes on without one.</summary>
+    [RelayCommand]
+    private void PlayWithoutSeat() => NeedsHostSeat = false;
 
     /// <summary>Nobody is at this campaign's own lobby and nothing would be lost by opening the campaign again in the room.</summary>
     public bool CanMoveToRoom => !_inRoom && !Lobby.IsOpen && !IsBusy && !CanRetry;
@@ -174,6 +220,13 @@ public sealed partial class ChatViewModel : ObservableObject
         if (_inRoom && Lobby.Host != _roomHost && Lobby.Host is { IsOpen: true })
             AttachRoom(null);
         OnPropertyChanged(nameof(InputPrompt));
+        OnPropertyChanged(nameof(HostSeatOptions));
+        if (Table?.HostSeat is not null)
+        {
+            _hostSeatChosen = true;
+            NeedsHostSeat = false;
+        }
+        UpdateVisibleParty();
         Board.RecheckControl();
         if (Table is { } table)
             RollFeed.Show(table.Rolls);
@@ -219,6 +272,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 Entries.Add(new ChatEntry(ChatAuthor.System, $"{player} se suma con un personaje nuevo: {character.Name} ({sheet.Subtitle}). El DM lo conoce con el próximo mensaje."));
             }
             Lobby.UseSeats(Seats().Select(s => s.Name).ToList(), room.HostSeat);
+            UpdateVisibleParty();
             OnPropertyChanged(nameof(HasParty));
             OnPropertyChanged(nameof(InputPrompt));
             PublishToLobby();
@@ -265,6 +319,9 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
+    /// <summary>How big the full sheet is drawn.</summary>
+    public SheetZoomViewModel SheetZoom { get; }
+
     /// <summary>The full paper sheet, shown over the chat.</summary>
     [ObservableProperty]
     private bool _isSheetOpen;
@@ -292,7 +349,8 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
-        var (narration, mood) = AmbienceBlock.Extract(withoutPictures);
+        var (withoutMusic, mood) = AmbienceBlock.Extract(withoutPictures);
+        var (narration, handouts) = HandoutBlock.Extract(withoutMusic);
         if (mood is not null)
         {
             _mood = mood;
@@ -319,7 +377,25 @@ public sealed partial class ChatViewModel : ObservableObject
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
         foreach (var extra in images.Skip(1))
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });
+        foreach (var handout in handouts)
+            GiveHandout(handout);
         return narration;
+    }
+
+    /// <summary>
+    /// Files something written the DM gave in the story of who got it, and says so in the chat. Campaigns without sheets,
+    /// or a name the party does not have, get the text in the chat instead, so nothing the DM wrote is lost.
+    /// </summary>
+    private void GiveHandout(Handout handout)
+    {
+        var holders = Party.Where(p => handout.IsFor(p.Character)).ToList();
+        foreach (var sheet in holders)
+            sheet.AddHandout(handout);
+        Entries.Add(holders.Count == 0
+            ? new ChatEntry(ChatAuthor.System, $"📜 {handout.Title}\n{handout.Text}")
+            : new ChatEntry(ChatAuthor.System, handout.IsForEveryone
+                ? $"📜 El grupo recibe «{handout.Title}». Está en la Historia de cada hoja."
+                : $"📜 {holders[0].Name} recibe «{handout.Title}». Está en la Historia de su hoja."));
     }
 
     /// <summary>The DM's pictures.</summary>
@@ -337,14 +413,47 @@ public sealed partial class ChatViewModel : ObservableObject
     private AmbienceMood? _mood;
 
     /// <summary>
-    /// The player moves the characters they control, except the ones another player took in the lobby; campaigns without
-    /// sheets let them move the whole party.
+    /// The player moves the characters they control; campaigns without sheets let them move the whole party. With the table
+    /// open the host is one more player and moves only their own character.
     /// </summary>
     private bool IsPlayers(BoardToken token)
     {
         if (Campaign.Party.Count == 0)
             return token.Side == TokenSide.Party;
-        return Campaign.Party.Any(c => c.Controller == CharacterController.Player && BoardBlock.IsFor(token, c.Name) && PlayedByOther(c.Name) is null);
+        return MyCharacters().Any(c => BoardBlock.IsFor(token, c.Name));
+    }
+
+    /// <summary>
+    /// The characters this player plays: the ones they control, or only their own character while the table is open to
+    /// other players (the DM runs the ones nobody took, and the others play theirs).
+    /// </summary>
+    private List<CharacterSheetViewModel> MyCharacters() => Table is { } table
+        ? Party.Where(p => !p.IsCompanion && string.Equals(p.Name, table.HostSeat, StringComparison.OrdinalIgnoreCase)).ToList()
+        : Party.Where(p => !p.IsCompanion).ToList();
+
+    /// <summary>
+    /// The sheets this player can look at: the whole party, or only their own character while the table is open, as any
+    /// other player at it.
+    /// </summary>
+    public ObservableCollection<CharacterSheetViewModel> VisibleParty { get; } = [];
+
+    /// <summary>Whether the host plays only their own character because the table is open.</summary>
+    public bool IsAtOpenTable => Table is not null;
+
+    private void UpdateVisibleParty()
+    {
+        var visible = Table is null ? Party.ToList() : MyCharacters();
+        if (!visible.SequenceEqual(VisibleParty))
+        {
+            VisibleParty.Clear();
+            foreach (var sheet in visible)
+                VisibleParty.Add(sheet);
+        }
+        if (SelectedMember is null || !VisibleParty.Contains(SelectedMember))
+            SelectedMember = VisibleParty.FirstOrDefault(p => !p.IsCompanion) ?? VisibleParty.FirstOrDefault();
+        if (SelectedMember is null)
+            IsSheetOpen = false;
+        OnPropertyChanged(nameof(IsAtOpenTable));
     }
 
     /// <summary>Writes a token's move into the message, replacing the line of an earlier drag of the same token.</summary>
@@ -353,6 +462,16 @@ public sealed partial class ChatViewModel : ObservableObject
     public Campaign Campaign { get; }
 
     public string Title => Campaign.Settings.Name;
+
+    /// <summary>
+    /// A new name from the campaign list, while the campaign is open, so its next save keeps it. Only the name shown in the
+    /// app changes: the DM's conversation stays as it is.
+    /// </summary>
+    public void Rename(string name)
+    {
+        Campaign.Settings = Campaign.Settings with { Name = name };
+        OnPropertyChanged(nameof(Title));
+    }
 
     /// <summary>The line under the title: "Oscura · Corta · Nivel 1".</summary>
     public string Details
@@ -386,9 +505,8 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         get
         {
-            // Characters other players took in the lobby are theirs to answer for.
-            var taken = Table?.TakenSeats ?? [];
-            var mine = Party.Where(p => !p.IsCompanion && !taken.Contains(p.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            // At an open table the host answers only for their own character.
+            var mine = MyCharacters();
             if (Board.State?.Turn is { } turn && mine.FirstOrDefault(p => BoardBlock.Slug(p.Name) == turn
                 || Board.State.Tokens.Any(t => t.Id == turn && string.Equals(t.Name, p.Name, StringComparison.OrdinalIgnoreCase))) is { } current)
                 return $"Turno de {current.Name}: ¿qué hace?";
@@ -410,6 +528,11 @@ public sealed partial class ChatViewModel : ObservableObject
         if (SelectedMember is { } member && PlayedByOther(member.Name) is { } other)
         {
             Status = $"A {member.Name} lo juega {other}: las tiradas de su hoja las hace desde su lugar en la mesa.";
+            return Task.CompletedTask;
+        }
+        if (SelectedMember is { } own && Table is not null && !MyCharacters().Contains(own))
+        {
+            Status = $"Con la mesa abierta sos un jugador más: tirás solo desde la hoja de tu personaje. A {own.Name} lo lleva el DM.";
             return Task.CompletedTask;
         }
         return Dice.RollForAsync(roll.Label, roll.Expression);
@@ -472,7 +595,7 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
             Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
-        var table = Table is { } host && host.Participants.Count > 0 ? LobbyHost.TableNote(host) : null;
+        var table = Table is { } host ? LobbyHost.TableNote(host) : null;
         var notes = new[] { sheets, table }.Concat(_introductions).Where(n => n is not null).ToList();
         return notes.Count == 0 ? null : string.Join("\n\n", notes);
     }

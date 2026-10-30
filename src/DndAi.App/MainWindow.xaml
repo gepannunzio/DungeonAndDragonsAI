@@ -23,6 +23,16 @@
         <DataTemplate DataType="{x:Type vm:RemoteTableViewModel}">
             <views:RemoteTableView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RelaySetupViewModel}">
+            <views:RelaySetupView />
+        </DataTemplate>
+        <!-- What can be done with one campaign of the list: right click on it, or its «⋯» button. Each item gets its own copy. -->
+        <ContextMenu x:Key="CampaignMenu" x:Shared="False">
+            <MenuItem Header="Abrir" Click="OnOpenMenu" InputGestureText="Enter" />
+            <MenuItem Header="Renombrar…" Click="OnRenameMenu" InputGestureText="F2" />
+            <Separator />
+            <MenuItem Header="Borrar campaña…" Click="OnDeleteMenu" InputGestureText="Supr" />
+        </ContextMenu>
     </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Key="B" Modifiers="Control" Command="{Binding ToggleSidebarCommand}" />
@@ -131,28 +141,25 @@
                      MouseDoubleClick="OnCampaignDoubleClick" KeyDown="OnCampaignKeyDown">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid>
+                        <Grid Background="Transparent" ContextMenu="{StaticResource CampaignMenu}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
                                 <TextBlock Text="{Binding UpdatedAt, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}"
                                            Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,2,0,0" />
                             </StackPanel>
                             <Button Grid.Column="1" Content="Abrir" Padding="8,3" FontSize="12" VerticalAlignment="Center"
                                     Command="{Binding DataContext.OpenCampaignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}" />
+                            <Button Grid.Column="2" Content="⋯" Padding="6,3" Margin="4,0,0,0" FontSize="12" VerticalAlignment="Center"
+                                    ToolTip="Renombrar o borrar" Click="OnCampaignMoreClick" ContextMenu="{StaticResource CampaignMenu}" />
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
-                <ListBox.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="Abrir" Click="OnOpenMenu" />
-                        <MenuItem Header="Borrar campaña" Click="OnDeleteMenu" />
-                    </ContextMenu>
-                </ListBox.ContextMenu>
             </ListBox>
         </DockPanel>
         </DockPanel>

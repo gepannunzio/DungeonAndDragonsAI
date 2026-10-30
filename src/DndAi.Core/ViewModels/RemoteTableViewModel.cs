@@ -34,8 +34,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <param name="reconnect">Opens a new connection to the same table when the old one drops.</param>
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
         NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
-        Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null, AmbienceViewModel? ambience = null)
+        Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null, AmbienceViewModel? ambience = null,
+        SheetZoomViewModel? sheetZoom = null)
     {
+        SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
         Dice = new DiceTrayViewModel(new Core.Dice.DiceRoller(), _ => { }, trayDelay, RollOnHostAsync);
@@ -52,6 +54,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.TableKey(first.View.Title, first.View.Seat));
         Apply(first, speak: false);
     }
+
+    /// <summary>How big the full sheet is drawn.</summary>
+    public SheetZoomViewModel SheetZoom { get; }
 
     /// <summary>This player's own notes about the campaign, on the back of the sheet. They stay on this PC, one page per campaign and character.</summary>
     [ObservableProperty]
@@ -409,6 +414,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         RollFeed.Show(view.Rolls);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
+        Sheet?.SetHandouts(view.Sheet?.Handouts);
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");

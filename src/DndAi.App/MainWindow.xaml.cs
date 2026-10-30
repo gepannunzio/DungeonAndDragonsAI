@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using DndAi.Core.Campaigns;
 using DndAi.Core.ViewModels;
@@ -25,10 +26,46 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter)
             ViewModel.OpenCampaignCommand.Execute(Selected);
         else if (e.Key == Key.Delete)
-            ConfirmDelete();
+            ConfirmDelete(Selected);
+        else if (e.Key == Key.F2)
+            _ = RenameAsync(Selected);
     }
 
-    private void OnOpenMenu(object sender, RoutedEventArgs e) => ViewModel.OpenCampaignCommand.Execute(Selected);
+    /// <summary>The campaign a menu item or button belongs to: the item it was opened on, not whatever is selected.</summary>
+    private static CampaignSummary? CampaignOf(object sender) => (sender as FrameworkElement)?.DataContext as CampaignSummary;
+
+    private void OnOpenMenu(object sender, RoutedEventArgs e) => ViewModel.OpenCampaignCommand.Execute(CampaignOf(sender));
+
+    private void OnRenameMenu(object sender, RoutedEventArgs e) => _ = RenameAsync(CampaignOf(sender));
+
+    /// <summary>The «⋯» button opens the same menu as a right click, under itself.</summary>
+    private void OnCampaignMoreClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button)
+            return;
+        CampaignList.SelectedItem = button.DataContext;
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private async Task RenameAsync(CampaignSummary? campaign)
+    {
+        if (campaign is null)
+            return;
+        var name = campaign.Name;
+        while (true)
+        {
+            var dialog = new Views.RenameDialog(name) { Owner = this };
+            if (dialog.ShowDialog() != true)
+                return;
+            name = dialog.NewName;
+            var problem = await ViewModel.RenameCampaignAsync(campaign, name);
+            if (problem is null)
+                return;
+            MessageBox.Show(this, problem, "Renombrar campaña", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
 
     private void OnCopyRoomInvite(object sender, RoutedEventArgs e)
     {
@@ -44,11 +81,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnDeleteMenu(object sender, RoutedEventArgs e) => ConfirmDelete();
+    private void OnDeleteMenu(object sender, RoutedEventArgs e) => ConfirmDelete(CampaignOf(sender));
 
-    private void ConfirmDelete()
+    private void ConfirmDelete(CampaignSummary? campaign)
     {
-        if (Selected is not { } campaign)
+        if (campaign is null)
             return;
         var answer = MessageBox.Show(this, $"¿Borrar la campaña \"{campaign.Name}\"? No se puede deshacer.", "Borrar campaña",
             MessageBoxButton.YesNo, MessageBoxImage.Warning);

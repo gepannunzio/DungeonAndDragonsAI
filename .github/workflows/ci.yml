@@ -36,6 +36,8 @@ jobs:
         with:
           name: DndAi-win-x64
           path: publish/
+          # Kept a few days only: the free Actions storage fills up fast with one exe per run.
+          retention-days: 3
 
       - name: Upload test results
         if: always()
@@ -43,3 +45,4 @@ jobs:
         with:
           name: test-results
           path: tests/**/TestResults/*.trx
+          retention-days: 3

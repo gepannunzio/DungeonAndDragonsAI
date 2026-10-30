@@ -644,6 +644,8 @@ h3.lab { margin: 14px 0 4px; }
     text("Ideales", s.ideals);
     text("Vínculos", s.bonds);
     text("Defectos", s.flaws);
+    // What the DM gave this character to read (letters, inscriptions).
+    (s.handouts || []).forEach(function (h) { text("📜 " + h.title, h.text); });
   }
 
   // Handwritten notes on the back of the sheet, kept in this browser only (never sent to the host or the DM).

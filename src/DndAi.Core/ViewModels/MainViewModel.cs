@@ -31,6 +31,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Lobby.LobbyRelayFactory? _lobbyRelays;
     private readonly Lobby.RemoteLobbyConnector _remoteLobbies;
     private readonly Notes.NotesStore _notes;
+    private readonly Lobby.IRelayDeployer? _relayDeployer;
     private readonly ManualLibrary? _manuals;
 
     public MainViewModel(
@@ -50,8 +51,10 @@ public sealed partial class MainViewModel : ObservableObject
         string? notesRoot = null,
         ManualLibrary? manuals = null,
         Ambience.IAmbienceSource? ambienceSource = null,
-        Ambience.IMusicPlayer? music = null)
+        Ambience.IMusicPlayer? music = null,
+        Lobby.IRelayDeployer? relayDeployer = null)
     {
+        _relayDeployer = relayDeployer;
         _manuals = manuals;
         _ambienceSource = ambienceSource;
         _music = music;
@@ -197,7 +200,23 @@ public sealed partial class MainViewModel : ObservableObject
         CheckSetup();
         await RefreshAsync();
         if (SetupProblem is not null)
+        {
             ShowSettings();
+            (CurrentPage as SettingsViewModel)?.Show(SettingsPage.DungeonMaster);
+        }
+        else if (_relayDeployer is not null && _settings.Load() is { RelayUrl.Length: 0, RelaySetupOffered: false })
+        {
+            // The first start: online play is set up now, once, so opening a room later just works.
+            ShowRelaySetup();
+        }
+    }
+
+    /// <summary>Publishing the room server to the host's Cloudflare account, from the first start or from Configuración.</summary>
+    [RelayCommand]
+    private void ShowRelaySetup()
+    {
+        if (_relayDeployer is not null)
+            CurrentPage = new RelaySetupViewModel(_relayDeployer, _settings, GoHome);
     }
 
     private void CheckSetup()
@@ -254,13 +273,51 @@ public sealed partial class MainViewModel : ObservableObject
         await RefreshAsync();
     }
 
+    public const int MaxCampaignName = 80;
+
+    /// <summary>
+    /// Gives a campaign a new name, the one open in the chat included. Only the name in the list and the chat's title change;
+    /// the DM's conversation is never rebuilt. Returns what is wrong with the name, or null once it is saved.
+    /// </summary>
+    public async Task<string?> RenameCampaignAsync(CampaignSummary? summary, string? name)
+    {
+        if (summary is null)
+            return null;
+        var clean = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length == 0)
+            return "La campaña necesita un nombre.";
+        if (clean.Length > MaxCampaignName)
+            return $"El nombre puede tener hasta {MaxCampaignName} letras.";
+        if (clean == summary.Name)
+            return null;
+        try
+        {
+            if (CurrentPage is ChatViewModel chat && chat.Campaign.Id == summary.Id)
+            {
+                chat.Rename(clean);
+                await _store.SaveAsync(chat.Campaign);
+            }
+            else if (await _store.LoadAsync(summary.Id) is { } campaign)
+            {
+                campaign.Settings = campaign.Settings with { Name = clean };
+                await _store.SaveAsync(campaign);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude guardar el nombre nuevo: {ex.Message}";
+        }
+        await RefreshAsync();
+        return null;
+    }
+
     [RelayCommand]
     private void ShowSettings() =>
         CurrentPage = new SettingsViewModel(_settings, _keys, () =>
         {
             CheckSetup();
             GoHome();
-        }, _findClaude, _applyAppearance, _speaker, _images, manuals: _manuals);
+        }, _findClaude, _applyAppearance, _speaker, _images, manuals: _manuals, setupRelay: _relayDeployer is null ? null : ShowRelaySetup);
 
     [RelayCommand]
     private void GoHome() => CurrentPage = null;
@@ -281,7 +338,7 @@ public sealed partial class MainViewModel : ObservableObject
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
             lobbyRelays: _lobbyRelays, notes: _notes,
             room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c),
-            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings)) { Input = input };
+            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings), sheetZoom: new SheetZoomViewModel(_settings)) { Input = input };
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

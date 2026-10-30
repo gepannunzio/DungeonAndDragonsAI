@@ -1,0 +1,21 @@
+<UserControl x:Class="DndAi.App.Views.SheetNotesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The player's own campaign notes, in the chat's font so they read easily. DataContext is a NotesViewModel.
+         Only on this PC: never sent to the DM or the host. -->
+    <Border Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="40,30" MaxWidth="1000" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <Border.Effect>
+            <DropShadowEffect ShadowDepth="10" BlurRadius="30" Opacity="0.4" />
+        </Border.Effect>
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="NOTAS DE LA CAMPAÑA" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,8" />
+            <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource InkMutedBrush}"
+                       Text="{Binding Error, TargetNullValue='Solo las ves vos y quedan guardadas en esta PC. El DM no las lee.'}" />
+            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}"
+                     FontFamily="{DynamicResource ChatFont}" FontSize="18" Padding="14,10"
+                     AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" MinHeight="560" VerticalContentAlignment="Top"
+                     VerticalScrollBarVisibility="Auto" MaxLength="20000"
+                     ToolTip="Pistas, nombres, lugares, deudas, lo que quieras recordar" />
+        </DockPanel>
+    </Border>
+</UserControl>

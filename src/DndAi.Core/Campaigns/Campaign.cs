@@ -9,7 +9,8 @@ public sealed class Campaign
 {
     public Guid Id { get; init; } = Guid.NewGuid();
 
-    public required CampaignSettings Settings { get; init; }
+    /// <summary>Frozen once the campaign starts, except its name, which the player can change from the campaign list.</summary>
+    public required CampaignSettings Settings { get; set; }
 
     /// <summary>
     /// The system prompt rendered when the campaign was created. It is stored rather than rebuilt so that

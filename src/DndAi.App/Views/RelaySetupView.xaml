@@ -1,0 +1,68 @@
+<UserControl x:Class="DndAi.App.Views.RelaySetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Online play set up once: the host pastes a Cloudflare token and the app publishes the room server. DataContext is a RelaySetupViewModel. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="680" Margin="40,40,40,30" HorizontalAlignment="Left">
+            <TextBlock Text="Jugar online con tus amigos" Style="{StaticResource DisplayText}" FontSize="30" />
+            <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="15"
+                       Text="Para que tus amigos entren a tu mesa desde su casa, la app usa un servidor de salas chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez, desde acá. Si solo vas a unirte a mesas de otros, no hace falta: tocá «Ahora no»." />
+
+            <!-- Before: the steps and the token -->
+            <StackPanel Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                <Border Style="{StaticResource Card}" Margin="0,20,0,0" Padding="18,14">
+                    <StackPanel>
+                        <TextBlock Text="CÓMO SE HACE (DOS MINUTOS)" Style="{StaticResource CaptionText}" />
+                        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="22">
+                            <Run Text="1. Creá una cuenta gratis en Cloudflare (no pide tarjeta) o entrá a la tuya." /><LineBreak />
+                            <Run Text="2. Abrí " /><Hyperlink NavigateUri="{Binding TokenPage, Mode=OneWay}" RequestNavigate="OnOpenLink"><Run Text="la página de tokens" /></Hyperlink><Run Text=", tocá «Create Token» y usá la plantilla «Edit Cloudflare Workers»." /><LineBreak />
+                            <Run Text="3. Al final tocá «Create Token», copiá el token y pegalo acá abajo." />
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <Label Content="Token de Cloudflare" Margin="0,18,0,0" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Publicar el servidor" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="16,6"
+                            Command="{Binding PublishCommand}" />
+                    <PasswordBox x:Name="TokenBox" PasswordChanged="OnTokenChanged" Padding="8,6" FontSize="15" VerticalContentAlignment="Center" />
+                </DockPanel>
+                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="El token se usa solo para publicar el servidor y no se guarda. Después lo podés borrar en Cloudflare si querés." />
+            </StackPanel>
+
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,14,0,0"
+                       Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Failed}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource NoticeBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <!-- After: the address, saved in Configuración → Jugar online -->
+            <Border Style="{StaticResource Card}" Margin="0,18,0,0" Padding="18,14"
+                    Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="TU SERVIDOR DE SALAS" Style="{StaticResource CaptionText}" />
+                    <TextBox Text="{Binding RelayUrl, Mode=OneWay}" IsReadOnly="True" Margin="0,6,0,0" Padding="6,4" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Quedó guardado. Abrí una sala online desde la barra de la izquierda y pasales la invitación a tus amigos." />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Margin="0,22,0,0">
+                <Button Content="Listo" Style="{StaticResource PrimaryButton}" Command="{Binding CloseCommand}" Padding="16,6"
+                        Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}" />
+                <Button Content="Ahora no" Command="{Binding SkipCommand}" Padding="14,6"
+                        Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
+                        ToolTip="No te lo vuelve a preguntar al abrir la app. Está en Configuración → Jugar online." />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -33,198 +33,235 @@
             </Setter>
         </Style>
     </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="40,28" MaxWidth="720" HorizontalAlignment="Left">
-            <TextBlock Text="Configuración" Style="{StaticResource DisplayText}" FontSize="30" />
+    <!-- One group at a time: the list on the left picks it, Guardar and Cancelar stay at the bottom for all of them. -->
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="40,12,40,14"
+                Background="{DynamicResource SidebarBackground}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Cancelar" Command="{Binding CancelCommand}" />
+                    <Button Content="Guardar" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" Margin="8,0,0,0" />
+                </StackPanel>
+                <TextBlock Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+            </DockPanel>
+        </Border>
 
-            <!-- Theme: applied at once so the player sees it; Cancelar puts the saved one back. -->
-            <TextBlock Text="ESTILO DE LA APP" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
-            <ListBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Style="{StaticResource CardList}" ItemContainerStyle="{StaticResource ThemeCard}">
+        <!-- The title spans the page: in a wide display font it does not fit over the list. -->
+        <TextBlock DockPanel.Dock="Top" Text="Configuración" Style="{StaticResource DisplayText}" FontSize="30" Margin="36,26,40,14"
+                   TextWrapping="Wrap" />
+
+        <StackPanel DockPanel.Dock="Left" Width="250" Margin="32,0,0,0">
+            <ListBox ItemsSource="{Binding Sections}" SelectedItem="{Binding Section}" Background="Transparent" BorderThickness="0"
+                     HorizontalContentAlignment="Stretch" ItemContainerStyle="{StaticResource CampaignItem}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <DockPanel>
-                            <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Swatches}" VerticalAlignment="Center" Margin="16,0,0,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Width="26" Height="26" Margin="0,0,-6,0" CornerRadius="13" BorderThickness="1.5"
-                                                BorderBrush="{DynamicResource SidebarBackground}" Background="{Binding Converter={StaticResource ColorTextToBrush}}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel>
-                                <TextBlock FontSize="16" FontWeight="SemiBold">
-                                    <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Tagline, Mode=OneWay, StringFormat='  ·  {0}'}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" FontWeight="Normal" />
-                                </TextBlock>
-                                <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" Margin="0,2,0,0" />
-                            </StackPanel>
-                        </DockPanel>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Hint}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+        </StackPanel>
 
-            <UniformGrid Columns="2" Margin="0,8,0,0">
-                <StackPanel Margin="0,0,10,0">
-                    <Label Content="Letra de la hoja de personaje" />
-                    <ComboBox ItemsSource="{Binding Fonts}" SelectedItem="{Binding SheetFont}" ItemTemplate="{StaticResource FontChoice}" MaxDropDownHeight="420" />
-                </StackPanel>
-                <StackPanel Margin="10,0,0,0">
-                    <Label Content="Letra del chat" />
-                    <ComboBox ItemsSource="{Binding Fonts}" SelectedItem="{Binding ChatFont}" ItemTemplate="{StaticResource FontChoice}" MaxDropDownHeight="420" />
-                </StackPanel>
-            </UniformGrid>
-            <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
-                       Text="«La del estilo» usa la letra que trae cada estilo. Los cambios se ven al instante; Guardar los deja fijos." />
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="36,4,40,28" MaxWidth="720" HorizontalAlignment="Left">
+                <StackPanel Visibility="{Binding ShowLook, Converter={StaticResource BoolToVisibility}}">
+                    <!-- Theme: applied at once so the player sees it; Cancelar puts the saved one back. -->
+                    <TextBlock Text="ESTILO DE LA APP" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
+                    <ListBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Style="{StaticResource CardList}" ItemContainerStyle="{StaticResource ThemeCard}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Swatches}" VerticalAlignment="Center" Margin="16,0,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Width="26" Height="26" Margin="0,0,-6,0" CornerRadius="13" BorderThickness="1.5"
+                                                        BorderBrush="{DynamicResource SidebarBackground}" Background="{Binding Converter={StaticResource ColorTextToBrush}}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel>
+                                        <TextBlock FontSize="16" FontWeight="SemiBold">
+                                            <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Tagline, Mode=OneWay, StringFormat='  ·  {0}'}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" FontWeight="Normal" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
 
-            <TextBlock Text="LA VOZ DEL DM" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
-            <CheckBox Content="Leer en voz alta cada respuesta del DM" IsChecked="{Binding VoiceEnabled}" FontSize="14" />
-            <UniformGrid Columns="2" Margin="0,8,0,0">
-                <StackPanel Margin="0,0,10,0">
-                    <Label Content="Voz" />
-                    <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" DisplayMemberPath="Name" />
+                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                        <StackPanel Margin="0,0,10,0">
+                            <Label Content="Letra de la hoja de personaje" />
+                            <ComboBox ItemsSource="{Binding Fonts}" SelectedItem="{Binding SheetFont}" ItemTemplate="{StaticResource FontChoice}" MaxDropDownHeight="420" />
+                        </StackPanel>
+                        <StackPanel Margin="10,0,0,0">
+                            <Label Content="Letra del chat" />
+                            <ComboBox ItemsSource="{Binding Fonts}" SelectedItem="{Binding ChatFont}" ItemTemplate="{StaticResource FontChoice}" MaxDropDownHeight="420" />
+                        </StackPanel>
+                    </UniformGrid>
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="«La del estilo» usa la letra que trae cada estilo. Los cambios se ven al instante; Guardar los deja fijos." />
                 </StackPanel>
-                <StackPanel Margin="10,0,0,0">
+                <StackPanel Visibility="{Binding ShowSound, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="LA VOZ DEL DM" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
+                    <CheckBox Content="Leer en voz alta cada respuesta del DM" IsChecked="{Binding VoiceEnabled}" FontSize="14" />
+                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                        <StackPanel Margin="0,0,10,0">
+                            <Label Content="Voz" />
+                            <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" DisplayMemberPath="Name" />
+                        </StackPanel>
+                        <StackPanel Margin="10,0,0,0">
+                            <Label>
+                                <TextBlock>
+                                    <Run Text="Velocidad: " /><Run Text="{Binding VoiceRateText, Mode=OneWay}" />
+                                </TextBlock>
+                            </Label>
+                            <Slider Minimum="0.5" Maximum="2" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05" LargeChange="0.1"
+                                    Value="{Binding VoiceRate}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </UniformGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Probar la voz" Command="{Binding TestVoiceCommand}" Padding="12,5" />
+                        <TextBlock Text="{Binding VoiceStatus}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="La voz se arma en tu PC, gratis y sin internet. Las voces «natural» (Supertonic) suenan mucho mejor y comparten un modelo de unos 130 MB que se baja la primera vez. Las «básica» (Piper) son más livianas y robóticas." />
+
+                    <TextBlock Text="LA MÚSICA DE LA ESCENA" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
+                    <CheckBox Content="Poner música según el ambiente que marca el DM" IsChecked="{Binding AmbienceEnabled}" FontSize="14" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="Música libre (dominio público) que se baja la primera vez que suena. Si preferís la tuya, la barra de música del chat tiene una búsqueda en YouTube." />
                     <Label>
                         <TextBlock>
-                            <Run Text="Velocidad: " /><Run Text="{Binding VoiceRateText, Mode=OneWay}" />
+                            <Run Text="Volumen: " /><Run Text="{Binding AmbienceVolumeText, Mode=OneWay}" />
                         </TextBlock>
                     </Label>
-                    <Slider Minimum="0.5" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding VoiceRate}" Margin="0,8,0,0" />
+                    <Slider Minimum="0" Maximum="1" TickFrequency="0.01" IsSnapToTickEnabled="True" SmallChange="0.01" LargeChange="0.1" Value="{Binding AmbienceVolume}" Margin="0,8,0,0" MaxWidth="320" HorizontalAlignment="Left" Width="320" />
                 </StackPanel>
-            </UniformGrid>
-            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                <Button Content="Probar la voz" Command="{Binding TestVoiceCommand}" Padding="12,5" />
-                <TextBlock Text="{Binding VoiceStatus}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
-                       Text="La voz se arma en tu PC, gratis y sin internet. Las voces «natural» (Supertonic) suenan mucho mejor y comparten un modelo de unos 130 MB que se baja la primera vez. Las «básica» (Piper) son más livianas y robóticas." />
-
-            <TextBlock Text="LA MÚSICA DE LA ESCENA" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
-            <CheckBox Content="Poner música según el ambiente que marca el DM" IsChecked="{Binding AmbienceEnabled}" FontSize="14" />
-            <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
-                       Text="Música libre (dominio público) que se baja la primera vez que suena. Si preferís la tuya, la barra de música del chat tiene una búsqueda en YouTube." />
-            <Label>
-                <TextBlock>
-                    <Run Text="Volumen: " /><Run Text="{Binding AmbienceVolumeText, Mode=OneWay}" />
-                </TextBlock>
-            </Label>
-            <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding AmbienceVolume}" Margin="0,8,0,0" MaxWidth="320" HorizontalAlignment="Left" Width="320" />
-
-            <TextBlock Text="LAS IMÁGENES DEL DM" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
-            <StackPanel Visibility="{Binding HasImages, Converter={StaticResource BoolToVisibility}}">
-                <CheckBox Content="Dibujar sola cada imagen que muestra el DM" IsChecked="{Binding ImagesEnabled}" FontSize="14" />
-                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
-                           Text="Si no, cada imagen tiene un botón para dibujarla cuando quieras." />
-                <Label Content="Placa de video" />
-                <ComboBox ItemsSource="{Binding ImageBackends}" SelectedItem="{Binding ImageBackend}" DisplayMemberPath="Label" />
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <Button Content="Probar las imágenes" Command="{Binding TestImageCommand}" Padding="12,5" />
-                    <TextBlock Text="{Binding ImageStatus}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="480" />
+                <StackPanel Visibility="{Binding ShowImages, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="LAS IMÁGENES DEL DM" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
+                    <StackPanel Visibility="{Binding HasImages, Converter={StaticResource BoolToVisibility}}">
+                        <CheckBox Content="Dibujar sola cada imagen que muestra el DM" IsChecked="{Binding ImagesEnabled}" FontSize="14" />
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="Si no, cada imagen tiene un botón para dibujarla cuando quieras." />
+                        <Label Content="Placa de video" />
+                        <ComboBox ItemsSource="{Binding ImageBackends}" SelectedItem="{Binding ImageBackend}" DisplayMemberPath="Label" />
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button Content="Probar las imágenes" Command="{Binding TestImageCommand}" Padding="12,5" />
+                            <TextBlock Text="{Binding ImageStatus}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="480" />
+                        </StackPanel>
+                        <Image Source="{Binding TestImage, Converter={StaticResource ImageFile}}" MaxHeight="220" HorizontalAlignment="Left" Margin="0,10,0,0"
+                               Visibility="{Binding TestImage, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding ImageDownloadText}" />
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="Se dibujan en tu PC con stable-diffusion.cpp y FLUX.2 klein, gratis. Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos." />
+                    </StackPanel>
                 </StackPanel>
-                <Image Source="{Binding TestImage, Converter={StaticResource ImageFile}}" MaxHeight="220" HorizontalAlignment="Left" Margin="0,10,0,0"
-                       Visibility="{Binding TestImage, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding ImageDownloadText}" />
-                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
-                           Text="Se dibujan en tu PC con stable-diffusion.cpp y FLUX.2 klein, gratis. Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos." />
-            </StackPanel>
+                <StackPanel Visibility="{Binding ShowDungeonMaster, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="EL DUNGEON MASTER" Style="{StaticResource SectionTitle}" Margin="0,4,0,0" />
 
-            <TextBlock Text="TUS MANUALES DE 5.5E" Style="{StaticResource SectionTitle}" Margin="0,22,0,8" />
-            <StackPanel DataContext="{Binding Manuals}" Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
-                <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
-                           Text="Las campañas 5.5e (2024) ya traen las reglas abiertas del SRD 5.2. Si tenés los libros en PDF (el Manual del Jugador, por ejemplo), importalos y el DM los consulta para lo que el SRD no trae, como las subclases. Quedan solo en tu PC: la app no los sube a ningún lado." />
-                <ItemsControl ItemsSource="{Binding Manuals}" Margin="0,8,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel Margin="0,2">
-                                <Button DockPanel.Dock="Right" Content="Quitar" Padding="10,3"
-                                        Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding}" />
-                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            </DockPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button Content="Importar PDF…" Click="OnImportManuals" Padding="12,5">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsImporting}" Value="True">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="480" />
+                    <Label Content="Cómo se conecta el DM con Claude (aplica a las campañas nuevas)" />
+                    <ComboBox ItemsSource="{Binding EngineOptions}" SelectedItem="{Binding Engine}" DisplayMemberPath="Label" />
+
+                    <!-- Claude Code -->
+                    <StackPanel Visibility="{Binding UsesClaudeCode, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
+                                   Text="Usa Claude Code instalado en esta PC, con la sesión de tu cuenta de Claude (Pro o Max). No necesita API key; el uso cuenta para los límites de tu plan." />
+                        <Label Content="Ruta a claude.exe (opcional; vacío la busca sola)" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Text="{Binding ClaudeExecutablePath, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button Grid.Column="1" Content="Buscar de nuevo" Margin="8,0,0,0" Command="{Binding CheckClaudeCommand}" />
+                        </Grid>
+                        <TextBlock x:Name="ClaudeStatusText" Margin="0,6,0,0" Text="{Binding ClaudeStatus}" TextWrapping="Wrap" FontSize="12">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource NoticeBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ClaudeFound}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+
+                    <!-- API -->
+                    <StackPanel Visibility="{Binding UsesApi, Converter={StaticResource BoolToVisibility}}">
+                        <Label Content="API key de Anthropic" />
+                        <PasswordBox x:Name="KeyBox" PasswordChanged="OnPasswordChanged" />
+                        <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
+                                   Text="Se guarda cifrada con tu usuario de Windows. Conseguís una en platform.claude.com. Cada mensaje al DM consume crédito de esa cuenta." />
+                        <TextBlock Margin="0,6,0,0" Text="Hay una API key guardada. Dejá el campo vacío para conservarla."
+                                   Foreground="{DynamicResource AccentBrush}" FontSize="12"
+                                   Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVisibility}}" />
+                        <Button Content="Borrar API key" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding ForgetApiKeyCommand}"
+                                Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+
+                    <Label Content="Modelo del DM" />
+                    <ComboBox ItemsSource="{Binding ModelOptions}" SelectedValuePath="Value" DisplayMemberPath="Label"
+                              SelectedValue="{Binding Model}" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding ShowRules, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="TUS MANUALES DE 5.5E" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
+                    <StackPanel DataContext="{Binding Manuals}" Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
+                                   Text="Las campañas 5.5e (2024) ya traen las reglas abiertas del SRD 5.2. Si tenés los libros en PDF (el Manual del Jugador, por ejemplo), importalos y el DM los consulta para lo que el SRD no trae, como las subclases. Quedan solo en tu PC: la app no los sube a ningún lado." />
+                        <ItemsControl ItemsSource="{Binding Manuals}" Margin="0,8,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2">
+                                        <Button DockPanel.Dock="Right" Content="Quitar" Padding="10,3"
+                                                Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="Importar PDF…" Click="OnImportManuals" Padding="12,5">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsImporting}" Value="True">
+                                                <Setter Property="IsEnabled" Value="False" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" MaxWidth="480" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Visibility="{Binding ShowOnline, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="JUGAR A DISTANCIA" Style="{StaticResource SectionTitle}" Margin="0,4,0,0" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="Para que tus amigos se unan desde cualquier lugar, la mesa pasa por un servidor chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez y solo lo necesita el que hostea: los que se unen no configuran nada." />
+                    <Button Content="Publicar el servidor desde la app" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                            Command="{Binding SetupRelayCommand}" Visibility="{Binding CanSetupRelay, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Con un token de Cloudflare, la app lo sube y guarda la dirección (sin guardar lo que tengas sin guardar acá)" />
+                    <Label Content="Dirección del servidor de salas" Margin="0,8,0,0" />
+                    <TextBox Text="{Binding RelayUrl, UpdateSourceTrigger=PropertyChanged}" ToolTip="Por ejemplo https://dndai-relay.tu-usuario.workers.dev" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="La app la completa sola al publicarlo. Si lo publicaste a mano con wrangler (carpeta relay del proyecto), pegala acá." />
                 </StackPanel>
             </StackPanel>
-
-            <TextBlock Text="JUGAR A DISTANCIA" Style="{StaticResource SectionTitle}" Margin="0,22,0,0" />
-            <Label Content="Servidor de salas (solo lo necesita el que hostea)" />
-            <TextBox Text="{Binding RelayUrl, UpdateSourceTrigger=PropertyChanged}" ToolTip="Por ejemplo https://dndai-relay.tu-usuario.workers.dev" />
-            <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
-                       Text="Para que tus amigos se unan desde cualquier lugar, la mesa pasa por un servidor chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez: los pasos están en la carpeta relay del proyecto. Los que se unen no tienen que configurar nada." />
-
-            <TextBlock Text="EL DUNGEON MASTER" Style="{StaticResource SectionTitle}" Margin="0,22,0,0" />
-
-            <Label Content="Cómo se conecta el DM con Claude (aplica a las campañas nuevas)" />
-            <ComboBox ItemsSource="{Binding EngineOptions}" SelectedItem="{Binding Engine}" DisplayMemberPath="Label" />
-
-            <!-- Claude Code -->
-            <StackPanel Visibility="{Binding UsesClaudeCode, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
-                           Text="Usa Claude Code instalado en esta PC, con la sesión de tu cuenta de Claude (Pro o Max). No necesita API key; el uso cuenta para los límites de tu plan." />
-                <Label Content="Ruta a claude.exe (opcional; vacío la busca sola)" />
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox Text="{Binding ClaudeExecutablePath, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button Grid.Column="1" Content="Buscar de nuevo" Margin="8,0,0,0" Command="{Binding CheckClaudeCommand}" />
-                </Grid>
-                <TextBlock x:Name="ClaudeStatusText" Margin="0,6,0,0" Text="{Binding ClaudeStatus}" TextWrapping="Wrap" FontSize="12">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="{DynamicResource NoticeBrush}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding ClaudeFound}" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-            </StackPanel>
-
-            <!-- API -->
-            <StackPanel Visibility="{Binding UsesApi, Converter={StaticResource BoolToVisibility}}">
-                <Label Content="API key de Anthropic" />
-                <PasswordBox x:Name="KeyBox" PasswordChanged="OnPasswordChanged" />
-                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
-                           Text="Se guarda cifrada con tu usuario de Windows. Conseguís una en platform.claude.com. Cada mensaje al DM consume crédito de esa cuenta." />
-                <TextBlock Margin="0,6,0,0" Text="Hay una API key guardada. Dejá el campo vacío para conservarla."
-                           Foreground="{DynamicResource AccentBrush}" FontSize="12"
-                           Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVisibility}}" />
-                <Button Content="Borrar API key" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding ForgetApiKeyCommand}"
-                        Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVisibility}}" />
-            </StackPanel>
-
-            <Label Content="Modelo del DM" />
-            <ComboBox ItemsSource="{Binding ModelOptions}" SelectedValuePath="Value" DisplayMemberPath="Label"
-                      SelectedValue="{Binding Model}" />
-
-            <TextBlock Margin="0,12,0,0" Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" TextWrapping="Wrap" />
-
-            <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
-                <Button Content="Guardar" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" />
-                <Button Content="Cancelar" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </DockPanel>
 </UserControl>

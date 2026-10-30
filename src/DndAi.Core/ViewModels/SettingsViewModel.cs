@@ -8,6 +8,20 @@ using DndAi.Core.Speech;
 
 namespace DndAi.Core.ViewModels;
 
+/// <summary>The groups the settings page is split into, one shown at a time.</summary>
+public enum SettingsPage
+{
+    Look,
+    Sound,
+    Images,
+    DungeonMaster,
+    Rules,
+    Online,
+}
+
+/// <summary>One entry of the settings page's side list: "Apariencia", with what it holds under it.</summary>
+public sealed record SettingsSection(SettingsPage Page, string Name, string Hint);
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsStore _store;
@@ -16,12 +30,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly Func<string?, string?> _findClaude;
     private readonly Action<Appearance> _applyAppearance;
     private readonly Appearance _savedAppearance;
+    private readonly Action? _setupRelay;
 
     /// <param name="applyAppearance">Switches the app's look; called as the player picks a theme or a font, so they see it before saving.</param>
     public SettingsViewModel(ISettingsStore store, ApiKeyProvider keys, Action onClose, Func<string?, string?>? findClaude = null,
         Action<Appearance>? applyAppearance = null, ISpeaker? speaker = null, IImageGenerator? images = null, string? testImagePath = null,
-        ManualLibrary? manuals = null)
+        ManualLibrary? manuals = null, Action? setupRelay = null)
     {
+        _setupRelay = setupRelay;
         Manuals = manuals is null ? null : new ManualsViewModel(manuals);
         _store = store;
         _keys = keys;
@@ -49,7 +65,38 @@ public sealed partial class SettingsViewModel : ObservableObject
         _relayUrl = settings.RelayUrl;
         HasApiKey = _keys.GetApiKey() is not null;
         UpdateClaudeStatus();
+        _section = Sections[0];
     }
+
+    public IReadOnlyList<SettingsSection> Sections { get; } =
+    [
+        new(SettingsPage.Look, "Apariencia", "Estilo de la app y letras"),
+        new(SettingsPage.Sound, "Voz y música", "La voz del DM y la música de la escena"),
+        new(SettingsPage.Images, "Imágenes", "Los dibujos del DM"),
+        new(SettingsPage.DungeonMaster, "Dungeon Master", "Claude Code o API, y el modelo"),
+        new(SettingsPage.Rules, "Reglas", "Tus manuales de 5.5e para el DM"),
+        new(SettingsPage.Online, "Jugar online", "El servidor de salas para tus amigos"),
+    ];
+
+    /// <summary>The group shown on the right.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLook), nameof(ShowSound), nameof(ShowImages), nameof(ShowDungeonMaster), nameof(ShowRules), nameof(ShowOnline))]
+    private SettingsSection _section;
+
+    public bool ShowLook => Section.Page == SettingsPage.Look;
+
+    public bool ShowSound => Section.Page == SettingsPage.Sound;
+
+    public bool ShowImages => Section.Page == SettingsPage.Images;
+
+    public bool ShowDungeonMaster => Section.Page == SettingsPage.DungeonMaster;
+
+    public bool ShowRules => Section.Page == SettingsPage.Rules;
+
+    public bool ShowOnline => Section.Page == SettingsPage.Online;
+
+    /// <summary>Shows one group, such as the Dungeon Master's when Claude is missing.</summary>
+    public void Show(SettingsPage page) => Section = Sections.First(s => s.Page == page);
 
     /// <summary>The player's own 2024 rulebooks; null when the app was started without a books folder (tests).</summary>
     public ManualsViewModel? Manuals { get; }
@@ -90,7 +137,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(VoiceRateText))]
     private double _voiceRate;
 
-    public string VoiceRateText => $"{VoiceRate:0.0}x";
+    public string VoiceRateText => $"{VoiceRate:0.0#}x";
 
     /// <summary>A download in progress, or what went wrong with the voice test.</summary>
     [ObservableProperty]
@@ -280,6 +327,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             if (!ApiKey.Trim().StartsWith("sk-ant-", StringComparison.Ordinal))
             {
                 Status = "Esa no parece una API key de Anthropic (empiezan con \"sk-ant-\").";
+                Show(SettingsPage.DungeonMaster);
                 return;
             }
             _keys.SetApiKey(ApiKey);
@@ -289,6 +337,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(RelayUrl) && relay is null)
         {
             Status = "La dirección del servidor de salas no es válida. Tiene que ser como https://dndai-relay.tu-usuario.workers.dev.";
+            Show(SettingsPage.Online);
             return;
         }
         _store.Save(_store.Load() with
@@ -319,6 +368,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         _keys.SetApiKey(null);
         HasApiKey = _keys.GetApiKey() is not null;
         Status = HasApiKey ? "Se borró la key guardada; se usa la variable ANTHROPIC_API_KEY." : "Se borró la API key.";
+    }
+
+    /// <summary>Whether the app can publish the room server itself (Cloudflare API token), instead of pasting an address.</summary>
+    public bool CanSetupRelay => _setupRelay is not null;
+
+    /// <summary>Leaves these settings unsaved and opens the room server setup.</summary>
+    [RelayCommand]
+    private void SetupRelay()
+    {
+        if (CurrentAppearance != _savedAppearance)
+            _applyAppearance(_savedAppearance);
+        _setupRelay?.Invoke();
     }
 
     /// <summary>Leaves without saving, and puts back the look that was saved.</summary>

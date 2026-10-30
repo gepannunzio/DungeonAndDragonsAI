@@ -25,12 +25,15 @@ public static class DmGuardrails
     /// <summary>How the DM sets the scene's music (see <see cref="Ambience.AmbienceBlock"/>).</summary>
     public static string AmbienceRules => GameContent.Load().DmAmbienceRules;
 
+    /// <summary>How the DM gives a character something written to keep (see <see cref="Characters.HandoutBlock"/>).</summary>
+    public static string HandoutRules => GameContent.Load().DmHandoutRules;
+
     /// <summary>
-    /// The system prompt actually sent: the campaign's own prompt, the language, sheet, picture and music rules, then the guardrails last so they weigh most.
+    /// The system prompt actually sent: the campaign's own prompt, the language, sheet, picture, music and handout rules, then the guardrails last so they weigh most.
     /// None of it is stored, so a change here reaches every campaign.
     /// </summary>
     public static string Apply(string campaignPrompt) =>
-        campaignPrompt.TrimEnd() + "\n\n" + StyleRules.Trim() + "\n\n" + SheetRules.Trim() + "\n\n" + ImageRules.Trim() + "\n\n" + AmbienceRules.Trim() + "\n\n" + Text.Trim() + "\n";
+        campaignPrompt.TrimEnd() + "\n\n" + StyleRules.Trim() + "\n\n" + SheetRules.Trim() + "\n\n" + ImageRules.Trim() + "\n\n" + AmbienceRules.Trim() + "\n\n" + HandoutRules.Trim() + "\n\n" + Text.Trim() + "\n";
 }
 
 public enum PlayerInputIssue

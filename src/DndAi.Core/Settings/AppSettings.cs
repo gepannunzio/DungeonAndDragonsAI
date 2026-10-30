@@ -50,11 +50,20 @@ public sealed record AppSettings
     /// <summary>"cuda" for NVIDIA cards, "vulkan" for other cards (<see cref="Images.StableDiffusion.ParseBackend"/>).</summary>
     public string ImageBackend { get; init; } = "cuda";
 
+    /// <summary>How big the full character sheet is drawn: 1 fits the window's width, from <see cref="ViewModels.SheetZoomViewModel.Min"/> to <see cref="ViewModels.SheetZoomViewModel.Max"/>.</summary>
+    public double SheetZoom { get; init; } = 1.0;
+
     /// <summary>Whether the campaign list on the left is hidden.</summary>
     public bool SidebarHidden { get; init; }
 
     /// <summary>The room server (relay/worker.js) the host deployed to play from afar, such as "https://dndai-relay.ana.workers.dev". Empty: only the local network.</summary>
     public string RelayUrl { get; init; } = "";
+
+    /// <summary>
+    /// Whether the app already offered to publish the room server (on the first start without one). Once offered, it is only
+    /// done again from Configuración → Jugar online.
+    /// </summary>
+    public bool RelaySetupOffered { get; init; }
 
     /// <summary>The name this player gave the last time they joined someone else's table.</summary>
     public string PlayerName { get; init; } = "";

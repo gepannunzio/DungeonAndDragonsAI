@@ -13,6 +13,7 @@
     <local:AllTrueToVisibilityConverter x:Key="AllTrueToVisibility" />
     <local:FontPreviewConverter x:Key="FontPreview" />
     <local:ImageFileConverter x:Key="ImageFile" />
+    <local:ZoomWidthConverter x:Key="ZoomWidth" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">
@@ -180,6 +181,11 @@
     </Style>
 
     <!-- Buttons -->
+    <!-- A click on the track moves the thumb there, instead of jumping by LargeChange (which is 1, the whole range of a 0-1 volume). -->
+    <Style TargetType="Slider">
+        <Setter Property="IsMoveToPointEnabled" Value="True" />
+    </Style>
+
     <Style TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

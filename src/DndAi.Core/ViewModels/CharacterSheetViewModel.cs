@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DndAi.Core.Characters;
 using DndAi.Core.Dice;
@@ -50,6 +51,29 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
     private ChatImageViewModel? _portrait;
 
     public bool HasPortrait => Portrait is not null;
+
+    /// <summary>What the DM gave this character to read (letters, inscriptions), oldest first, shown in the story tab.</summary>
+    public ObservableCollection<Handout> Handouts { get; } = [];
+
+    public bool HasHandouts => Handouts.Count > 0;
+
+    public void AddHandout(Handout handout)
+    {
+        Handouts.Add(handout);
+        OnPropertyChanged(nameof(HasHandouts));
+    }
+
+    /// <summary>The handouts as the host's app has them, for a player at someone else's table.</summary>
+    public void SetHandouts(IReadOnlyList<Handout>? handouts)
+    {
+        handouts ??= [];
+        if (handouts.SequenceEqual(Handouts))
+            return;
+        Handouts.Clear();
+        foreach (var handout in handouts)
+            Handouts.Add(handout);
+        OnPropertyChanged(nameof(HasHandouts));
+    }
 
     /// <summary>Shows the character as the DM left it. Every number on the sheet refreshes.</summary>
     public void Update(Character character)

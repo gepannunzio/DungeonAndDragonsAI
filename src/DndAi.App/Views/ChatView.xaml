@@ -56,7 +56,7 @@
                     <StackPanel Visibility="{Binding HasSeats, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="¿CON QUÉ PERSONAJE JUGÁS VOS?" Style="{StaticResource CaptionText}" Margin="0,12,0,4" />
                         <ComboBox ItemsSource="{Binding Seats}" SelectedItem="{Binding HostSeat}" MinWidth="220" HorizontalAlignment="Left" />
-                        <TextBlock Text="Los demás eligen entre los otros personajes. Los que nadie tome los seguís jugando vos."
+                        <TextBlock Text="Los demás eligen entre los otros personajes. Mientras la mesa está abierta jugás solo al tuyo: los que nadie tome los lleva el DM."
                                    TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" />
                     </StackPanel>
                     <Button Content="{Binding OpenLabel}" Style="{StaticResource PrimaryButton}" Padding="16,7" Margin="0,14,0,0" HorizontalAlignment="Left"
@@ -71,7 +71,8 @@
                     <!-- In the room the host can move to another character nobody took -->
                     <DockPanel Margin="0,0,0,10" Visibility="{Binding CanChangeHostSeat, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock DockPanel.Dock="Left" Text="Vos jugás a" FontSize="13" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox ItemsSource="{Binding Seats}" SelectedItem="{Binding HostSeat}" MinWidth="200" HorizontalAlignment="Left" />
+                        <ComboBox ItemsSource="{Binding HostSeatChoices}" SelectedItem="{Binding HostSeat}" MinWidth="200" HorizontalAlignment="Left"
+                                  ToolTip="Solo los personajes que no juega otro jugador" />
                     </DockPanel>
 
                     <!-- Same network: an address for the browser -->
@@ -276,7 +277,8 @@
             <DockPanel Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}">
                 <Button DockPanel.Dock="Right" Content="Hoja completa" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="8,0,0,0"
                         Command="{Binding OpenSheetCommand}" ToolTip="Abrir la hoja de personaje entera" />
-                <ComboBox ItemsSource="{Binding Party}" SelectedItem="{Binding SelectedMember}" DisplayMemberPath="Name" />
+                <ComboBox ItemsSource="{Binding VisibleParty}" SelectedItem="{Binding SelectedMember}" DisplayMemberPath="Name"
+                          ToolTip="Con la mesa abierta ves solo la hoja de tu personaje, como cualquier jugador" />
             </DockPanel>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
@@ -287,18 +289,45 @@
     </DockPanel>
     </Border>
 
+    <!-- A campaign opened in the online room: the host picks their character first, like any other player -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
+          Visibility="{Binding NeedsHostSeat, Converter={StaticResource BoolToVisibility}}">
+        <Border Style="{StaticResource Card}" Padding="28,24" MaxWidth="620" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="28" TextWrapping="Wrap" />
+                <TextBlock Text="¿Con qué personaje jugás vos?" Style="{StaticResource SectionTitle}" Margin="0,14,0,4" />
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}"
+                           Text="En la sala sos un jugador más: jugás solo a tu personaje y los que nadie elija los lleva el DM. Acá están los que no eligió ningún otro jugador." />
+                <ItemsControl ItemsSource="{Binding HostSeatOptions}" Margin="0,12,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Margin="0,0,0,8" Padding="14,10" HorizontalContentAlignment="Left" CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.ChooseHostSeatCommand, ElementName=Root}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,6,0,0"
+                           Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <Button Content="Seguir sin personaje" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,12,0,0" HorizontalAlignment="Left"
+                        Command="{Binding PlayWithoutSeatCommand}" ToolTip="Mirás y hablás como anfitrión, sin manejar a nadie" />
+            </StackPanel>
+        </Border>
+    </Grid>
+
     <!-- The full sheet over the chat, on the table -->
     <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
           Visibility="{Binding IsSheetOpen, Converter={StaticResource BoolToVisibility}}">
         <DockPanel Margin="24,16,24,20">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,0">
                 <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseSheetCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Bottom">
-                    <RadioButton x:Name="SheetTab" Content="Hoja" Style="{StaticResource PaperTab}" GroupName="SheetTabs" IsChecked="True" />
-                    <RadioButton x:Name="StoryTab" Content="Dorso: historia y notas" Style="{StaticResource PaperTab}" GroupName="SheetTabs" />
-                </StackPanel>
-                <ComboBox DockPanel.Dock="Right" Width="200" Margin="16,0,0,0" ItemsSource="{Binding Party}" SelectedItem="{Binding SelectedMember}"
-                          DisplayMemberPath="Name" VerticalAlignment="Center" ToolTip="Ver la hoja de otro personaje" />
+                <ComboBox DockPanel.Dock="Right" Width="200" Margin="16,0,0,0" ItemsSource="{Binding VisibleParty}" SelectedItem="{Binding SelectedMember}"
+                          DisplayMemberPath="Name" VerticalAlignment="Center" ToolTip="Ver la hoja de otro personaje"
+                          Visibility="{Binding IsAtOpenTable, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
                     <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Right"
                                Text="{Binding Dice.LastResult, TargetNullValue='Tocá cualquier número de la hoja para tirarlo.'}" />
@@ -306,19 +335,8 @@
                                Text="La hoja la lleva el DM: contale en el chat lo que hacés y él la actualiza." />
                 </StackPanel>
             </DockPanel>
-            <Grid>
-                <!-- Scaled to the width only, so a long sheet scrolls instead of shrinking. -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0"
-                              Visibility="{Binding IsChecked, ElementName=SheetTab, Converter={StaticResource BoolToVisibility}}">
-                    <Viewbox Stretch="Uniform" StretchDirection="Both" MaxWidth="1500" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,0,0,24">
-                        <views:SheetView DataContext="{Binding SelectedMember}" Margin="0,0,0,12" RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}" />
-                    </Viewbox>
-                </ScrollViewer>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0"
-                              Visibility="{Binding IsChecked, ElementName=StoryTab, Converter={StaticResource BoolToVisibility}}">
-                    <views:SheetBackView DataContext="{Binding SelectedMember}" Notes="{Binding DataContext.Notes, ElementName=Root}" Margin="0,0,0,24" />
-                </ScrollViewer>
-            </Grid>
+            <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding SelectedMember}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
+                                  RollCommand="{Binding RollFromSheetCommand}" />
         </DockPanel>
     </Grid>
     </Grid>

@@ -25,6 +25,9 @@ public sealed class GameContent
     /// <summary>How the DM sets the scene's music. Added at send time.</summary>
     public required string DmAmbienceRules { get; init; }
 
+    /// <summary>How the DM gives the characters written handouts. Added at send time.</summary>
+    public required string DmHandoutRules { get; init; }
+
     /// <summary>DM guides keyed by file name (for example "combat-rules.md"), in a stable order.</summary>
     public required IReadOnlyList<KeyValuePair<string, string>> DmInstructions { get; init; }
 
@@ -61,6 +64,7 @@ public sealed class GameContent
             DmSheetRules = prompts.Single(p => p.Key == "dm-sheets.md").Value,
             DmImageRules = prompts.Single(p => p.Key == "dm-images.md").Value,
             DmAmbienceRules = prompts.Single(p => p.Key == "dm-ambience.md").Value,
+            DmHandoutRules = prompts.Single(p => p.Key == "dm-handouts.md").Value,
             DmInstructions = Group("DmInstructions"),
             SrdChapters = Group("Srd"),
             Srd2024Chapters = Group("Srd2024"),
