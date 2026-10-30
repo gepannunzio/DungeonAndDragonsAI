@@ -57,7 +57,8 @@ public static class LobbyRpc
                 "info" => Result(id, host.Info()),
                 "join" => Join(id, host.Join(body.Name, body.Code, body.Seat)),
                 "state" => await StateAsync(id, host, body, cancellationToken),
-                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false)),
+                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false, body.Whisper)),
+                "image" => Image(id, host.ImageChunk(body.Token, body.Text, body.Offset ?? 0)),
                 "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal, body.Private ?? false, body.RequestId)),
                 "leave" => Leave(id, host, body.Token),
                 "seat" => Line(id, host.ChooseSeat(body.Token, body.Seat)),
@@ -91,6 +92,9 @@ public static class LobbyRpc
 
     private static string Answered(int id, LobbyAnswer result) =>
         result.Answer is { } answer ? Result(id, new AnswerText(answer)) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string Image(int id, LobbyImageChunk? chunk) =>
+        chunk is not null ? Result(id, chunk) : Error(id, "Esa imagen ya no está en la PC del DM.");
 
     private static string Gear(int id, LobbyGear result) =>
         result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
@@ -148,7 +152,9 @@ public static class LobbyRpc
         SheetChange? Sheet = null,
         string? Square = null,
         AssistantTopic? Topic = null,
-        LevelUpChoice? LevelUp = null);
+        LevelUpChoice? LevelUp = null,
+        string? Whisper = null,
+        int? Offset = null);
 
     private sealed record AnswerText(string Answer);
 
@@ -196,6 +202,12 @@ public interface IRemoteLobby : IAsyncDisposable
 
     /// <summary>At a table a person runs, asks the DM to go up a level.</summary>
     Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default);
+
+    /// <summary>A whisper to another player's character at a table a person runs; the DM reads it too.</summary>
+    Task WhisperAsync(string token, string text, string to, CancellationToken cancellationToken = default);
+
+    /// <summary>A picture the DM shared (a file name the view gave), in pieces as the room server's frames allow; null when it is gone.</summary>
+    Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default);
 
     /// <summary>In a room, plays one of the free characters of the campaign the host opened.</summary>
     Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default);
@@ -289,6 +301,32 @@ public sealed class RelayRemoteLobby : IRemoteLobby
     public async Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "levelup", ["token"] = token, ["levelUp"] = JsonSerializer.SerializeToNode(choice, LobbyRpc.Json) },
             CallTimeout, cancellationToken);
+
+    public async Task WhisperAsync(string token, string text, string to, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text, ["whisper"] = to }, CallTimeout, cancellationToken);
+
+    public async Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default)
+    {
+        using var file = new MemoryStream();
+        while (true)
+        {
+            JsonNode? result;
+            try
+            {
+                result = await _client.CallAsync(new JsonObject { ["op"] = "image", ["token"] = token, ["text"] = key, ["offset"] = (int)file.Length },
+                    CallTimeout, cancellationToken);
+            }
+            catch (LobbyException ex) when (!ex.Gone)
+            {
+                return null;
+            }
+            var chunk = Read<LobbyImageChunk>(result);
+            var bytes = Convert.FromBase64String(chunk.Data);
+            file.Write(bytes);
+            if (bytes.Length == 0 || file.Length >= chunk.Total)
+                return file.ToArray();
+        }
+    }
 
     public async Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "seat", ["token"] = token, ["seat"] = seat }, CallTimeout, cancellationToken);

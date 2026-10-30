@@ -45,6 +45,16 @@ public sealed record TableMessage
 
     public bool DmOnly { get; init; }
 
+    /// <summary>A whisper between two players: the one who wrote it and the one it is for (characters). The DM sees it too.</summary>
+    public string? WhisperFrom { get; init; }
+
+    public string? WhisperTo { get; init; }
+
+    public bool IsWhisper => WhisperTo is not null;
+
+    /// <summary>The picture that goes with this line: a file name in the campaign's image folder ("1a2b3c.png").</summary>
+    public string? Image { get; init; }
+
     /// <summary>The change of a <see cref="TableMessageKind.Sheet"/> line.</summary>
     public SheetChange? Sheet { get; init; }
 
@@ -64,5 +74,7 @@ public sealed record TableMessage
 
     /// <summary>Whether a player whose character is <paramref name="seat"/> sees this line.</summary>
     public bool IsSeenBy(string? seat) =>
-        !DmOnly && (Channel is null || (seat is not null && string.Equals(Channel, seat, StringComparison.OrdinalIgnoreCase)));
+        !DmOnly && (IsWhisper
+            ? seat is not null && (string.Equals(WhisperFrom, seat, StringComparison.OrdinalIgnoreCase) || string.Equals(WhisperTo, seat, StringComparison.OrdinalIgnoreCase))
+            : Channel is null || (seat is not null && string.Equals(Channel, seat, StringComparison.OrdinalIgnoreCase)));
 }

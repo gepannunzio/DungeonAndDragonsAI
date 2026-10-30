@@ -170,6 +170,39 @@ public class HumanDmAssistantTests
     }
 
     [Fact]
+    public async Task A_drawn_picture_goes_to_the_chat_and_the_story_as_a_picture()
+    {
+        var (table, host, ana, _, campaign, claude) = await Seated();
+        claude.Reply = "A ruined temple at dusk, fantasy illustration";
+        table.SelectedTopic = table.AssistantTopics.Single(t => t.Topic == AssistantTopic.Image);
+        table.Question = "El templo en ruinas";
+        await table.AskCommand.ExecuteAsync(null);
+        // This PC has no image engine in the test: the picture is put where the engine would leave it.
+        var key = Guid.NewGuid().ToString("N") + ".png";
+        var path = Path.Combine(Path.GetTempPath(), key);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        table.Image = ChatImageViewModel.ForFile(path, "El templo en ruinas");
+
+        table.UseAnswerCommand.Execute(null);
+        Assert.True(table.HasAttachedImage);
+        Assert.Equal("El templo en ruinas", table.Input);
+        table.SendCommand.Execute(null);
+        var sent = campaign.Table.Last();
+        Assert.Equal(key, sent.Image);
+        Assert.Equal(path, table.Entries.Last().Image!.ImagePath);
+        Assert.Contains(host.View(ana)!.Entries, e => e.Image == key);
+
+        table.HandoutTitle = "El templo";
+        table.HandOutCommand.Execute(null);
+        var handout = table.Party.Single(p => p.Name == "Lira").Handouts.Last();
+        Assert.Equal(key, handout.Image);
+        Assert.Equal(path, handout.ImagePath);
+        Assert.Equal("El templo en ruinas", handout.Text);
+        Assert.Equal(key, host.View(ana)!.Sheet!.Handouts!.Last().Image);
+        File.Delete(path);
+    }
+
+    [Fact]
     public void Going_up_a_level_adds_hit_points_features_and_the_improvement()
     {
         var bram = CharacterTests.Bram() with { Experience = 14_000, Features = Srd5e.DefaultFeatures("human", "fighter", 5) };

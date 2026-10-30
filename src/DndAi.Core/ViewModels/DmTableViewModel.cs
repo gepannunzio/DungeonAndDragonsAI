@@ -10,15 +10,21 @@ using DndAi.Core.Lobby;
 
 namespace DndAi.Core.ViewModels;
 
-/// <summary>One conversation at the table: the open one with the whole party, or the DM's private one with a character.</summary>
-public sealed partial class TableChannelViewModel(string? seat, string name) : ObservableObject
+/// <summary>
+/// One conversation at the table: the open one with the whole party, the DM's private one with a character, or the players'
+/// whispers to each other, which the DM reads but does not write in.
+/// </summary>
+public sealed partial class TableChannelViewModel(string? seat, string name, bool whispers = false) : ObservableObject
 {
+    /// <summary>The players' whispers to each other.</summary>
+    public bool IsWhispers { get; } = whispers;
+
     /// <summary>The character whose private channel this is; null for the whole party.</summary>
     public string? Seat { get; } = seat;
 
     public string Name { get; } = name;
 
-    public bool IsPublic => Seat is null;
+    public bool IsPublic => Seat is null && !IsWhispers;
 
     /// <summary>Lines that came in while the DM looked at another channel.</summary>
     [ObservableProperty]
@@ -27,8 +33,9 @@ public sealed partial class TableChannelViewModel(string? seat, string name) : O
 
     public bool HasUnread => Unread > 0;
 
-    public bool Shows(TableMessage message) => Seat is null
-        ? message.Channel is null
+    public bool Shows(TableMessage message) => IsWhispers ? message.IsWhisper
+        : message.IsWhisper ? false
+        : Seat is null ? message.Channel is null
         : string.Equals(message.Channel, Seat, StringComparison.OrdinalIgnoreCase);
 
     public override string ToString() => Name;
@@ -95,6 +102,7 @@ public sealed partial class DmTableViewModel : ObservableObject
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
+        Channels.Add(new TableChannelViewModel(null, "Susurros", whispers: true));
         _selectedChannel = Channels[0];
         _selectedAsk = RollAsk.All[0];
         ShowChannel();
@@ -169,14 +177,16 @@ public sealed partial class DmTableViewModel : ObservableObject
             Entries.Add(ToEntry(message));
     }
 
-    public static ChatEntry ToEntry(TableMessage message) =>
+    public ChatEntry ToEntry(TableMessage message) =>
         new(message.FromDm ? ChatAuthor.DungeonMaster : message.IsNote ? ChatAuthor.System : ChatAuthor.Player, message.Text)
         {
             Speaker = message.IsNote ? null : message.Speaker,
-            Tag = message.DmOnly ? "oculta" : message.Channel is not null ? "privado" : null,
+            Tag = message.DmOnly ? "oculta" : message.IsWhisper ? $"susurro a {message.WhisperTo}" : message.Channel is not null ? "privado" : null,
+            Image = message.Image is { } image ? ChatImageViewModel.ForFile(System.IO.Path.Combine(_images.Folder, image), message.Text) : null,
         };
 
-    public string InputPrompt => SelectedChannel.IsPublic ? "A toda la mesa" : $"Solo a {SelectedChannel.Name}";
+    public string InputPrompt => SelectedChannel.IsWhispers ? "Los susurros son entre jugadores: para escribir, elegí otro canal"
+        : SelectedChannel.IsPublic ? "A toda la mesa" : $"Solo a {SelectedChannel.Name}";
 
     public string DiceHint => HiddenRoll
         ? "Tirada oculta: solo la ves vos."
@@ -194,14 +204,30 @@ public sealed partial class DmTableViewModel : ObservableObject
     [ObservableProperty]
     private string? _status;
 
-    private bool CanSend() => !string.IsNullOrWhiteSpace(Input);
+    private bool CanSend() => !SelectedChannel.IsWhispers && (!string.IsNullOrWhiteSpace(Input) || AttachedImage is not null);
+
+    /// <summary>A picture Claude drew, to go with the DM's next message.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAttachedImage))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private ChatImageViewModel? _attachedImage;
+
+    public bool HasAttachedImage => AttachedImage is not null;
+
+    [RelayCommand]
+    private void DropImage() => AttachedImage = null;
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private void Send()
     {
         var text = Input.Replace("\r\n", "\n").Trim();
+        var image = AttachedImage is { ImagePath: { } path } ? System.IO.Path.GetFileName(path) : null;
         Input = "";
-        Post(new TableMessage { Speaker = LobbyHost.DmSpeaker, Text = text, FromDm = true, Channel = SelectedChannel.Seat });
+        AttachedImage = null;
+        Post(new TableMessage
+        {
+            Speaker = LobbyHost.DmSpeaker, Text = text.Length > 0 ? text : "🖼", FromDm = true, Channel = SelectedChannel.Seat, Image = image,
+        });
     }
 
     private void OnDmRolled(DiceRoll roll, string? label)
@@ -318,6 +344,8 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// <summary>A handout goes in the story tab of every sheet it is for.</summary>
     private void File(Handout handout)
     {
+        if (handout.Image is { } image)
+            handout = handout with { ImagePath = System.IO.Path.Combine(_images.Folder, image) };
         foreach (var sheet in Party.Where(p => handout.IsFor(p.Character)))
             sheet.AddHandout(handout);
     }
@@ -591,6 +619,20 @@ public sealed partial class DmTableViewModel : ObservableObject
     {
         if (!HasAnswer)
             return;
+        // A picture goes with the message as the picture, with what the DM asked for as its text.
+        if (_answered == AssistantTopic.Image)
+        {
+            if (Image is not { HasImage: true } drawn)
+            {
+                AssistantStatus = "La imagen todavía no está: esperá a que termine de dibujarse.";
+                return;
+            }
+            AttachedImage = drawn;
+            if (string.IsNullOrWhiteSpace(Input))
+                Input = Question.Trim();
+            IsAssistantOpen = false;
+            return;
+        }
         Input = string.IsNullOrWhiteSpace(Input) ? Answer! : Input.TrimEnd() + "\n\n" + Answer;
         IsAssistantOpen = false;
     }
@@ -605,12 +647,25 @@ public sealed partial class DmTableViewModel : ObservableObject
         if (!HasAnswer)
             return;
         var title = HandoutTitle.Trim() is { Length: > 0 } t ? t : "Del DM";
+        string? image = null;
+        var text = Answer!;
+        if (_answered == AssistantTopic.Image)
+        {
+            if (Image is not { ImagePath: { } path })
+            {
+                AssistantStatus = "La imagen todavía no está: esperá a que termine de dibujarse.";
+                return;
+            }
+            // The picture is what is handed out; the DM's words describe it.
+            image = System.IO.Path.GetFileName(path);
+            text = Question.Trim();
+        }
         var handout = new Handout(title.Length > Handout.MaxTitle ? title[..Handout.MaxTitle] : title,
-            Answer!.Length > Handout.MaxText ? Answer[..Handout.MaxText] : Answer, null);
+            text.Length > Handout.MaxText ? text[..Handout.MaxText] : text, null) { Image = image };
         File(handout);
         Post(new TableMessage
         {
-            Speaker = "", Kind = TableMessageKind.Note, Handout = handout,
+            Speaker = "", Kind = TableMessageKind.Note, Handout = handout, Image = image,
             Text = _answered == AssistantTopic.Summary ? $"📜 {handout.Title}:\n{handout.Text}" : $"📜 El DM reparte «{handout.Title}». Está en la pestaña Historia de cada hoja.",
         });
         AssistantStatus = "Listo: está en la pestaña Historia de cada hoja.";
@@ -704,7 +759,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             return;
         var entries = Campaign.Table.Where(m => !m.DmOnly).TakeLast(LobbySnapshot.MaxEntries).Select(m => new LobbyEntry(
             m.FromDm ? "dm" : m.IsNote ? "system" : "player", m.Text,
-            m.IsNote ? null : m.Speaker, m.Channel)).ToList();
+            m.IsNote ? null : m.Speaker, m.Channel, m.WhisperFrom, m.WhisperTo, m.Image)).ToList();
         var sheets = new Dictionary<string, LobbySheet>(StringComparer.OrdinalIgnoreCase);
         var characters = new Dictionary<string, Character>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
@@ -724,6 +779,8 @@ public sealed partial class DmTableViewModel : ObservableObject
         _roomHost = Lobby?.Host is { IsRoom: true, IsOpen: true } host ? host : null;
         if (_roomHost is null)
             return;
+        // The pictures the DM shares reach the joined players from this campaign's folder.
+        _roomHost.ImageFolder = () => _images.Folder;
         // The DM plays no character: there is no seat to pick for the host.
         Lobby!.UseSeats([], null);
         var level = Party.Where(p => !p.IsCompanion).Select(p => p.Character.Level).DefaultIfEmpty(Campaign.Settings.StartingLevel).Max();

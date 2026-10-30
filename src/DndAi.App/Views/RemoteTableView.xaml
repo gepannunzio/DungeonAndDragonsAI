@@ -5,6 +5,31 @@
              xmlns:views="clr-namespace:DndAi.App.Views"
              x:Name="Root">
     <!-- A friend's table, joined from this app. DataContext is a RemoteTableViewModel. -->
+    <UserControl.Resources>
+        <Style x:Key="ChannelTab" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlRadius}" Padding="12,6">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PaperBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PaperBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid>
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -15,6 +40,14 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Salir de la mesa" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="16,0,0,0"
                         VerticalAlignment="Bottom" Command="{Binding LeaveCommand}" ToolTip="Tu personaje vuelve al anfitrión" />
+                <!-- At a table a person runs: the board and Claude's help open over the chat, as in the DM's app -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom"
+                            Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="🗺 Tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" Command="{Binding ToggleBoardCommand}"
+                            Visibility="{Binding HasBoard, Converter={StaticResource BoolToVisibility}}" ToolTip="El tablero que mostró el DM, en grande" />
+                    <Button Content="🤖 Claude" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" Command="{Binding ToggleClaudeCommand}"
+                            ToolTip="Preguntale reglas o cómo jugaría tu personaje; la respuesta la ves solo vos" />
+                </StackPanel>
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                     <TextBlock Text="{Binding Players, StringFormat='En la mesa: {0}'}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
@@ -22,16 +55,35 @@
             </DockPanel>
         </Border>
 
-        <!-- The host's combat board: this player drags their own character on its turn -->
-        <views:CombatBoardView DockPanel.Dock="Top" DataContext="{Binding Board}" />
+        <!-- The host's combat board: this player drags their own character on its turn. At a table a person runs it opens with «Tablero». -->
+        <views:CombatBoardView DockPanel.Dock="Top" DataContext="{Binding Board}"
+                               Visibility="{Binding DataContext.IsHumanDm, ElementName=Root, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+
+        <!-- At a table a person runs: the table, the private channel with the DM, and whispers with each player -->
+        <ListBox DockPanel.Dock="Top" ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}" ItemContainerStyle="{StaticResource ChannelTab}"
+                 Background="Transparent" BorderThickness="0" Margin="0,0,0,14" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 Visibility="{Binding HasChannels, Converter={StaticResource BoolToVisibility}}">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="8" Padding="6,0" Margin="6,0,0,0"
+                                Visibility="{Binding HasUnread, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding Unread}" FontSize="11" Foreground="{DynamicResource WindowBackground}" />
+                        </Border>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
 
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <!-- At a table a person runs: the next lines and rolls can go only to the DM -->
-                <CheckBox DockPanel.Dock="Right" Content="🔒 Solo al DM" IsChecked="{Binding ToDm}" Foreground="{DynamicResource TextBrush}"
-                          ToolTip="Tus mensajes y tiradas los ve solo el DM, hasta que lo destildes"
-                          Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
             </DockPanel>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
@@ -106,6 +158,14 @@
                                              IsDocumentEnabled="False" Background="Transparent" BorderThickness="0" Padding="0"
                                              FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
                                              SelectionBrush="{DynamicResource AccentBrush}" />
+                                <!-- A picture the DM shared -->
+                                <StackPanel DataContext="{Binding Image}" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                            Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                                    <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="440" MaxWidth="780" Stretch="Uniform"
+                                           HorizontalAlignment="Left" Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
+                                               Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                                </StackPanel>
                                 <Button x:Name="Listen" Content="🔊 Escuchar" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
                                         Padding="8,2" FontSize="12" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="Que el DM lo lea en voz alta"
                                         Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}" />
@@ -201,18 +261,8 @@
                                    Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                         <Border Height="14" />
                     </StackPanel>
-                    <TextBlock Text="PREGUNTALE A CLAUDE" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                    <ComboBox ItemsSource="{Binding PlayerTopics}" SelectedItem="{Binding SelectedPlayerTopic}" DisplayMemberPath="Name" Margin="0,0,0,6" />
-                    <TextBox Text="{Binding PlayerQuestion, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48"
-                             MaxHeight="140" VerticalScrollBarVisibility="Auto" ToolTip="{Binding PlayerQuestionHint}" />
-                    <TextBlock Text="{Binding PlayerQuestionHint}" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,6" />
-                    <Button Content="Preguntar" Style="{StaticResource PrimaryButton}" Padding="14,6" HorizontalAlignment="Left" Command="{Binding AskClaudeCommand}"
-                            ToolTip="Claude contesta en la PC del DM; la respuesta la ves solo vos" />
-                    <TextBlock Text="{Binding ClaudeStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,6,0,0"
-                               Visibility="{Binding ClaudeStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                    <TextBox Text="{Binding PlayerAnswer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
-                             Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0"
-                             Visibility="{Binding HasPlayerAnswer, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
+                               Text="Para preguntarle a Claude reglas o cómo jugaría tu personaje, tocá «🤖 Claude» arriba." />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
@@ -234,6 +284,77 @@
             </DockPanel>
             <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding Sheet}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
                                   RollCommand="{Binding RollFromSheetCommand}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- The board the DM showed, big, with every token under it -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding IsBoardOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="36,22,36,20">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding ToggleBoardCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <TextBlock Text="En tu turno arrastrás tu ficha: tu velocidad, el terreno difícil y el agua cuestan el doble, y las paredes y los enemigos cortan el paso."
+                           Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="190" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding BoardRows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlRadius}" Padding="10,6"
+                                    Margin="0,0,8,8" Width="230">
+                                <StackPanel>
+                                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}">
+                                        <Run Text="{Binding Marker, Mode=OneWay}" /> <Run Text="{Binding Name, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Stats}" Style="{StaticResource MutedText}" FontSize="12" />
+                                    <TextBlock Text="{Binding Conditions}" Foreground="{DynamicResource NoticeBrush}" FontSize="12" TextWrapping="Wrap"
+                                               Visibility="{Binding HasConditions, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <views:CombatBoardView DataContext="{Binding Board}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- Claude's help over the chat: only this player reads the answer until they use it -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding IsClaudeOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="36,22,36,20">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding ToggleClaudeCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <TextBlock Text="Claude te ayuda con las reglas y con tu personaje. Contesta en la PC del DM y lo que dice lo ves solo vos: el DM tiene la última palabra."
+                           Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Top">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Preguntar" Style="{StaticResource PrimaryButton}" Padding="20,8" Margin="10,0,0,0"
+                            Command="{Binding AskClaudeCommand}" VerticalAlignment="Bottom" />
+                    <ComboBox DockPanel.Dock="Left" Width="230" Margin="0,0,10,0" ItemsSource="{Binding PlayerTopics}" SelectedItem="{Binding SelectedPlayerTopic}"
+                              DisplayMemberPath="Name" VerticalAlignment="Top" />
+                    <TextBox Text="{Binding PlayerQuestion, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160"
+                             MaxLength="1000" VerticalScrollBarVisibility="Auto" ToolTip="{Binding PlayerQuestionHint}" />
+                </DockPanel>
+                <TextBlock Text="{Binding PlayerQuestionHint}" Style="{StaticResource MutedText}" FontSize="12" Margin="240,4,0,0" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ClaudeStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,8,0,0"
+                           Visibility="{Binding ClaudeStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="{Binding HasPlayerAnswer, Converter={StaticResource BoolToVisibility}}">
+                <Button Content="Pasarlo a mi mensaje" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left" Command="{Binding UsePlayerAnswerCommand}"
+                        ToolTip="Lo copia en tu mensaje, para cambiarlo y mandarlo al canal que quieras" />
+            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
+                <TextBox Text="{Binding PlayerAnswer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                         FontFamily="{DynamicResource ChatFont}" FontSize="17" Foreground="{DynamicResource TextBrush}"
+                         Visibility="{Binding HasPlayerAnswer, Converter={StaticResource BoolToVisibility}}" />
+            </ScrollViewer>
         </DockPanel>
     </Grid>
 

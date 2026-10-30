@@ -99,6 +99,9 @@
                         <DataTrigger Binding="{Binding IsPublic}" Value="True">
                             <Setter TargetName="Icon" Property="Text" Value="🎭 " />
                         </DataTrigger>
+                        <DataTrigger Binding="{Binding IsWhispers}" Value="True">
+                            <Setter TargetName="Icon" Property="Text" Value="🤫 " />
+                        </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
             </ListBox.ItemTemplate>
@@ -107,6 +110,14 @@
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />
+            <!-- A picture Claude drew, going with this message -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasAttachedImage, Converter={StaticResource BoolToVisibility}}">
+                <Image DockPanel.Dock="Left" Source="{Binding AttachedImage.ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="90" MaxWidth="160" Stretch="Uniform" />
+                <Button DockPanel.Dock="Left" Content="✕ Sacar la imagen" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="10,0,0,0"
+                        VerticalAlignment="Center" Command="{Binding DropImageCommand}" />
+                <TextBlock Text="La imagen va con tu próximo mensaje, al canal que tenés abierto." Style="{StaticResource MutedText}" FontSize="12"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+            </DockPanel>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
@@ -122,7 +133,7 @@
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,12"
-                           Text="Escribí la escena para arrancar. Lo que mandás en «Mesa» lo lee todo el grupo; en la pestaña de un personaje, solo su jugador." />
+                           Text="Escribí la escena para arrancar. Lo que mandás en «Mesa» lo lee todo el grupo; en la pestaña de un personaje, solo su jugador. En «Susurros» leés lo que los jugadores se dicen entre ellos." />
                 <ItemsControl ItemsSource="{Binding Entries}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -138,6 +149,14 @@
                                                  IsDocumentEnabled="False" Background="Transparent" BorderThickness="0" Padding="0"
                                                  FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
                                                  SelectionBrush="{DynamicResource AccentBrush}" />
+                                    <!-- A picture the DM shared -->
+                                    <StackPanel DataContext="{Binding Image}" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                                Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                                        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="440" MaxWidth="780" Stretch="Uniform"
+                                               HorizontalAlignment="Left" Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
+                                                   Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <DataTemplate.Triggers>

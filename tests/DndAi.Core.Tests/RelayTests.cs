@@ -498,6 +498,28 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 
+    public Task WhisperAsync(string token, string text, string to, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.Say(token, text, whisperTo: to);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default)
+    {
+        Check();
+        // In pieces, as the room server carries them.
+        using var file = new MemoryStream();
+        while (Host.ImageChunk(token, key, (int)file.Length) is { } chunk)
+        {
+            var bytes = Convert.FromBase64String(chunk.Data);
+            file.Write(bytes);
+            if (bytes.Length == 0 || file.Length >= chunk.Total)
+                return Task.FromResult<byte[]?>(file.ToArray());
+        }
+        return Task.FromResult<byte[]?>(null);
+    }
+
     public Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default)
     {
         Check();

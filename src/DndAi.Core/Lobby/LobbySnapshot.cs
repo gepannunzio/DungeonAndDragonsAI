@@ -9,7 +9,14 @@ namespace DndAi.Core.Lobby;
 /// <see cref="Speaker"/> says who wrote it and <see cref="Channel"/> names the character whose private channel with the DM it
 /// is in (null for everyone).
 /// </summary>
-public sealed record LobbyEntry(string Author, string Text, string? Speaker = null, string? Channel = null);
+public sealed record LobbyEntry(string Author, string Text, string? Speaker = null, string? Channel = null, string? WhisperFrom = null,
+    string? WhisperTo = null, string? Image = null)
+{
+    /// <summary>Whether the player with <paramref name="seat"/> reads it at a table a person runs: the open channel, their own private one, their whispers.</summary>
+    public bool IsSeenBy(string? seat) => WhisperTo is not null
+        ? seat is not null && (string.Equals(WhisperFrom, seat, StringComparison.OrdinalIgnoreCase) || string.Equals(WhisperTo, seat, StringComparison.OrdinalIgnoreCase))
+        : Channel is null || (seat is not null && string.Equals(Channel, seat, StringComparison.OrdinalIgnoreCase));
+}
 
 /// <summary>
 /// What the host's chat shows right now, published to every participant. <see cref="Characters"/> are the same sheets as
@@ -125,7 +132,11 @@ public sealed record LobbyView(
     LobbyAmbience? Ambience = null,
     bool HumanDm = false,
     IReadOnlyList<LobbyRollRequest>? RollRequests = null,
-    Campaigns.RulesEdition? Edition = null);
+    Campaigns.RulesEdition? Edition = null,
+    IReadOnlyList<string>? WhisperTargets = null);
+
+/// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
+public sealed record LobbyImageChunk(string Data, int Total);
 
 /// <summary>The scene's mood on the wire, with its Spanish name and a YouTube search, so the page needs no list of its own.</summary>
 public sealed record LobbyAmbience(string Mood, string Name, string? YouTube)

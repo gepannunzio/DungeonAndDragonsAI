@@ -408,7 +408,8 @@ public sealed class LobbyHost
     /// Queues what a participant tells the DM. It goes out with the next turn. At a table a person runs it goes to the table
     /// at once: to everyone, or only to the DM when <paramref name="toDm"/>.
     /// </summary>
-    public LobbyResult Say(string? token, string? text, bool toDm = false)
+    /// <param name="whisperTo">At a table a person runs, another player's character to whisper to; the DM reads it too.</param>
+    public LobbyResult Say(string? token, string? text, bool toDm = false, string? whisperTo = null)
     {
         lock (_gate)
         {
@@ -418,7 +419,7 @@ public sealed class LobbyHost
                 return new(false, waiting);
             if (IsHumanDmLocked)
             {
-                if (SayToTable(participant, text, toDm) is { Ok: false } refused)
+                if (SayToTable(participant, text, toDm, whisperTo) is { Ok: false } refused)
                     return refused;
             }
             else if (QueueForDm(participant, text) is { Ok: false } refusedForDm)
@@ -606,7 +607,7 @@ public sealed class LobbyHost
             players.Insert(0, IsHumanDmLocked ? "Anfitrión (DM)" : hostSeats.Count == 0 ? "Anfitrión" : $"Anfitrión ({string.Join(", ", hostSeats)})");
             var human = IsHumanDmLocked;
             // At a table a person runs, each player reads the open channel and their own private one with the DM.
-            var entries = human ? _snapshot.Entries.Where(e => e.Channel is null || SameSeat(e.Channel, participant.Seat)).ToList() : _snapshot.Entries;
+            var entries = human ? _snapshot.Entries.Where(e => e.IsSeenBy(participant.Seat)).ToList() : _snapshot.Entries;
             var queued = _queue.Select(q => new LobbyQueued(Speaker(q.From), q.Text))
                 .Concat(_pendingRolls.Select(r => new LobbyQueued(Speaker(r.From), r.Line))).ToList();
             var mustCreate = MustCreate(participant);
@@ -619,7 +620,8 @@ public sealed class LobbyHost
                 IsRoom ? _stage : null, mustCreate ? _settings! with { Premise = "" } : null, mustCreate, participant.Submitted,
                 freeSeats is { Count: > 0 } ? freeSeats : null, mustCreate && Generator is not null, _snapshot.Ambience,
                 human, human ? _requests.Where(r => SameSeat(r.Seat, participant.Seat)).ToList() : null,
-                human ? _settings!.Edition : null);
+                human ? _settings!.Edition : null,
+                human ? WhisperTargets(participant) : null);
         }
     }
 
@@ -1020,8 +1022,20 @@ public sealed class LobbyHost
 
     private bool IsHumanDmLocked => _stage == LobbyStage.Playing && _settings?.Dm == DmKind.Human;
 
-    private LobbyResult SayToTable(Participant participant, string? text, bool toDm)
+    /// <summary>The other players' characters a participant can whisper to: those seated now.</summary>
+    private List<string> WhisperTargets(Participant participant) => participant.Seat is null ? []
+        : _participants.Where(p => p != participant && p.Seat is not null && !SameSeat(p.Seat, participant.Seat)).Select(p => p.Seat!)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    private LobbyResult SayToTable(Participant participant, string? text, bool toDm, string? whisperTo)
     {
+        string? to = null;
+        if (whisperTo is not null)
+        {
+            to = WhisperTargets(participant).FirstOrDefault(s => SameSeat(s, whisperTo));
+            if (to is null)
+                return new(false, $"{whisperTo} no está en la mesa ahora: no le podés susurrar.");
+        }
         var clean = (text ?? "").Replace("\r\n", "\n").Trim();
         if (clean.Length == 0)
             return new(false, "El mensaje está vacío.");
@@ -1034,7 +1048,9 @@ public sealed class LobbyHost
             return new(false, verdict.Notice);
         if (_events.Count(e => e.Speaker == Speaker(participant)) >= MaxWaitingLines)
             return new(false, "Esperá un momento: tus mensajes todavía no llegaron a la mesa.");
-        _events.Add(new TableMessage { Speaker = Speaker(participant), Text = clean, Channel = toDm ? participant.Seat : null });
+        _events.Add(to is not null
+            ? new TableMessage { Speaker = Speaker(participant), Text = clean, WhisperFrom = participant.Seat, WhisperTo = to }
+            : new TableMessage { Speaker = Speaker(participant), Text = clean, Channel = toDm ? participant.Seat : null });
         Bump();
         return new(true);
     }
@@ -1203,7 +1219,7 @@ public sealed class LobbyHost
             participant.Questions++;
             ask = assistant;
             // Only what this player sees at the table: the open channel and their own private one.
-            var seen = _snapshot.Entries.Where(e => e.Channel is null || SameSeat(e.Channel, participant.Seat))
+            var seen = _snapshot.Entries.Where(e => e.IsSeenBy(participant.Seat))
                 .Select(e => (e.Speaker ?? (e.Author == "dm" ? DmSpeaker : ""), e.Text));
             var character = participant.Seat is { } seat && _snapshot.Characters?.TryGetValue(seat, out var c) == true ? c : null;
             request = new AssistantRequest(topic, text, _settings!.Edition, AssistantPrompt.Scene(seen), character);
@@ -1224,6 +1240,51 @@ public sealed class LobbyHost
         {
             lock (_gate)
                 participant.Asking = false;
+        }
+    }
+
+    /// <summary>The folder of the open campaign's pictures, at a table a person runs; null without one.</summary>
+    public Func<string?>? ImageFolder { get; set; }
+
+    /// <summary>A file name of a picture, as the DM's app saves them.</summary>
+    private static readonly Regex ImageKey = new(@"^[A-Za-z0-9_-]{1,80}\.png$", RegexOptions.Compiled);
+
+    /// <summary>The room server's frames take about 1 MB: pictures go in pieces under that, as base64.</summary>
+    public const int ImageChunkBytes = 300_000;
+
+    /// <summary>
+    /// A piece of a picture the DM shared, for a participant who sees it (in a line they read or a handout on their sheet).
+    /// Null for a name that is not a picture of this table.
+    /// </summary>
+    public LobbyImageChunk? ImageChunk(string? token, string? key, int offset)
+    {
+        string? folder;
+        lock (_gate)
+        {
+            if (Find(token) is not { } participant || key is null || !ImageKey.IsMatch(key) || offset < 0)
+                return null;
+            var seat = participant.Seat;
+            var shared = _snapshot.Entries.Any(e => e.Image == key && e.IsSeenBy(seat))
+                || (seat is not null && _snapshot.Sheets.TryGetValue(seat, out var sheet) && sheet.Handouts?.Any(h => h.Image == key) == true);
+            if (!shared)
+                return null;
+            folder = ImageFolder?.Invoke();
+        }
+        if (folder is null)
+            return null;
+        try
+        {
+            using var file = File.OpenRead(Path.Combine(folder, key));
+            if (offset > file.Length)
+                return null;
+            file.Seek(offset, SeekOrigin.Begin);
+            var buffer = new byte[(int)Math.Min(ImageChunkBytes, file.Length - offset)];
+            file.ReadExactly(buffer);
+            return new LobbyImageChunk(Convert.ToBase64String(buffer), (int)file.Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

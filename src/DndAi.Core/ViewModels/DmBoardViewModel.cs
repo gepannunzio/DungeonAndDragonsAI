@@ -108,12 +108,13 @@ public sealed partial class DmBoardViewModel : ObservableObject
 
     public bool HasTokens => TokenRows.Count > 0;
 
-    private static BoardTokenRow Row(BoardToken t, BoardState state)
+    /// <param name="hideHitPoints">For the players: a creature's hit points and armor are the DM's to know.</param>
+    public static BoardTokenRow Row(BoardToken t, BoardState state, bool hideHitPoints = false)
     {
         var stats = new List<string>();
-        if (t.HitPoints is { } hp)
+        if (t.HitPoints is { } hp && !hideHitPoints)
             stats.Add(t.MaxHitPoints is { } max ? $"PV {hp}/{max}" : $"PV {hp}");
-        if (t.ArmorClass is { } ac)
+        if (t.ArmorClass is { } ac && !hideHitPoints)
             stats.Add($"CA {ac}");
         if (t.Initiative is { } init)
             stats.Add($"Inic. {init}");

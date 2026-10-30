@@ -41,8 +41,13 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
         NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
         Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null, AmbienceViewModel? ambience = null,
-        SheetZoomViewModel? sheetZoom = null)
+        SheetZoomViewModel? sheetZoom = null, string? imageFolder = null)
     {
+        _imageFolder = imageFolder ?? DefaultImageFolder;
+        _tableChannel = new RemoteChannelViewModel(RemoteChannelKind.Table, "Mesa");
+        _dmChannel = new RemoteChannelViewModel(RemoteChannelKind.Dm, "DM (privado)");
+        Channels.Add(_tableChannel);
+        _selectedChannel = _tableChannel;
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
@@ -337,7 +342,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     private bool _isSheetOpen;
 
     public string InputPrompt => IsHumanDm
-        ? (ToDm ? "Solo al DM" : "A toda la mesa")
+        ? SelectedChannel.Kind switch
+        {
+            RemoteChannelKind.Dm => "Solo al DM",
+            RemoteChannelKind.Whisper => $"Susurro a {SelectedChannel.With} (el DM también lo lee)",
+            _ => "A toda la mesa",
+        }
         : Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
 
     /// <summary>A person runs this table: lines and rolls reach it at once, and can go only to the DM.</summary>
@@ -350,6 +360,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     {
         Board.CommitMove = value ? MoveOnHostAsync : null;
         AskClaudeCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(HasChannels));
     }
 
     private async Task<string?> MoveOnHostAsync(Combat.BoardToken token, Combat.GridPos target)
@@ -495,10 +506,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         }
     }
 
-    /// <summary>At a table a person runs, this player's next lines and rolls go only to the DM.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
-    private bool _toDm;
+    /// <summary>At a table a person runs, this player's next lines and rolls go only to the DM: the DM's channel is open.</summary>
+    public bool ToDm
+    {
+        get => SelectedChannel.Kind == RemoteChannelKind.Dm;
+        set => SelectedChannel = value ? _dmChannel : _tableChannel;
+    }
 
     public string DiceHint => !IsHumanDm
         ? "Los dados los tira la PC del anfitrión y todos ven el resultado, para que nadie haga trampa. Tus tiradas van con tu próximo mensaje; si no tenés nada que agregar, tocá Enviar."
@@ -626,36 +639,14 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         RollFeed.Show(view.Rolls);
         IsHumanDm = view.HumanDm;
         _edition = view.Edition ?? RulesEdition.Classic2014;
+        UpdateChannels(view);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
         UpdateRequests(view.RollRequests);
-        Sheet?.SetHandouts(view.Sheet?.Handouts);
+        SetHandouts(view.Sheet?.Handouts);
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");
-    }
-
-    private void UpdateEntries(IReadOnlyList<LobbyEntry> entries, bool speak)
-    {
-        var next = entries.Select(e => new ChatEntry(e.Author switch
-        {
-            "dm" => ChatAuthor.DungeonMaster,
-            "player" => ChatAuthor.Player,
-            _ => ChatAuthor.System,
-        }, e.Text) { Speaker = e.Speaker, Tag = e.Channel is null ? null : "privado" }).ToList();
-        // Usually lines are only added; when the host's view moved on (older lines dropped), start over.
-        var grows = next.Count >= Entries.Count && Entries.Select((e, i) => e == next[i]).All(same => same);
-        if (!grows)
-        {
-            Entries.Clear();
-            speak = false;
-        }
-        foreach (var entry in next.Skip(Entries.Count))
-        {
-            Entries.Add(entry);
-            if (speak && entry.Author == ChatAuthor.DungeonMaster)
-                _ = Narrator.ReadNewAsync(entry.Text);
-        }
     }
 
     private void UpdateBoard(LobbyBoard? board)
@@ -665,6 +656,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             return;
         _boardKey = key;
         Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
+        UpdateBoardRows(board);
     }
 
     private void UpdateSheet(Character? character)
@@ -689,7 +681,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            await _lobby.SayAsync(_token, Input.Trim(), IsHumanDm && ToDm, _stop.Token);
+            if (IsHumanDm && SelectedChannel is { Kind: RemoteChannelKind.Whisper, With: { } to })
+                await _lobby.WhisperAsync(_token, Input.Trim(), to, _stop.Token);
+            else
+                await _lobby.SayAsync(_token, Input.Trim(), IsHumanDm && ToDm, _stop.Token);
             Input = "";
         }
         catch (LobbyException ex)

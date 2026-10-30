@@ -270,6 +270,77 @@ public class HumanDmTests
     }
 
     [Fact]
+    public async Task Players_whisper_to_each_other_and_the_dm_reads_it()
+    {
+        var (table, host, ana, leo, _) = await Seated();
+        var lobby = new FakeRemoteLobby(host);
+        var remote = new RemoteTableViewModel(lobby, ana, await lobby.StateAsync(ana, null), _ => Task.FromResult<IRemoteLobby>(lobby),
+            delay: (_, _) => Task.CompletedTask, trayDelay: _ => Task.CompletedTask);
+        Assert.True(remote.HasChannels);
+        Assert.Equal(["Mesa", "DM (privado)", "🤫 Bram"], remote.Channels.Select(c => c.Name));
+
+        remote.SelectedChannel = remote.Channels.Single(c => c.With == "Bram");
+        Assert.Contains("Susurro a Bram", remote.InputPrompt);
+        remote.Input = "Distraelo, yo agarro la llave.";
+        await remote.SendCommand.ExecuteAsync(null);
+        var whisper = table.Campaign.Table.Last();
+        Assert.Equal("Lira", whisper.WhisperFrom);
+        Assert.Equal("Bram", whisper.WhisperTo);
+
+        // The DM reads it in «Susurros», not in «Mesa».
+        var whispers = table.Channels.Single(c => c.IsWhispers);
+        Assert.Equal(1, whispers.Unread);
+        Assert.DoesNotContain(table.Entries, e => e.Text.Contains("llave"));
+        table.SelectedChannel = whispers;
+        Assert.Contains(table.Entries, e => e.Text.Contains("llave") && e.Tag == "susurro a Bram");
+        Assert.False(table.SendCommand.CanExecute(null));
+
+        // Bram reads it; nobody else does.
+        Assert.Contains(host.View(leo)!.Entries, e => e.Text.Contains("llave"));
+        var cleo = host.Join("Cleo", Code, null).Token!;
+        Assert.DoesNotContain(host.View(cleo)!.Entries, e => e.Text.Contains("llave"));
+        Assert.False(host.Say(cleo, "Te escucho", whisperTo: "Lira").Ok);
+
+        // The player's own channels: the DM's private line goes in «DM (privado)» and counts as unread.
+        remote.SelectedChannel = remote.Channels[0];
+        table.SelectedChannel = table.Channels.Single(c => c.Seat == "Lira");
+        table.Input = "Ves algo brillar bajo la mesa.";
+        table.SendCommand.Execute(null);
+        remote.Start();
+        await WaitFor(() => remote.Channels.Single(c => c.Kind == RemoteChannelKind.Dm).Unread == 1);
+        Assert.DoesNotContain(remote.Entries, e => e.Text.Contains("brillar"));
+        remote.ToDm = true;
+        Assert.Contains(remote.Entries, e => e.Text.Contains("brillar"));
+    }
+
+    [Fact]
+    public async Task A_picture_the_dm_shares_reaches_the_players_app()
+    {
+        var (table, host, ana, _, _) = await Seated();
+        var folder = Path.Combine(Path.GetTempPath(), "dndai-test-" + Guid.NewGuid().ToString("N"));
+        var studio = new ImageStudio(null, () => new Settings.AppSettings(), Path.Combine(folder, "dm"));
+        Directory.CreateDirectory(studio.Folder);
+        // Bigger than a frame of the room server, so it goes in pieces.
+        var picture = new byte[LobbyHost.ImageChunkBytes * 2 + 123];
+        new Random(4).NextBytes(picture);
+        File.WriteAllBytes(Path.Combine(studio.Folder, "abc123.png"), picture);
+        host.ImageFolder = () => studio.Folder;
+        table.Campaign.Table.Add(new TableMessage { Speaker = LobbyHost.DmSpeaker, Text = "La puerta del templo", FromDm = true, Image = "abc123.png" });
+        table.Input = "Miren.";
+        table.SendCommand.Execute(null);
+
+        Assert.Null(host.ImageChunk(ana, "../secreto.png", 0));
+        Assert.Null(host.ImageChunk(ana, "otra.png", 0));
+        var lobby = new FakeRemoteLobby(host);
+        var remote = new RemoteTableViewModel(lobby, ana, await lobby.StateAsync(ana, null), _ => Task.FromResult<IRemoteLobby>(lobby),
+            delay: (_, _) => Task.CompletedTask, trayDelay: _ => Task.CompletedTask, imageFolder: Path.Combine(folder, "player"));
+        var shown = remote.Entries.Single(e => e.Image is not null).Image!;
+        await WaitFor(() => shown.HasImage);
+        Assert.Equal(picture, File.ReadAllBytes(shown.ImagePath!));
+        Directory.Delete(folder, true);
+    }
+
+    [Fact]
     public async Task Reopening_the_campaign_shows_the_table_as_it_was()
     {
         var (table, host, ana, _, _) = await Seated();
@@ -281,7 +352,7 @@ public class HumanDmTests
         var again = new DmTableViewModel(table.Campaign);
         Assert.Contains(again.Entries, e => e.Text == "Hola.");
         Assert.DoesNotContain(again.Entries, e => e.Text == "Secreto.");
-        Assert.Equal(["Mesa", "Lira", "Bram"], again.Channels.Select(c => c.Name));
+        Assert.Equal(["Mesa", "Lira", "Bram", "Susurros"], again.Channels.Select(c => c.Name));
         Assert.Equal(2, again.Party.Count);
     }
 
