@@ -33,6 +33,16 @@ public enum RulesEdition
     Revised2024,
 }
 
+/// <summary>Who runs the game. Campaigns saved before the choice existed have Claude as their DM.</summary>
+public enum DmKind
+{
+    /// <summary>Claude is the DM; the players talk to it.</summary>
+    Claude,
+
+    /// <summary>A person (the host) is the DM and Claude only helps them; the players talk to the DM and to each other.</summary>
+    Human,
+}
+
 /// <summary>What the player chose when creating the campaign. Frozen once the campaign starts.</summary>
 public sealed record CampaignSettings
 {
@@ -56,6 +66,9 @@ public sealed record CampaignSettings
 
     public RulesEdition Edition { get; init; } = RulesEdition.Classic2014;
 
+    /// <summary>Who runs the game, fixed at creation.</summary>
+    public DmKind Dm { get; init; } = DmKind.Claude;
+
     /// <summary>Language the DM narrates in.</summary>
     public string Language { get; init; } = "Spanish";
 
@@ -64,7 +77,8 @@ public sealed record CampaignSettings
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(Name))
             errors.Add("La campaña necesita un nombre.");
-        if (PartySize is < MinPartySize or > MaxPartySize)
+        // A person who runs the game may wait for the online room's players to bring every character.
+        if (PartySize is > MaxPartySize || PartySize < (Dm == DmKind.Human ? 0 : MinPartySize))
             errors.Add($"El grupo debe tener entre {MinPartySize} y {MaxPartySize} personajes.");
         if (StartingLevel is < 1 or > 20)
             errors.Add("El nivel inicial debe estar entre 1 y 20.");

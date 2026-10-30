@@ -37,8 +37,18 @@ public sealed class Campaign
 
     public List<StoredMessage> Transcript { get; init; } = [];
 
+    /// <summary>
+    /// What was said and rolled at a table a person runs (<see cref="DmKind.Human"/>), in order. Empty for Claude's campaigns,
+    /// which keep their conversation in <see cref="Transcript"/>.
+    /// </summary>
+    public List<TableMessage> Table { get; init; } = [];
+
     [JsonIgnore]
     public bool HasStarted => Transcript.Count > 0;
+
+    /// <summary>A person runs this campaign and Claude only helps them.</summary>
+    [JsonIgnore]
+    public bool IsHumanDm => Settings.Dm == DmKind.Human;
 }
 
 public sealed record CampaignSummary(Guid Id, string Name, DateTimeOffset UpdatedAt, int MessageCount);

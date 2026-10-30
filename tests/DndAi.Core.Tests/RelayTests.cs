@@ -445,18 +445,18 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return view is null ? throw new LobbyException("Tu lugar en la mesa ya no existe.", gone: true) : new RemoteState(view, Host.CharacterOf(token));
     }
 
-    public Task SayAsync(string token, string text, CancellationToken cancellationToken = default)
+    public Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default)
     {
         Check();
-        var result = Host.Say(token, text);
+        var result = Host.Say(token, text, toDm);
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 
     public Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, RollMode mode = RollMode.Normal,
-        CancellationToken cancellationToken = default)
+        bool toDm = false, long? request = null, CancellationToken cancellationToken = default)
     {
         Check();
-        var result = Host.Roll(token, expression, label, mode);
+        var result = Host.Roll(token, expression, label, mode, toDm, request);
         return result.Ok ? Task.FromResult(result.Roll!) : throw new LobbyException(result.Error!);
     }
 

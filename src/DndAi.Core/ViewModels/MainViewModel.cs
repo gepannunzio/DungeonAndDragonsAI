@@ -151,6 +151,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static Task Leave(object? page) => page switch
     {
         ChatViewModel chat => chat.LeaveAsync(),
+        DmTableViewModel table => table.LeaveAsync(),
         NewCampaignViewModel form => Leave(form),
         RemoteTableViewModel table => table.LeaveCommand.ExecuteAsync(null),
         JoinGameViewModel join => join.CloseAsync(),
@@ -268,7 +269,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         await _store.DeleteAsync(summary.Id);
         ImageStudio.DeleteFolder(ImageFolder(summary.Id));
-        if (CurrentPage is ChatViewModel chat && chat.Campaign.Id == summary.Id)
+        if ((CurrentPage as ChatViewModel)?.Campaign.Id == summary.Id || (CurrentPage as DmTableViewModel)?.Campaign.Id == summary.Id)
             CurrentPage = null;
         await RefreshAsync();
     }
@@ -296,6 +297,11 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 chat.Rename(clean);
                 await _store.SaveAsync(chat.Campaign);
+            }
+            else if (CurrentPage is DmTableViewModel table && table.Campaign.Id == summary.Id)
+            {
+                table.Rename(clean);
+                await _store.SaveAsync(table.Campaign);
             }
             else if (await _store.LoadAsync(summary.Id) is { } campaign)
             {
@@ -333,6 +339,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenChatAsync(Campaign campaign, IReadOnlyDictionary<string, string>? roomSeats = null, string input = "")
     {
+        if (campaign.IsHumanDm)
+        {
+            // A person runs it: their table follows the online room, open now or later.
+            CurrentPage = new DmTableViewModel(campaign, _roller, room: Room, roomSeats: roomSeats, save: c => _store.SaveAsync(c), notes: _notes,
+                sheetZoom: new SheetZoomViewModel(_settings)) { Input = input };
+            await RefreshAsync();
+            return;
+        }
         // With the room open, the campaign plays in it; otherwise it can open a lobby of its own.
         var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),

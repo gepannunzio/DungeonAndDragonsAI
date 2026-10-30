@@ -17,6 +17,8 @@ Además, **reglas 5.5e (2024)**: al crear una campaña elegís con qué reglas j
 
 Además, **lobby para jugar con otros**: desde una campaña abrís un lobby y tus amigos se suman. En tu misma red entran desde el navegador del celular o la PC, sin instalar nada. Desde sus casas, cada uno instala la app, toca **Unirse a una partida** y pega tu invitación, como en cualquier juego online. Vos elegís con qué personaje jugás, cada uno elige uno de los otros, ve su hoja, tira dados y le habla al DM. Con la mesa abierta, vos sos un jugador más: jugás, tirás, movés y ves solo a tu personaje; los que nadie tomó los lleva el DM.
 
+Además, **mesa con DM humano** (en construcción, etapa 1 de 4): al crear una campaña elegís **¿Quién dirige?**. Si dirigís vos, Claude no narra: los jugadores entran por la sala online y la mesa tiene un canal **Mesa** para todo el grupo y un canal privado con cada personaje. Vos ves todas las hojas, tirás en público, en privado o en oculto, y le pedís tiradas a un jugador (o a todos) con un botón que le aparece en su app. Cada jugador elige si escribe o tira para toda la mesa o **solo al DM**. Lo que viene: editar hojas y tablero, movimiento con reglas, bestiario y encuentros, asistentes de Claude para reglas, narrativa y rol, imágenes, resumen de sesión y subida de nivel.
+
 Y **comodidades**: menú en cada campaña de la lista para renombrarla o borrarla, notas en su propia pestaña de la hoja, zoom de la hoja, la configuración ordenada por secciones y el servidor para jugar online publicado por la app la primera vez que la abrís.
 
 ## Cómo probarla
@@ -63,6 +65,15 @@ Para que cada uno arme su propio personaje, abrí la sala primero y después ele
 Al abrir la campaña en la sala, si hay más de un personaje que podrías jugar, la app te pide que elijas el tuyo entre los que no eligió nadie; después podés cambiarlo solo por otro libre.
 
 4. Al salir de una campaña la sala sigue abierta y los jugadores vuelven a esperar; en el panel de la sala dentro de la campaña podés cambiar con qué personaje libre jugás vos. **Cerrar sala** (en la barra lateral o en ese panel) la termina para todos, y cerrar la app también.
+
+#### Dirigir vos (DM humano)
+
+1. Abrí la sala online desde la barra lateral y pasá la invitación, como arriba.
+2. **Nueva campaña** → en **¿Quién dirige?** elegí «Yo soy el DM (Claude me asiste)». "Personajes de los jugadores" puede quedar en 0 si cada uno arma el suyo en la sala.
+3. En la mesa, arriba elegís el canal: **Mesa** lo lee todo el grupo y la pestaña de un personaje solo su jugador (las pestañas con mensajes nuevos muestran cuántos). A la derecha: **Pedir una tirada** (en «Mesa» a todos, en un canal a ese jugador; tildá «Que la vea solo yo» para una tirada secreta), las hojas de todo el grupo y tus dados, con **Tirada oculta** para tirar detrás de la pantalla.
+4. Cada jugador ve el canal Mesa y su canal privado con vos. Con **🔒 Solo al DM** tildado, sus mensajes y tiradas te llegan solo a vos. Las tiradas que le pedís le aparecen como botones arriba de su hoja.
+
+La mesa se guarda en la campaña: al volver a abrirla está todo lo que se dijo.
 
 Tu PC revisa cada personaje que llega: nivel, puntos de vida y atributos posibles, nombres sin repetir y textos sin pedidos fuera del juego.
 

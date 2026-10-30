@@ -8,6 +8,12 @@ using DndAi.Core.Lobby;
 
 namespace DndAi.Core.ViewModels;
 
+/// <summary>A roll the DM asked this player for, and the roll on their sheet that answers it (null when the sheet lacks it).</summary>
+public sealed record RequestedRoll(LobbyRollRequest Request, SheetRoll? Roll)
+{
+    public string Text => Request.Text + (Request.Private ? " (la ve solo el DM)" : "") + (Roll is { } r ? $" · {r.DiceText}" : "");
+}
+
 /// <summary>
 /// Someone else's table, joined from this app through the room server: the host's chat, this player's sheet, and the
 /// input. The DM runs on the host's PC; messages and rolls go to the host, who sends them to the DM with the next turn.
@@ -328,7 +334,61 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     [ObservableProperty]
     private bool _isSheetOpen;
 
-    public string InputPrompt => Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
+    public string InputPrompt => IsHumanDm
+        ? (ToDm ? "Solo al DM" : "A toda la mesa")
+        : Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
+
+    /// <summary>A person runs this table: lines and rolls reach it at once, and can go only to the DM.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
+    private bool _isHumanDm;
+
+    /// <summary>At a table a person runs, this player's next lines and rolls go only to the DM.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
+    private bool _toDm;
+
+    public string DiceHint => !IsHumanDm
+        ? "Los dados los tira la PC del anfitrión y todos ven el resultado, para que nadie haga trampa. Tus tiradas van con tu próximo mensaje; si no tenés nada que agregar, tocá Enviar."
+        : ToDm
+            ? "Los dados los tira la PC del DM. Esta tirada la ve solo el DM."
+            : "Los dados los tira la PC del DM y toda la mesa ve el resultado.";
+
+    /// <summary>The rolls the DM asked this player for, with the numbers of their sheet.</summary>
+    public ObservableCollection<RequestedRoll> RollRequests { get; } = [];
+
+    public bool HasRollRequests => RollRequests.Count > 0;
+
+    /// <summary>The DM's request the roll being made answers, and whether it goes only to the DM.</summary>
+    private (long Id, bool Private)? _answering;
+
+    /// <summary>Rolls what the DM asked for, from this player's sheet.</summary>
+    [RelayCommand]
+    private async Task RollRequestedAsync(RequestedRoll? asked)
+    {
+        if (asked?.Roll is not { } roll || Dice.IsRolling || IsEnded)
+            return;
+        _answering = (asked.Request.Id, asked.Request.Private);
+        try
+        {
+            await Dice.RollForAsync(roll.Label, roll.Expression);
+        }
+        finally
+        {
+            _answering = null;
+        }
+    }
+
+    private void UpdateRequests(IReadOnlyList<LobbyRollRequest>? requests)
+    {
+        var next = (requests ?? []).Select(r => new RequestedRoll(r, Sheet?.RollFor(r.Kind, r.Name))).ToList();
+        if (next.SequenceEqual(RollRequests))
+            return;
+        RollRequests.Clear();
+        foreach (var request in next)
+            RollRequests.Add(request);
+        OnPropertyChanged(nameof(HasRollRequests));
+    }
 
     /// <summary>Starts following the table. Call it once, from the thread that shows it.</summary>
     public void Start() => _ = FollowAsync(_stop.Token);
@@ -412,8 +472,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateBoard(view.Board);
         Board.IsLocked = view.DmBusy;
         RollFeed.Show(view.Rolls);
+        IsHumanDm = view.HumanDm;
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
+        UpdateRequests(view.RollRequests);
         Sheet?.SetHandouts(view.Sheet?.Handouts);
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
         if (!view.IsOpen)
@@ -427,7 +489,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             "dm" => ChatAuthor.DungeonMaster,
             "player" => ChatAuthor.Player,
             _ => ChatAuthor.System,
-        }, e.Text)).ToList();
+        }, e.Text) { Speaker = e.Speaker, Tag = e.Channel is null ? null : "privado" }).ToList();
         // Usually lines are only added; when the host's view moved on (older lines dropped), start over.
         var grows = next.Count >= Entries.Count && Entries.Select((e, i) => e == next[i]).All(same => same);
         if (!grows)
@@ -472,7 +534,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            await _lobby.SayAsync(_token, Input.Trim(), _stop.Token);
+            await _lobby.SayAsync(_token, Input.Trim(), IsHumanDm && ToDm, _stop.Token);
             Input = "";
         }
         catch (LobbyException ex)
@@ -502,7 +564,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, _stop.Token)).ToDiceRoll();
+            var toDm = IsHumanDm && (ToDm || _answering?.Private == true);
+            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, toDm, _answering?.Id, _stop.Token)).ToDiceRoll();
         }
         catch (OperationCanceledException ex)
         {

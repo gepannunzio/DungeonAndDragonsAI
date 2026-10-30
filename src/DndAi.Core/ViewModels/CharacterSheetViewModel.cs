@@ -75,6 +75,15 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
         OnPropertyChanged(nameof(HasHandouts));
     }
 
+    /// <summary>The roll on this sheet that a DM asked for, with this character's numbers; null when the sheet has none by that name.</summary>
+    public SheetRoll? RollFor(Lobby.RollAskKind kind, string name) => kind switch
+    {
+        Lobby.RollAskKind.Initiative => Initiative,
+        Lobby.RollAskKind.Check => Abilities.FirstOrDefault(a => a.Name == name)?.Check,
+        Lobby.RollAskKind.Save => SavingThrows.FirstOrDefault(r => r.Name == name),
+        _ => Skills.FirstOrDefault(r => r.Name == name),
+    };
+
     /// <summary>Shows the character as the DM left it. Every number on the sheet refreshes.</summary>
     public void Update(Character character)
     {

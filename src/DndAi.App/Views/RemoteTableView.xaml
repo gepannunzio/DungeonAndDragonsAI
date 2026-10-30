@@ -27,7 +27,13 @@
 
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <!-- At a table a person runs: the next lines and rolls can go only to the DM -->
+                <CheckBox DockPanel.Dock="Right" Content="🔒 Solo al DM" IsChecked="{Binding ToDm}" Foreground="{DynamicResource TextBrush}"
+                          ToolTip="Tus mensajes y tiradas los ve solo el DM, hasta que lo destildes"
+                          Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+            </DockPanel>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
@@ -91,7 +97,11 @@
                         <Border x:Name="Bubble" Margin="0,0,0,18" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0" CornerRadius="{DynamicResource CardRadius}">
                             <StackPanel>
-                                <TextBlock x:Name="Author" Text="LA MESA" Style="{StaticResource CaptionText}" Margin="0,0,0,4" Visibility="Collapsed" />
+                                <StackPanel x:Name="Author" Orientation="Horizontal" Margin="0,0,0,4" Visibility="Collapsed">
+                                    <TextBlock x:Name="AuthorText" Text="LA MESA" Style="{StaticResource CaptionText}" />
+                                    <TextBlock Text="{Binding Tag, StringFormat=' · {0}', Converter={StaticResource UpperCase}}" Style="{StaticResource AccentCaptionText}"
+                                               Visibility="{Binding HasTag, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
                                 <RichTextBox x:Name="Body" app:ChatMarkupView.Text="{Binding Text, Mode=OneWay}" IsReadOnly="True"
                                              IsDocumentEnabled="False" Background="Transparent" BorderThickness="0" Padding="0"
                                              FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
@@ -118,10 +128,14 @@
                                 <Setter TargetName="Author" Property="Visibility" Value="Visible" />
                                 <Setter TargetName="Body" Property="FontSize" Value="16" />
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding Author}" Value="System">
-                                <Setter TargetName="Author" Property="Text" Value="AVISO" />
+                            <DataTrigger Binding="{Binding HasSpeaker}" Value="True">
+                                <Setter TargetName="AuthorText" Property="Text" Value="{Binding AuthorLabel, Converter={StaticResource UpperCase}}" />
                                 <Setter TargetName="Author" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="Author" Property="Foreground" Value="{DynamicResource NoticeBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Author}" Value="System">
+                                <Setter TargetName="AuthorText" Property="Text" Value="AVISO" />
+                                <Setter TargetName="Author" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="AuthorText" Property="Foreground" Value="{DynamicResource NoticeBrush}" />
                                 <Setter TargetName="Body" Property="FontFamily" Value="{DynamicResource UiFont}" />
                                 <Setter TargetName="Body" Property="FontSize" Value="14" />
                                 <Setter TargetName="Body" Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
@@ -142,10 +156,23 @@
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12,18,16">
             <StackPanel>
                 <views:DiceTrayView DataContext="{Binding Dice}" />
-                <TextBlock Margin="0,8,0,0" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
-                           Text="Los dados los tira la PC del anfitrión y todos ven el resultado, para que nadie haga trampa. Tus tiradas van con tu próximo mensaje; si no tenés nada que agregar, tocá Enviar." />
+                <TextBlock Margin="0,8,0,0" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Text="{Binding DiceHint}" />
             </StackPanel>
         </Border>
+
+        <!-- The rolls the DM asked for: one click rolls each with this sheet's numbers -->
+        <StackPanel DockPanel.Dock="Top" Margin="18,18,18,0" Visibility="{Binding HasRollRequests, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="EL DM TE PIDE" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+            <ItemsControl ItemsSource="{Binding RollRequests}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Content="{Binding Text}" ContentStringFormat="🎲 {0}" Style="{StaticResource PrimaryButton}" Padding="12,7" Margin="0,0,0,6"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.RollRequestedCommand, ElementName=Root}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
 
         <StackPanel DockPanel.Dock="Top" Margin="18,18,18,0">
             <DockPanel>

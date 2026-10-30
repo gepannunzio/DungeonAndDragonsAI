@@ -56,8 +56,8 @@ public static class LobbyRpc
                 "info" => Result(id, host.Info()),
                 "join" => Join(id, host.Join(body.Name, body.Code, body.Seat)),
                 "state" => await StateAsync(id, host, body, cancellationToken),
-                "say" => Line(id, host.Say(body.Token, body.Text)),
-                "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal)),
+                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false)),
+                "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal, body.Private ?? false, body.RequestId)),
                 "leave" => Leave(id, host, body.Token),
                 "seat" => Line(id, host.ChooseSeat(body.Token, body.Seat)),
                 "character" => Line(id, host.SubmitCharacter(body.Token, body.Character)),
@@ -134,7 +134,9 @@ public static class LobbyRpc
         string? Label,
         long? Since,
         Dice.RollMode? Mode = null,
-        Character? Character = null);
+        Character? Character = null,
+        bool? Private = null,
+        long? RequestId = null);
 
     private sealed record JoinAnswer(string Token);
 
@@ -157,11 +159,15 @@ public interface IRemoteLobby : IAsyncDisposable
     /// <summary>The table now, or once it changes after <paramref name="since"/>.</summary>
     Task<RemoteState> StateAsync(string token, long? since, CancellationToken cancellationToken = default);
 
-    Task SayAsync(string token, string text, CancellationToken cancellationToken = default);
+    /// <param name="toDm">At a table a person runs: only the DM reads it.</param>
+    Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default);
 
-    /// <summary>The host rolls; everyone at the table sees it, and it goes to the DM with this player's next message.</summary>
+    /// <summary>
+    /// The host rolls; everyone at the table sees it, and it goes to the DM with this player's next message. At a table a person
+    /// runs, <paramref name="toDm"/> shows it only to the DM, and <paramref name="request"/> answers a roll the DM asked for.
+    /// </summary>
     Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,
-        CancellationToken cancellationToken = default);
+        bool toDm = false, long? request = null, CancellationToken cancellationToken = default);
 
     Task LeaveAsync(string token, CancellationToken cancellationToken = default);
 
@@ -217,16 +223,26 @@ public sealed class RelayRemoteLobby : IRemoteLobby
         return Read<RemoteState>(await _client.CallAsync(request, LobbyRpc.PollTimeout + CallTimeout, cancellationToken));
     }
 
-    public async Task SayAsync(string token, string text, CancellationToken cancellationToken = default) =>
-        await _client.CallAsync(new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text }, CallTimeout, cancellationToken);
+    public async Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text };
+        if (toDm)
+            request["private"] = true;
+        await _client.CallAsync(request, CallTimeout, cancellationToken);
+    }
 
     public async Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,
-        CancellationToken cancellationToken = default)
+        bool toDm = false, long? request = null, CancellationToken cancellationToken = default)
     {
-        var result = await _client.CallAsync(new JsonObject
+        var call = new JsonObject
         {
             ["op"] = "roll", ["token"] = token, ["expression"] = expression, ["label"] = label, ["mode"] = mode.ToString(),
-        }, CallTimeout, cancellationToken);
+        };
+        if (toDm)
+            call["private"] = true;
+        if (request is { } asked)
+            call["requestId"] = asked;
+        var result = await _client.CallAsync(call, CallTimeout, cancellationToken);
         return Read<LobbyDiceRoll>(result?["roll"]);
     }
 

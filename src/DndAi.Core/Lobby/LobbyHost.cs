@@ -56,15 +56,57 @@ public sealed record LobbyGear(GearSuggestion? Gear, string? Error);
 /// rolled with real dice and typed in.
 /// </summary>
 public sealed record LobbyDiceRoll(long Id, string Roller, string? Label, string Expression, IReadOnlyList<int> Dice, int Total, string Line,
-    bool Critical = false, bool Fumble = false, bool Manual = false, IReadOnlyList<int>? Kept = null, RollMode Mode = RollMode.Normal)
+    bool Critical = false, bool Fumble = false, bool Manual = false, IReadOnlyList<int>? Kept = null, RollMode Mode = RollMode.Normal,
+    bool Private = false)
 {
-    public static LobbyDiceRoll From(long id, string roller, DiceRoll roll, string? label) =>
+    public static LobbyDiceRoll From(long id, string roller, DiceRoll roll, string? label, bool isPrivate = false) =>
         new(id, roller, label, roll.Expression.ToString(), roll.Rolls, roll.Total, "🎲 " + roll.Describe(label),
-            roll.IsCriticalHit, roll.IsCriticalMiss, roll.Manual, roll.Kept, roll.Mode);
+            roll.IsCriticalHit, roll.IsCriticalMiss, roll.Manual, roll.Kept, roll.Mode, isPrivate);
 
     /// <summary>The roll as the dice tray shows it, for the player who made it.</summary>
     public DiceRoll ToDiceRoll() =>
         new(DiceExpression.TryParse(Expression, out var e) ? e : new DiceExpression(1, 20), Dice, Kept ?? Dice, Mode, Manual);
+}
+
+/// <summary>What a person running the game can ask a player to roll from their sheet.</summary>
+public enum RollAskKind
+{
+    Check,
+    Save,
+    Skill,
+    Initiative,
+}
+
+/// <summary>
+/// A roll the DM (a person) asked one player for. <see cref="Name"/> is the ability or skill as the sheet shows it ("Sabiduría",
+/// "Percepción"); the player's app finds the roll on their own sheet. <see cref="Private"/> rolls only the DM sees.
+/// </summary>
+public sealed record LobbyRollRequest(long Id, string Seat, RollAskKind Kind, string Name, bool Private)
+{
+    public string Text => new RollAsk(Kind, Name).Text;
+}
+
+/// <summary>A roll the DM can ask for: the same for every character, each player rolls it with their own sheet's numbers.</summary>
+public sealed record RollAsk(RollAskKind Kind, string Name)
+{
+    /// <summary>"Salvación de Destreza", "Percepción", "Iniciativa".</summary>
+    public string Text => Kind switch
+    {
+        RollAskKind.Check => $"Prueba de {Name}",
+        RollAskKind.Save => $"Salvación de {Name}",
+        RollAskKind.Initiative => "Iniciativa",
+        _ => Name,
+    };
+
+    /// <summary>Every roll the DM can ask for: skills first, the ones asked most, then saves, checks and initiative.</summary>
+    public static readonly IReadOnlyList<RollAsk> All =
+        Srd5e.Skills.Select(s => new RollAsk(RollAskKind.Skill, s.Name))
+            .Concat(Srd5e.AbilityNames.Select(a => new RollAsk(RollAskKind.Save, a.Name)))
+            .Concat(Srd5e.AbilityNames.Select(a => new RollAsk(RollAskKind.Check, a.Name)))
+            .Append(new RollAsk(RollAskKind.Initiative, "Iniciativa"))
+            .ToList();
+
+    public override string ToString() => Text;
 }
 
 /// <summary>
@@ -127,6 +169,10 @@ public sealed class LobbyHost
     private readonly List<string> _notes = [];
     private readonly List<(Participant From, string Line)> _pendingRolls = [];
     private readonly List<LobbyDiceRoll> _rolls = [];
+    private readonly Dictionary<long, string> _rollOwners = [];
+    private readonly List<TableMessage> _events = [];
+    private readonly List<LobbyRollRequest> _requests = [];
+    private long _lastRequestId;
     private long _lastRollId;
     private readonly List<DateTimeOffset> _failedJoins = [];
     private LobbySnapshot _snapshot;
@@ -355,8 +401,11 @@ public sealed class LobbyHost
         return true;
     }
 
-    /// <summary>Queues what a participant tells the DM. It goes out with the next turn.</summary>
-    public LobbyResult Say(string? token, string? text)
+    /// <summary>
+    /// Queues what a participant tells the DM. It goes out with the next turn. At a table a person runs it goes to the table
+    /// at once: to everyone, or only to the DM when <paramref name="toDm"/>.
+    /// </summary>
+    public LobbyResult Say(string? token, string? text, bool toDm = false)
     {
         lock (_gate)
         {
@@ -364,32 +413,48 @@ public sealed class LobbyHost
                 return new(false, GoneError);
             if (NotPlaying(participant) is { } waiting)
                 return new(false, waiting);
-            var clean = (text ?? "").Replace("\r\n", "\n").Trim();
-            var rolls = _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList();
-            if (clean.Length == 0 && rolls.Count == 0)
-                return new(false, "El mensaje está vacío.");
-            if (clean.Contains("🎲", StringComparison.Ordinal))
-                return new(false, TypedRollError);
-            if (clean.Length > MaxMessageLength)
-                return new(false, $"El mensaje es demasiado largo (máximo {MaxMessageLength} caracteres).");
-            if (clean.Length > 0 && PlayerInputGuard.Check(clean) is { Allowed: false } verdict)
-                return new(false, verdict.Notice);
-            if (_queue.Count(q => q.From == participant) >= MaxQueuedPerParticipant)
-                return new(false, "Ya tenés mensajes esperando al DM. Esperá a que responda.");
-            // The rolls made since the last message go with it, as the host rolled them.
-            _queue.Add((participant, string.Join("\n", (clean.Length > 0 ? new[] { clean } : []).Concat(rolls))));
-            _pendingRolls.RemoveAll(r => r.From == participant);
-            Bump();
+            if (IsHumanDmLocked)
+            {
+                if (SayToTable(participant, text, toDm) is { Ok: false } refused)
+                    return refused;
+            }
+            else if (QueueForDm(participant, text) is { Ok: false } refusedForDm)
+            {
+                return refusedForDm;
+            }
         }
         Changed?.Invoke();
         return new(true);
     }
 
+    private LobbyResult QueueForDm(Participant participant, string? text)
+    {
+        var clean = (text ?? "").Replace("\r\n", "\n").Trim();
+        var rolls = _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList();
+        if (clean.Length == 0 && rolls.Count == 0)
+            return new(false, "El mensaje está vacío.");
+        if (clean.Contains("🎲", StringComparison.Ordinal))
+            return new(false, TypedRollError);
+        if (clean.Length > MaxMessageLength)
+            return new(false, $"El mensaje es demasiado largo (máximo {MaxMessageLength} caracteres).");
+        if (clean.Length > 0 && PlayerInputGuard.Check(clean) is { Allowed: false } verdict)
+            return new(false, verdict.Notice);
+        if (_queue.Count(q => q.From == participant) >= MaxQueuedPerParticipant)
+            return new(false, "Ya tenés mensajes esperando al DM. Esperá a que responda.");
+        // The rolls made since the last message go with it, as the host rolled them.
+        _queue.Add((participant, string.Join("\n", (clean.Length > 0 ? new[] { clean } : []).Concat(rolls))));
+        _pendingRolls.RemoveAll(r => r.From == participant);
+        Bump();
+        return new(true);
+    }
+
     /// <summary>
     /// Rolls for a participant, so the result comes from the host and not from their device. Everyone sees it at once, and
-    /// it waits to go to the DM with the participant's next message, so nobody can change it.
+    /// it waits to go to the DM with the participant's next message, so nobody can change it. At a table a person runs it
+    /// goes to the table at once; <paramref name="toDm"/> (or a private <paramref name="request"/>) shows it only to the DM.
     /// </summary>
-    public LobbyResult Roll(string? token, string? expression, string? label, RollMode mode = RollMode.Normal)
+    public LobbyResult Roll(string? token, string? expression, string? label, RollMode mode = RollMode.Normal, bool toDm = false,
+        long? request = null)
     {
         if (!DiceExpression.TryParse(expression, out var parsed))
             return new(false, "No entiendo esa tirada. Probá con algo como 1d20+3.");
@@ -401,11 +466,28 @@ public sealed class LobbyHost
                 return new(false, GoneError);
             if (NotPlaying(participant) is { } waiting)
                 return new(false, waiting);
-            if (_pendingRolls.Count(r => r.From == participant) >= MaxPendingRolls)
-                return new(false, "Ya tenés varias tiradas esperando. Mandale tu mensaje al DM con ellas.");
-            made = AddRoll(Speaker(participant), _roller.Roll(parsed, mode), cleanLabel);
-            _pendingRolls.Add((participant, made.Line));
-            Bump();
+            if (IsHumanDmLocked)
+            {
+                if (request is { } id && _requests.FirstOrDefault(r => r.Id == id && SameSeat(r.Seat, participant.Seat)) is { } asked)
+                {
+                    toDm |= asked.Private;
+                    _requests.Remove(asked);
+                }
+                made = AddRoll(Speaker(participant), _roller.Roll(parsed, mode), cleanLabel, toDm ? participant.Id : null);
+                _events.Add(new TableMessage
+                {
+                    Speaker = Speaker(participant), Text = made.Line, Kind = TableMessageKind.Roll, Channel = toDm ? participant.Seat : null,
+                });
+                Bump();
+            }
+            else
+            {
+                if (_pendingRolls.Count(r => r.From == participant) >= MaxPendingRolls)
+                    return new(false, "Ya tenés varias tiradas esperando. Mandale tu mensaje al DM con ellas.");
+                made = AddRoll(Speaker(participant), _roller.Roll(parsed, mode), cleanLabel);
+                _pendingRolls.Add((participant, made.Line));
+                Bump();
+            }
         }
         Changed?.Invoke();
         return new(true, Line: made.Line, Roll: made);
@@ -434,19 +516,29 @@ public sealed class LobbyHost
         }
     }
 
-    private LobbyDiceRoll AddRoll(string roller, DiceRoll roll, string? label)
+    /// <param name="privateTo">The participant who alone sees it, besides the host; null shows it to everyone.</param>
+    private LobbyDiceRoll AddRoll(string roller, DiceRoll roll, string? label, string? privateTo = null)
     {
-        var made = LobbyDiceRoll.From(++_lastRollId, roller, roll, label);
+        var made = LobbyDiceRoll.From(++_lastRollId, roller, roll, label, privateTo is not null);
         _rolls.Add(made);
+        if (privateTo is not null)
+            _rollOwners[made.Id] = privateTo;
         if (_rolls.Count > RecentRolls)
+        {
+            _rollOwners.Remove(_rolls[0].Id);
             _rolls.RemoveAt(0);
+        }
         return made;
     }
 
+    /// <summary>The latest rolls one participant may see: everyone's open rolls and their own private ones.</summary>
+    private List<LobbyDiceRoll> RollsFor(Participant p) =>
+        _rolls.Where(r => !r.Private || _rollOwners.GetValueOrDefault(r.Id) == p.Id).ToList();
+
     private static string? CleanLabel(string? label) => label?.Trim() is { Length: > 0 and <= 80 } l && !l.Contains('`') ? l : null;
 
-    /// <summary>Who the host's rolls are shown as: their own character, marked as the host's.</summary>
-    private string HostRoller() => _hostSeat is null ? "Anfitrión" : $"{_hostSeat.Name} (anfitrión)";
+    /// <summary>Who the host's rolls are shown as: their own character, marked as the host's, or the DM when they run the game.</summary>
+    private string HostRoller() => IsHumanDmLocked ? DmSpeaker : _hostSeat is null ? "Anfitrión" : $"{_hostSeat.Name} (anfitrión)";
 
     /// <summary>
     /// The message the DM gets this turn: notes about who joined or left, the queued messages, then the host's own text.
@@ -508,18 +600,22 @@ public sealed class LobbyHost
             var sheet = participant.Seat is not null && _snapshot.Sheets.TryGetValue(participant.Seat, out var s) ? s : null;
             var players = _participants.Select(p => p.Seat is null ? p.Name : $"{p.Name} ({p.Seat})").ToList();
             var hostSeats = HostSeats();
-            players.Insert(0, hostSeats.Count == 0 ? "Anfitrión" : $"Anfitrión ({string.Join(", ", hostSeats)})");
+            players.Insert(0, IsHumanDmLocked ? "Anfitrión (DM)" : hostSeats.Count == 0 ? "Anfitrión" : $"Anfitrión ({string.Join(", ", hostSeats)})");
+            var human = IsHumanDmLocked;
+            // At a table a person runs, each player reads the open channel and their own private one with the DM.
+            var entries = human ? _snapshot.Entries.Where(e => e.Channel is null || SameSeat(e.Channel, participant.Seat)).ToList() : _snapshot.Entries;
             var queued = _queue.Select(q => new LobbyQueued(Speaker(q.From), q.Text))
                 .Concat(_pendingRolls.Select(r => new LobbyQueued(Speaker(r.From), r.Line))).ToList();
             var mustCreate = MustCreate(participant);
             var freeSeats = IsRoom && _stage == LobbyStage.Playing && participant.Seat is null
                 ? FreeSeats().Select(f => new LobbySeatInfo(f.Name, f.Subtitle, null)).ToList()
                 : null;
-            return new LobbyView(_revision, _title, participant.Name, participant.Seat, sheet, _snapshot.Entries,
+            return new LobbyView(_revision, _title, participant.Name, participant.Seat, sheet, entries,
                 queued, _snapshot.DmBusy, _snapshot.Status, players, !_closed,
-                _rolls.ToList(), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList(), _snapshot.Board,
+                RollsFor(participant), _pendingRolls.Where(r => r.From == participant).Select(r => r.Line).ToList(), _snapshot.Board,
                 IsRoom ? _stage : null, mustCreate ? _settings! with { Premise = "" } : null, mustCreate, participant.Submitted,
-                freeSeats is { Count: > 0 } ? freeSeats : null, mustCreate && Generator is not null, _snapshot.Ambience);
+                freeSeats is { Count: > 0 } ? freeSeats : null, mustCreate && Generator is not null, _snapshot.Ambience,
+                human, human ? _requests.Where(r => SameSeat(r.Seat, participant.Seat)).ToList() : null);
         }
     }
 
@@ -687,6 +783,9 @@ public sealed class LobbyHost
         _pendingRolls.Clear();
         _notes.Clear();
         _rolls.Clear();
+        _rollOwners.Clear();
+        _events.Clear();
+        _requests.Clear();
         _snapshot = new LobbySnapshot([], new Dictionary<string, LobbySheet>(), false, null);
     }
 
@@ -899,6 +998,104 @@ public sealed class LobbyHost
         }
     }
 
+    /// <summary>How the DM's lines are signed at a table a person runs.</summary>
+    public const string DmSpeaker = "DM";
+
+    /// <summary>Lines a participant can have waiting for the host's app to take them; far more than anyone types between refreshes.</summary>
+    public const int MaxWaitingLines = 20;
+
+    /// <summary>A person runs the campaign at this table and Claude only helps them.</summary>
+    public bool IsHumanDm
+    {
+        get
+        {
+            lock (_gate)
+                return IsHumanDmLocked;
+        }
+    }
+
+    private bool IsHumanDmLocked => _stage == LobbyStage.Playing && _settings?.Dm == DmKind.Human;
+
+    private LobbyResult SayToTable(Participant participant, string? text, bool toDm)
+    {
+        var clean = (text ?? "").Replace("\r\n", "\n").Trim();
+        if (clean.Length == 0)
+            return new(false, "El mensaje está vacío.");
+        if (clean.Contains("🎲", StringComparison.Ordinal))
+            return new(false, TypedRollError);
+        if (clean.Length > MaxMessageLength)
+            return new(false, $"El mensaje es demasiado largo (máximo {MaxMessageLength} caracteres).");
+        // Claude reads the table later (rules help, the session's summary), so it passes the same guard.
+        if (PlayerInputGuard.Check(clean) is { Allowed: false } verdict)
+            return new(false, verdict.Notice);
+        if (_events.Count(e => e.Speaker == Speaker(participant)) >= MaxWaitingLines)
+            return new(false, "Esperá un momento: tus mensajes todavía no llegaron a la mesa.");
+        _events.Add(new TableMessage { Speaker = Speaker(participant), Text = clean, Channel = toDm ? participant.Seat : null });
+        Bump();
+        return new(true);
+    }
+
+    /// <summary>
+    /// What happened at a table a person runs since the host's app last asked: the players' lines and rolls, and who joined or
+    /// left, in order. The host's app files them in the campaign and shows them.
+    /// </summary>
+    public IReadOnlyList<TableMessage> TakeTableEvents()
+    {
+        lock (_gate)
+        {
+            if (!IsHumanDmLocked)
+                return [];
+            var taken = _notes.Select(n => new TableMessage { Speaker = "", Text = n, Kind = TableMessageKind.Note }).Concat(_events).ToList();
+            _notes.Clear();
+            _events.Clear();
+            return taken;
+        }
+    }
+
+    /// <summary>
+    /// The DM asks a player for a roll from their sheet: one character, or every character a participant plays when
+    /// <paramref name="seat"/> is null. Returns the requests made.
+    /// </summary>
+    public IReadOnlyList<LobbyRollRequest> RequestRoll(string? seat, RollAskKind kind, string name, bool isPrivate)
+    {
+        List<LobbyRollRequest> made;
+        lock (_gate)
+        {
+            if (!IsHumanDmLocked)
+                return [];
+            var seats = _participants.Where(p => p.Seat is not null && (seat is null || SameSeat(p.Seat, seat))).Select(p => p.Seat!).ToList();
+            // A new request for the same roll replaces the old one.
+            _requests.RemoveAll(r => seats.Any(s => SameSeat(r.Seat, s)) && r.Kind == kind && r.Name == name);
+            made = seats.Select(s => new LobbyRollRequest(++_lastRequestId, s, kind, name, isPrivate)).ToList();
+            _requests.AddRange(made);
+            Bump();
+        }
+        Changed?.Invoke();
+        return made;
+    }
+
+    /// <summary>The rolls the DM asked for that nobody rolled yet.</summary>
+    public IReadOnlyList<LobbyRollRequest> RollRequests
+    {
+        get
+        {
+            lock (_gate)
+                return _requests.ToList();
+        }
+    }
+
+    /// <summary>The DM takes back the rolls they asked a character for.</summary>
+    public void CancelRequests(string seat)
+    {
+        lock (_gate)
+        {
+            if (_requests.RemoveAll(r => SameSeat(r.Seat, seat)) == 0)
+                return;
+            Bump();
+        }
+        Changed?.Invoke();
+    }
+
     /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>
     private bool MustCreate(Participant p) =>
         IsRoom && _settings is not null && (_stage == LobbyStage.Creating || (_stage == LobbyStage.Playing && p.Seat is null && !FreeSeats().Any()));
@@ -1022,6 +1219,8 @@ public sealed class LobbyHost
     private List<string> UnplayedSeats() => _seats.Where(s => SeatHolder(s.Name) is null).Select(s => s.Name).ToList();
 
     private static string Speaker(Participant p) => p.Seat is null ? p.Name : $"{p.Seat} ({p.Name})";
+
+    private static bool SameSeat(string? a, string? b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     private Participant? SeatHolder(string seat) =>
         _participants.FirstOrDefault(p => string.Equals(p.Seat, seat, StringComparison.OrdinalIgnoreCase));

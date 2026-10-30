@@ -27,7 +27,17 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
 
     public bool HasText => Text.Length > 0;
 
-    public string AuthorLabel => Author switch
+    /// <summary>Who wrote it, at a table a person runs ("DM", "Lira (Ana)"); null shows the usual label.</summary>
+    public string? Speaker { get; init; }
+
+    /// <summary>A mark next to the author, such as "privado" for a private channel or "oculta" for the DM's hidden roll.</summary>
+    public string? Tag { get; init; }
+
+    public bool HasTag => Tag is not null;
+
+    public bool HasSpeaker => Speaker is { Length: > 0 };
+
+    public string AuthorLabel => Speaker is { Length: > 0 } speaker ? speaker : Author switch
     {
         ChatAuthor.Player => "Vos",
         ChatAuthor.DungeonMaster => "DM",
