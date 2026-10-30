@@ -3,8 +3,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- The full character sheet, laid out like the paper one. DataContext is a CharacterSheetViewModel.
          Drawn 1200 wide and as tall as its text needs; the chat scales it to the window's width and scrolls.
-         Players only read and roll from it: the DM changes it (SheetBlock). -->
+         Players read and roll from it: the DM changes it (SheetBlock). At a table a person runs, «Editar» (Editor, a SheetEditorViewModel)
+         turns the numbers that change in play into boxes to type in, for the DM on any sheet and for a player on their own. -->
     <UserControl.Resources>
+        <!-- A box to type a number in, on the paper. -->
+        <Style x:Key="SheetInput" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource PaperAltBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MarkBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="FontFamily" Value="{DynamicResource SheetFont}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="2,1" />
+        </Style>
         <!-- A box whose caption is printed at the bottom, as on the paper sheet. -->
         <Style x:Key="BottomCaption" TargetType="TextBlock" BasedOn="{StaticResource SheetLabel}">
             <Setter Property="Margin" Value="0,4,0,0" />
@@ -80,7 +93,8 @@
                             <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="ALINEAMIENTO" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="{Binding ExperienceText}" Style="{StaticResource SheetHand}" FontSize="18" />
+                            <TextBlock Text="{Binding ExperienceText}" Style="{StaticResource SheetHand}" FontSize="18" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                            <TextBox Text="{Binding Editor.Experience, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="90" HorizontalAlignment="Left" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                             <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="EXPERIENCIA" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
                         </StackPanel>
                     </UniformGrid>
@@ -144,6 +158,7 @@
                                         </Rectangle.Style>
                                     </Rectangle>
                                     <TextBlock Text="INSPIRACIÓN" Style="{StaticResource SheetLabel}" VerticalAlignment="Center" />
+                                    <CheckBox IsChecked="{Binding Editor.Inspiration, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                 </StackPanel>
                             </Border>
                         </Border>
@@ -211,14 +226,16 @@
                                         <TextBlock Text="PUNTOS DE VIDA MÁXIMOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Margin="0,3,0,0" />
-                                    <TextBlock Text="{Binding HitPoints}" Style="{StaticResource SheetHand}" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding HitPoints}" Style="{StaticResource SheetHand}" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                    <TextBox Text="{Binding Editor.HitPoints, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" FontSize="34" Width="110" Margin="0,6,0,4" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                     <ProgressBar Style="{StaticResource SheetBar}" Maximum="1" Value="{Binding HitPointsFraction, Mode=OneWay}" Margin="0,2,0,0" />
                                     <TextBlock Text="PUNTOS DE VIDA ACTUALES" Style="{StaticResource BottomCaption}" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="10,4">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TemporaryHitPoints}" Style="{StaticResource SheetHand}" FontSize="17" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TemporaryHitPoints}" Style="{StaticResource SheetHand}" FontSize="17" VerticalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                    <TextBox DockPanel.Dock="Right" Text="{Binding Editor.TemporaryHitPoints, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                     <TextBlock Text="PUNTOS DE VIDA TEMPORALES" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
@@ -235,7 +252,11 @@
                                                 Command="{Binding RollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding HitDie}">
                                             <TextBlock Text="{Binding HitDie.DiceText}" Style="{StaticResource SheetHand}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" />
                                         </Button>
-                                        <TextBlock Text="{Binding HitDiceText}" Style="{StaticResource SheetText}" FontSize="12" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding HitDiceText}" Style="{StaticResource SheetText}" FontSize="12" HorizontalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                            <TextBlock Text="usados" Style="{StaticResource SheetText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBox Text="{Binding Editor.HitDiceUsed, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="44" />
+                                        </StackPanel>
                                         <TextBlock Text="DADOS DE GOLPE" Style="{StaticResource BottomCaption}" />
                                     </StackPanel>
                                 </Border>
@@ -321,6 +342,12 @@
                                                 <TextBlock Text="FALLOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
                                             </DockPanel>
                                         </Border>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                            <TextBlock Text="éxitos" Style="{StaticResource SheetText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBox Text="{Binding Editor.DeathSaveSuccesses, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="34" />
+                                            <TextBlock Text="fallos" Style="{StaticResource SheetText}" FontSize="12" VerticalAlignment="Center" Margin="10,0,4,0" />
+                                            <TextBox Text="{Binding Editor.DeathSaveFailures, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="34" />
+                                        </StackPanel>
                                         <TextBlock Text="SALVACIONES DE MUERTE" Style="{StaticResource BottomCaption}" />
                                     </StackPanel>
                                 </Border>
@@ -412,7 +439,27 @@
                     <Border DockPanel.Dock="Bottom" Style="{StaticResource SheetBox}" Margin="0,8,0,0" MinHeight="150" Padding="10,6">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Bottom" Text="EQUIPO" Style="{StaticResource BottomCaption}" />
-                            <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Coins}" Margin="0,0,10,0">
+                            <!-- Coins and items as typed in while editing -->
+                            <StackPanel DockPanel.Dock="Left" Margin="0,0,10,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3"><TextBlock Text="PC" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" /><TextBox Text="{Binding Editor.Copper, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" FontSize="13" Margin="5,0,0,0" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3"><TextBlock Text="PP" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" /><TextBox Text="{Binding Editor.Silver, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" FontSize="13" Margin="5,0,0,0" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3"><TextBlock Text="PE" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" /><TextBox Text="{Binding Editor.Electrum, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" FontSize="13" Margin="5,0,0,0" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3"><TextBlock Text="PO" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" /><TextBox Text="{Binding Editor.Gold, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" FontSize="13" Margin="5,0,0,0" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3"><TextBlock Text="PPT" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" /><TextBox Text="{Binding Editor.Platinum, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" FontSize="13" Margin="5,0,0,0" /></StackPanel>
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,4" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock DockPanel.Dock="Left" Text="Agregar" Style="{StaticResource SheetLabel}" Width="54" VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding Editor.AddItem, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" TextAlignment="Left" MaxLength="80" FontSize="13"
+                                             ToolTip="Un objeto nuevo, como «Cuerda de seda (50 pies)»" />
+                                </DockPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="Quitar" Style="{StaticResource SheetLabel}" Width="54" VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding Editor.Items, RelativeSource={RelativeSource AncestorType=UserControl}}" SelectedItem="{Binding Editor.RemoveItem, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              ToolTip="Un objeto del equipo que ya no tiene" />
+                                </DockPanel>
+                            </StackPanel>
+                            <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Coins}" Margin="0,0,10,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,3">

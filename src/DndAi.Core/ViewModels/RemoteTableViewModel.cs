@@ -726,6 +726,15 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     [RelayCommand]
     private void OpenSheet() => IsSheetOpen = Sheet is not null;
 
+    /// <summary>Opens this player's sheet ready to change it right on it, at a table a person runs.</summary>
+    [RelayCommand]
+    private void EditSheet()
+    {
+        OpenSheet();
+        if (IsSheetOpen && SheetEditor.HasCharacter)
+            SheetEditor.StartEditingCommand.Execute(null);
+    }
+
     [RelayCommand]
     private void CloseSheet() => IsSheetOpen = false;
 

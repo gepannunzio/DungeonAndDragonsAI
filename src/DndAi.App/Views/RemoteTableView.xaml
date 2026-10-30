@@ -249,8 +249,10 @@
                 <views:MiniSheetView DataContext="{Binding Sheet}" Margin="18,0,18,16"
                                      RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
                                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <!-- At a table a person runs, the player keeps their own sheet up to date; the DM sees every change -->
-                <views:SheetEditorView DataContext="{Binding SheetEditor}" Margin="18,0,18,16" />
+                <!-- At a table a person runs, the player keeps their own sheet up to date right on it; the DM sees every change -->
+                <Button Content="✏ Editar mi hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
+                        Command="{Binding EditSheetCommand}" Visibility="{Binding SheetEditor.HasCharacter, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Abre tu hoja entera para cambiarla ahí mismo; el DM ve cada cambio" />
                 <!-- At a table a person runs: level ups the DM approves, and Claude's help on the host's PC -->
                 <StackPanel Margin="18,0,18,16" Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Visibility="{Binding HasSheet, Converter={StaticResource BoolToVisibility}}">
@@ -275,15 +277,29 @@
         <DockPanel Margin="24,16,24,20">
             <DockPanel DockPanel.Dock="Top">
                 <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseSheetCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <!-- At a table a person runs: the sheet is changed right on it -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" DataContext="{Binding SheetEditor}"
+                            Visibility="{Binding HasCharacter, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
+                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
+                            ToolTip="Cambiás PV, salvaciones, inspiración, experiencia, monedas y objetos sobre tu hoja; el DM lo ve en tu canal con él" />
+                    <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
+                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
+                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320" TextWrapping="Wrap"
+                               Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
                     <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Right"
                                Text="{Binding Dice.LastResult, TargetNullValue='Tocá cualquier número de la hoja para tirarlo.'}" />
                     <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextAlignment="Right"
-                               Text="La hoja la lleva el DM: contale en el chat lo que hacés y él la actualiza." />
+                               Text="La hoja la lleva el DM: contale en el chat lo que hacés y él la actualiza."
+                               Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                 </StackPanel>
             </DockPanel>
             <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding Sheet}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
-                                  RollCommand="{Binding RollFromSheetCommand}" />
+                                  RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" />
         </DockPanel>
     </Grid>
 

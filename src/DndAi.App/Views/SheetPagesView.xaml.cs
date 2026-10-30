@@ -19,6 +19,16 @@ public partial class SheetPagesView : UserControl
     public static readonly DependencyProperty RollCommandProperty =
         DependencyProperty.Register(nameof(RollCommand), typeof(ICommand), typeof(SheetPagesView));
 
+    /// <summary>The editor of the sheet in play (a <see cref="SheetEditorViewModel"/>), at a table a person runs.</summary>
+    public static readonly DependencyProperty EditorProperty =
+        DependencyProperty.Register(nameof(Editor), typeof(object), typeof(SheetPagesView));
+
+    public object? Editor
+    {
+        get => GetValue(EditorProperty);
+        set => SetValue(EditorProperty, value);
+    }
+
     public static readonly DependencyProperty ZoomProperty =
         DependencyProperty.Register(nameof(Zoom), typeof(SheetZoomViewModel), typeof(SheetPagesView));
 

@@ -6,7 +6,8 @@ namespace DndAi.Core.ViewModels;
 
 /// <summary>
 /// What changes on a sheet in play at a table a person runs: hit points, death saves, inspiration, experience, coins and
-/// items. The DM edits any sheet and a player their own; each change goes to the table's log, so the DM sees them all.
+/// items, typed straight on the sheet once «Editar» is on. The DM edits any sheet and a player their own; each change goes
+/// to the character's channel, so the DM sees the player's and the player the DM's.
 /// </summary>
 public sealed partial class SheetEditorViewModel : ObservableObject
 {
@@ -79,6 +80,28 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ApplyCommand))]
     private bool _isApplying;
 
+    /// <summary>The sheet shows boxes to type in instead of its numbers.</summary>
+    [ObservableProperty]
+    private bool _isEditing;
+
+    [RelayCommand]
+    private void StartEditing()
+    {
+        if (_character is null)
+            return;
+        Status = null;
+        Fill();
+        IsEditing = true;
+    }
+
+    /// <summary>Leaves the sheet as it was.</summary>
+    [RelayCommand]
+    private void StopEditing()
+    {
+        Reset();
+        IsEditing = false;
+    }
+
     /// <summary>
     /// Shows a character's sheet as it is now. The same character coming back from the table (a refresh) does not undo what
     /// is being typed: it only reloads while nothing was changed.
@@ -94,7 +117,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         }
         _character = character;
         if (!same)
+        {
             Status = null;
+            IsEditing = false;
+        }
         Fill();
     }
 
@@ -168,7 +194,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         {
             Status = await _apply(change);
             if (Status is null)
+            {
                 Fill();
+                IsEditing = false;
+            }
         }
         finally
         {

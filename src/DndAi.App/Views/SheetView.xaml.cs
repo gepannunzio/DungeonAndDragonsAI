@@ -10,6 +10,16 @@ public partial class SheetView : UserControl
     public static readonly DependencyProperty RollCommandProperty =
         DependencyProperty.Register(nameof(RollCommand), typeof(ICommand), typeof(SheetView));
 
+    /// <summary>The editor of this sheet (a <see cref="Core.ViewModels.SheetEditorViewModel"/>), at a table a person runs; null keeps it read-only.</summary>
+    public static readonly DependencyProperty EditorProperty =
+        DependencyProperty.Register(nameof(Editor), typeof(object), typeof(SheetView));
+
+    public object? Editor
+    {
+        get => GetValue(EditorProperty);
+        set => SetValue(EditorProperty, value);
+    }
+
     public SheetView()
     {
         InitializeComponent();

@@ -216,8 +216,14 @@ public class HumanDmBoardTests
     {
         var (table, host, ana, _) = await Seated();
         table.SelectedMember = table.Party.Single(p => p.Name == "Bram");
+        // «Editar la hoja» opens the sheet with boxes to type in; saving closes them.
+        table.EditSheetCommand.Execute(null);
+        Assert.True(table.IsSheetOpen);
+        Assert.True(table.SheetEditor.IsEditing);
         table.SheetEditor.HitPoints = 4;
         await table.SheetEditor.ApplyCommand.ExecuteAsync(null);
+        Assert.False(table.SheetEditor.IsEditing);
+        Assert.Contains(table.Campaign.Table, m => m.Kind == TableMessageKind.Sheet && m.Channel == "Bram" && m.Text.Contains("PV"));
         Assert.Equal(4, table.SelectedMember.Character.HitPoints);
 
         var board = table.BoardEditor;

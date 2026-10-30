@@ -707,6 +707,15 @@ public sealed partial class DmTableViewModel : ObservableObject
     [RelayCommand]
     private void OpenSheet() => IsSheetOpen = SelectedMember is not null;
 
+    /// <summary>Opens the chosen character's sheet ready to change it right on it.</summary>
+    [RelayCommand]
+    private void EditSheet()
+    {
+        OpenSheet();
+        if (IsSheetOpen)
+            SheetEditor.StartEditingCommand.Execute(null);
+    }
+
     [RelayCommand]
     private void CloseSheet() => IsSheetOpen = false;
 

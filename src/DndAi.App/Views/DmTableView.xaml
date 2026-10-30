@@ -521,8 +521,10 @@
                 <views:MiniSheetView DataContext="{Binding SelectedMember}" Margin="18,0,18,16"
                                      RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
                                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <!-- The DM changes the sheet; each change goes to that character's channel -->
-                <views:SheetEditorView DataContext="{Binding SheetEditor}" Margin="18,0,18,8" />
+                <!-- The DM changes the sheet right on it; each change goes to that character's channel -->
+                <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,8" HorizontalAlignment="Left"
+                        Command="{Binding EditSheetCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Abre la hoja entera para cambiarla ahí mismo" />
                 <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
                         Command="{Binding LevelUpSelectedCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
                         ToolTip="Abre la subida paso a paso: PV, mejora o dote, subclase, conjuros, y cómo queda la hoja" />
@@ -539,11 +541,25 @@
                 <Button DockPanel.Dock="Left" Content="← Volver a la mesa" Command="{Binding CloseSheetCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
                 <ComboBox DockPanel.Dock="Right" Width="200" Margin="16,0,0,0" ItemsSource="{Binding Party}" SelectedItem="{Binding SelectedMember}"
                           DisplayMemberPath="Name" VerticalAlignment="Center" ToolTip="Ver la hoja de otro personaje" />
+                <!-- At a table a person runs: the sheet is changed right on it -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" DataContext="{Binding SheetEditor}"
+                            Visibility="{Binding HasCharacter, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
+                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
+                            ToolTip="Cambiás PV, salvaciones, inspiración, experiencia, monedas y objetos sobre la hoja; el jugador lo ve en tu canal con él" />
+                    <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
+                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
+                            Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320" TextWrapping="Wrap"
+                               Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
+
                 <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" HorizontalAlignment="Right"
                            Text="{Binding Dice.LastResult, TargetNullValue='Tocá cualquier número de la hoja para tirarlo.'}" />
             </DockPanel>
             <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding SelectedMember}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
-                                  RollCommand="{Binding RollFromSheetCommand}" />
+                                  RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" />
         </DockPanel>
     </Grid>
     </Grid>
