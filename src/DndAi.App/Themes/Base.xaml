@@ -90,6 +90,15 @@
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
+    <!-- A small box for a number (board size, hit points, initiative): narrow padding so two or three digits show whole. -->
+    <Style x:Key="NumberBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Padding" Value="4,3" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Width" Value="56" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
     <Style TargetType="PasswordBox">
         <Setter Property="Background" Value="{DynamicResource InputBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

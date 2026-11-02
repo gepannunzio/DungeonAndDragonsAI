@@ -50,6 +50,12 @@ public sealed record LevelUpRequest(string Character, string By, LevelUpChoice? 
         + Proposal.Summary + (HasExperience ? "" : " · todavía no tiene la experiencia");
 }
 
+/// <summary>A change a player made to their own sheet, waiting for the DM to approve it.</summary>
+public sealed record SheetRequest(string Character, string By, SheetChange Change, string Description)
+{
+    public string Title => $"{By} pide cambiar la hoja de {Character}";
+}
+
 public sealed record AssistantTopicOption(AssistantTopic Topic, string Name, string Hint)
 {
     public override string ToString() => Name;
@@ -95,10 +101,12 @@ public sealed partial class DmTableViewModel : ObservableObject
         foreach (var message in campaign.Table)
             Replay(message);
         SheetEditor = new SheetEditorViewModel(change => Task.FromResult(ApplySheet(change, LobbyHost.DmSpeaker)));
+        SheetEditor.Edition = campaign.Settings.Edition;
         _selectedMember = Party.FirstOrDefault();
         SheetEditor.Load(_selectedMember?.Character);
         BoardEditor = new DmBoardViewModel(campaign.Settings.Edition, campaign.Board, roller, () => Party.Select(p => p.Character).ToList(),
-            OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker), campaign.BoardShown, (label, dice) => Dice.RollForAsync(label, dice), assistant);
+            OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker), campaign.BoardShown, RollForCreatureAsync, assistant,
+            campaign.Creatures, () => _ = SaveAsync());
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -230,16 +238,35 @@ public sealed partial class DmTableViewModel : ObservableObject
         });
     }
 
+    /// <summary>A roll for a creature (attack, save, check) is being made: it stays hidden unless the DM shows creature rolls.</summary>
+    private bool _creatureRoll;
+
+    private async Task RollForCreatureAsync(string label, DiceExpression dice)
+    {
+        if (Dice.IsRolling)
+            return;
+        _creatureRoll = true;
+        try
+        {
+            await Dice.RollForAsync(label, dice);
+        }
+        finally
+        {
+            _creatureRoll = false;
+        }
+    }
+
     private void OnDmRolled(DiceRoll roll, string? label)
     {
         var line = "🎲 " + roll.Describe(label);
+        var hidden = HiddenRoll || (_creatureRoll && !BoardEditor.ShowCreatureRolls);
         Post(new TableMessage
         {
             Speaker = LobbyHost.DmSpeaker, Text = line, Kind = TableMessageKind.Roll, FromDm = true,
-            Channel = HiddenRoll ? null : SelectedChannel.Seat, DmOnly = HiddenRoll,
+            Channel = hidden ? null : SelectedChannel.Seat, DmOnly = hidden,
         });
         // Open rolls also fly across everyone's screens, as the players' do.
-        if (!HiddenRoll && SelectedChannel.IsPublic)
+        if (!hidden && SelectedChannel.IsPublic)
             Table?.RecordHostRoll(roll, label);
     }
 
@@ -305,7 +332,7 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// A change to a sheet, by the DM or by the character's player (<paramref name="by"/>): applied, kept in the table's log
     /// (in the character's private channel, which the DM reads), and published. Returns why not, or null.
     /// </summary>
-    private string? ApplySheet(SheetChange change, string by)
+    private string? ApplySheet(SheetChange change, string by, bool approved = false)
     {
         if (Party.FirstOrDefault(p => string.Equals(p.Name, change.Name, StringComparison.OrdinalIgnoreCase)) is not { } sheet)
             return $"{change.Name} no está en el grupo.";
@@ -319,12 +346,63 @@ public sealed partial class DmTableViewModel : ObservableObject
         Post(new TableMessage
         {
             Speaker = by, Kind = TableMessageKind.Sheet, Channel = sheet.IsCompanion ? null : sheet.Name, Sheet = change with { Name = sheet.Name },
-            Text = $"📝 {who} cambia la hoja de {sheet.Name}: {description}",
+            Text = $"📝 {who} cambia la hoja de {sheet.Name}{(approved ? " (aprobado por el DM)" : "")}: {description}",
         });
         if (SelectedMember == sheet)
             SheetEditor.Load(after);
         BoardEditor.SyncCharacter(after);
         return null;
+    }
+
+    // --- Players' changes, for the DM to approve ----------------------------------------------------------------------------
+
+    public const int MaxSheetRequests = 20;
+
+    /// <summary>Changes the players made to their own sheets: nothing changes until the DM approves.</summary>
+    public ObservableCollection<SheetRequest> SheetRequests { get; } = [];
+
+    public bool HasSheetRequests => SheetRequests.Count > 0;
+
+    /// <summary>A player's change arrives: it waits for the DM, and the player's channel says so.</summary>
+    private void AskSheetChange(SheetChange change, string by)
+    {
+        if (SheetOf(change.Name) is not { } sheet)
+            return;
+        var description = SheetChange.Describe(sheet.Character, change.ApplyTo(sheet.Character));
+        if (description.Length == 0)
+            return;
+        if (SheetRequests.Count >= MaxSheetRequests)
+            SheetRequests.RemoveAt(0);
+        SheetRequests.Add(new SheetRequest(sheet.Name, by, change with { Name = sheet.Name }, description));
+        OnPropertyChanged(nameof(HasSheetRequests));
+        Post(new TableMessage
+        {
+            Speaker = "", Kind = TableMessageKind.Note, Channel = sheet.IsCompanion ? null : sheet.Name,
+            Text = $"📝 {by} pide cambiar la hoja de {sheet.Name}: {description}. Queda esperando que el DM lo apruebe.",
+        });
+    }
+
+    [RelayCommand]
+    private void ApproveSheetChange(SheetRequest? request)
+    {
+        if (request is null || !SheetRequests.Remove(request))
+            return;
+        OnPropertyChanged(nameof(HasSheetRequests));
+        if (ApplySheet(request.Change, request.By, approved: true) is { } refused)
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = request.Character, Text = $"No se pudo cambiar la hoja de {request.Character}: {refused}" });
+    }
+
+    [RelayCommand]
+    private void RejectSheetChange(SheetRequest? request)
+    {
+        if (request is null || !SheetRequests.Remove(request))
+            return;
+        OnPropertyChanged(nameof(HasSheetRequests));
+        Post(new TableMessage
+        {
+            Speaker = "", Kind = TableMessageKind.Note, Channel = request.Character,
+            Text = $"El DM no aprobó el cambio a la hoja de {request.Character}: {request.Description}.",
+        });
     }
 
     private CharacterSheetViewModel? SheetOf(string? name) =>
@@ -551,6 +629,14 @@ public sealed partial class DmTableViewModel : ObservableObject
     [ObservableProperty]
     private string _handoutTitle = "";
 
+    public const string Everyone = "Todos";
+
+    /// <summary>Who gets the handout: «Todos», or one character.</summary>
+    public IReadOnlyList<string> HandoutTargets => [Everyone, .. Party.Select(p => p.Name)];
+
+    [ObservableProperty]
+    private string _handoutTarget = Everyone;
+
     private bool CanAsk() => !IsAsking && (SelectedTopic.Topic == AssistantTopic.Summary || !string.IsNullOrWhiteSpace(Question));
 
     partial void OnSelectedTopicChanged(AssistantTopicOption value) => AskCommand.NotifyCanExecuteChanged();
@@ -660,15 +746,18 @@ public sealed partial class DmTableViewModel : ObservableObject
             image = System.IO.Path.GetFileName(path);
             text = Question.Trim();
         }
+        var to = HandoutTarget is { } target && target != Everyone && SheetOf(target) is { } chosen ? chosen : null;
         var handout = new Handout(title.Length > Handout.MaxTitle ? title[..Handout.MaxTitle] : title,
-            text.Length > Handout.MaxText ? text[..Handout.MaxText] : text, null) { Image = image };
+            text.Length > Handout.MaxText ? text[..Handout.MaxText] : text, to?.Name) { Image = image };
         File(handout);
+        var where = to is null ? "la pestaña Historia de cada hoja" : $"la pestaña Historia de la hoja de {to.Name}";
         Post(new TableMessage
         {
-            Speaker = "", Kind = TableMessageKind.Note, Handout = handout, Image = image,
-            Text = _answered == AssistantTopic.Summary ? $"📜 {handout.Title}:\n{handout.Text}" : $"📜 El DM reparte «{handout.Title}». Está en la pestaña Historia de cada hoja.",
+            Speaker = "", Kind = TableMessageKind.Note, Handout = handout, Image = image, Channel = to is null || to.IsCompanion ? null : to.Name,
+            Text = _answered == AssistantTopic.Summary ? $"📜 {handout.Title}:\n{handout.Text}"
+                : to is null ? $"📜 El DM reparte «{handout.Title}». Está en {where}." : $"📜 El DM le da a {to.Name} «{handout.Title}». Está en {where}.",
         });
-        AssistantStatus = "Listo: está en la pestaña Historia de cada hoja.";
+        AssistantStatus = $"Listo: está en {where}.";
     }
 
     // --- Board --------------------------------------------------------------------------------------------------------------
@@ -776,7 +865,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.IsShown ? BoardEditor.State : null)));
+        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.IsShown ? BoardEditor.State : null, hideOthers: true)));
     }
 
     /// <summary>The characters the players can take: all but the DM's own companions.</summary>
@@ -819,8 +908,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             switch (message.Kind)
             {
                 case TableMessageKind.Sheet when message.Sheet is { } change:
-                    if (ApplySheet(change, message.Speaker) is { } refused && refused != "No cambiaste nada.")
-                        Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = message.Channel, Text = $"No se pudo cambiar la hoja: {refused}" });
+                    AskSheetChange(change, message.Speaker);
                     break;
                 case TableMessageKind.Move when message.Channel is { } character:
                     var (line, refusal) = BoardEditor.PlayerMove(character, message.Text);
@@ -867,6 +955,7 @@ public sealed partial class DmTableViewModel : ObservableObject
                 Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Text = $"{player} se suma con un personaje nuevo: {character.Name} ({sheet.Subtitle})." });
             }
             OnPropertyChanged(nameof(HasParty));
+            OnPropertyChanged(nameof(HandoutTargets));
             SelectedMember ??= Party.FirstOrDefault();
             TakeEvents();
             Publish();

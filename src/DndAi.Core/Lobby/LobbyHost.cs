@@ -1120,6 +1120,9 @@ public sealed class LobbyHost
     /// A player changes their own sheet at a table a person runs (hit points, coins, items...). The change goes to the table,
     /// where the DM's app applies it and logs it in the player's channel, so the DM sees every change.
     /// </summary>
+    /// <summary>All the text one sheet change may carry (the relay takes requests up to 32 KB).</summary>
+    public const int MaxSheetText = 8_000;
+
     public LobbyResult EditSheet(string? token, SheetChange? change)
     {
         lock (_gate)
@@ -1135,7 +1138,11 @@ public sealed class LobbyHost
             var items = change.AddItems.Concat(change.RemoveItems).ToList();
             if (items.Count > 4 || items.Any(i => i.Length > ViewModels.SheetEditorViewModel.MaxItemLength || i.Contains('`')))
                 return new(false, $"Cada objeto puede tener hasta {ViewModels.SheetEditorViewModel.MaxItemLength} caracteres.");
-            if (items.Select(i => PlayerInputGuard.Check(i)).FirstOrDefault(v => !v.Allowed) is { } verdict)
+            if (change.Texts().Any(t => t.Contains('`')) || change.Texts().Sum(t => t.Length) > MaxSheetText)
+                return new(false, "El cambio es demasiado largo o tiene caracteres que no van.");
+            // Long texts (the story, the features) are checked by paragraph, as messages are.
+            if (change.Texts().SelectMany(t => t.Replace("\r\n", "\n").Split('\n')).Where(t => t.Trim().Length > 0)
+                    .Select(t => PlayerInputGuard.Check(t)).FirstOrDefault(v => !v.Allowed) is { } verdict)
                 return new(false, verdict.Notice);
             if (_events.Count(e => e.Speaker == Speaker(participant)) >= MaxWaitingLines)
                 return new(false, "Esperá un momento: tus cambios todavía no llegaron a la mesa.");

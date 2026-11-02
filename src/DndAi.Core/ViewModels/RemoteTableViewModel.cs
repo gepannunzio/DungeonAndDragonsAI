@@ -55,7 +55,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         // The host's board; this player drags only their own character, on its turn, and the move goes in their message.
         Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
             (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
-        SheetEditor = new SheetEditorViewModel(EditOnHostAsync);
+        SheetEditor = new SheetEditorViewModel(EditOnHostAsync, "Se lo mandaste al DM: tu hoja cambia cuando lo apruebe.");
         _selectedPlayerTopic = PlayerTopics[0];
         _lobby = lobby;
         _token = token;
@@ -639,6 +639,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         RollFeed.Show(view.Rolls);
         IsHumanDm = view.HumanDm;
         _edition = view.Edition ?? RulesEdition.Classic2014;
+        SheetEditor.Edition = _edition;
         UpdateChannels(view);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);

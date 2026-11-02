@@ -249,10 +249,10 @@
                 <views:MiniSheetView DataContext="{Binding Sheet}" Margin="18,0,18,16"
                                      RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
                                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <!-- At a table a person runs, the player keeps their own sheet up to date right on it; the DM sees every change -->
+                <!-- At a table a person runs, the player changes their own sheet right on it; the DM approves each change -->
                 <Button Content="✏ Editar mi hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
                         Command="{Binding EditSheetCommand}" Visibility="{Binding SheetEditor.HasCharacter, Converter={StaticResource BoolToVisibility}}"
-                        ToolTip="Abre tu hoja entera para cambiarla ahí mismo; el DM ve cada cambio" />
+                        ToolTip="Abre tu hoja entera para cambiar cualquier campo; el DM lo aprueba antes de que cambie" />
                 <!-- At a table a person runs: level ups the DM approves, and Claude's help on the host's PC -->
                 <StackPanel Margin="18,0,18,16" Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Visibility="{Binding HasSheet, Converter={StaticResource BoolToVisibility}}">
@@ -282,7 +282,7 @@
                             Visibility="{Binding HasCharacter, Converter={StaticResource BoolToVisibility}}">
                     <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
-                            ToolTip="Cambiás PV, salvaciones, inspiración, experiencia, monedas y objetos sobre tu hoja; el DM lo ve en tu canal con él" />
+                            ToolTip="Cambiás cualquier campo de tu hoja; el DM lo aprueba antes de que cambie" />
                     <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                     <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
@@ -303,8 +303,8 @@
         </DockPanel>
     </Grid>
 
-    <!-- The board the DM showed, big, with every token under it -->
-    <Grid Grid.ColumnSpan="2" Background="{DynamicResource WindowBackground}"
+    <!-- The board the DM showed, big, with every token under it; the side panel (sheet and dice) stays next to it -->
+    <Grid Background="{DynamicResource WindowBackground}"
           Visibility="{Binding IsBoardOpen, Converter={StaticResource BoolToVisibility}}">
         <DockPanel Margin="36,22,36,20">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">

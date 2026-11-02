@@ -219,9 +219,9 @@
                             <TextBlock Text="TAMAÑO" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Ancho" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox Text="{Binding MapWidth}" Width="50" TextAlignment="Center" />
+                                <TextBox Text="{Binding MapWidth}" Style="{StaticResource NumberBox}" />
                                 <TextBlock Text="Alto" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="14,0,6,0" />
-                                <TextBox Text="{Binding MapHeight}" Width="50" TextAlignment="Center" />
+                                <TextBox Text="{Binding MapHeight}" Style="{StaticResource NumberBox}" />
                                 <Button Content="Armar" Style="{StaticResource SecondaryButton}" Padding="14,6" Margin="14,0,0,0" Command="{Binding ResizeMapCommand}"
                                         ToolTip="Arma un mapa vacío, o le cambia el tamaño al que hay (de 4 a 26 casillas por lado)" />
                             </StackPanel>
@@ -261,7 +261,7 @@
                                 </DockPanel>
                                 <TextBlock Text="PUNTOS DE GOLPE" Style="{StaticResource SectionTitle}" Margin="0,16,0,8" />
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox Text="{Binding Amount}" Width="50" TextAlignment="Center" />
+                                    <TextBox Text="{Binding Amount}" Style="{StaticResource NumberBox}" />
                                     <Button Content="Daño" Style="{StaticResource SecondaryButton}" Padding="14,6" Margin="8,0,0,0" Command="{Binding DamageCommand}" />
                                     <Button Content="Curar" Style="{StaticResource SecondaryButton}" Padding="14,6" Margin="8,0,0,0" Command="{Binding HealCommand}" />
                                 </StackPanel>
@@ -274,48 +274,43 @@
                                 </DockPanel>
                                 <TextBlock Text="INICIATIVA" Style="{StaticResource SectionTitle}" Margin="0,16,0,8" />
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox Text="{Binding InitiativeValue}" Width="50" TextAlignment="Center" />
+                                    <TextBox Text="{Binding InitiativeValue}" Style="{StaticResource NumberBox}" />
                                     <Button Content="Fijar" Style="{StaticResource SecondaryButton}" Padding="14,6" Margin="8,0,0,0" Command="{Binding SetInitiativeCommand}" />
                                     <Button Content="Sacar del tablero" Style="{StaticResource SecondaryButton}" Padding="14,6" Margin="24,0,0,0" Command="{Binding RemoveTokenCommand}" />
                                 </StackPanel>
                             </StackPanel>
-                            <StackPanel Margin="0,20,0,0" Visibility="{Binding HasShownMonster, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="ATAQUES" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                                <TextBlock Text="Tirás con tus dados: si marcaste «Tirada oculta», la ves solo vos." Style="{StaticResource MutedText}" FontSize="12"
-                                           TextWrapping="Wrap" Margin="0,0,0,6" />
-                                <ItemsControl ItemsSource="{Binding ShownMonster.Attacks}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <DockPanel Margin="0,0,0,6">
-                                                <Button DockPanel.Dock="Right" Content="{Binding DamageLabel}" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="6,0,0,0"
-                                                        Command="{Binding DataContext.DamageRollCommand, ElementName=BoardRoot}" CommandParameter="{Binding}"
-                                                        Visibility="{Binding HasDamage, Converter={StaticResource BoolToVisibility}}" ToolTip="Tirar el daño" />
-                                                <Button Content="{Binding HitLabel}" Style="{StaticResource SecondaryButton}" Padding="10,5" HorizontalContentAlignment="Left"
-                                                        Command="{Binding DataContext.AttackCommand, ElementName=BoardRoot}" CommandParameter="{Binding}" ToolTip="Tirar para pegar (d20 + bonificador)" />
-                                            </DockPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Text="{Binding ShownMonster.Name, Converter={StaticResource UpperCase}}" Style="{StaticResource SectionTitle}" Margin="0,14,0,8" />
-                                <TextBox Text="{Binding ShownMonster.Block, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
-                                         Foreground="{DynamicResource TextBrush}" FontSize="12" />
+                            <!-- The creature's sheet: roll its attacks (at a target), checks and saves, or change it -->
+                            <StackPanel Margin="0,20,0,0" Visibility="{Binding HasTokenSheet, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="OBJETIVO DE SUS ATAQUES" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                                <ComboBox ItemsSource="{Binding Tokens}" SelectedItem="{Binding AttackTarget}" DisplayMemberPath="Name"
+                                          ToolTip="La tirada dice a quién ataca y su CA, para comparar" />
+                                <CheckBox Content="Que los jugadores vean las tiradas de las criaturas" IsChecked="{Binding ShowCreatureRolls}" Margin="0,8,0,0"
+                                          Foreground="{DynamicResource TextBrush}" ToolTip="Sin marcar, los ataques, salvaciones y pruebas de las criaturas los ves solo vos" />
+                                <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0">
+                                    <views:CreatureSheetView DataContext="{Binding TokenSheet}" />
+                                </Border>
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- The SRD's creatures -->
+                        <!-- The SRD's creatures and the DM's own -->
                         <StackPanel Visibility="{Binding IsChecked, ElementName=TabBestiary, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Buscar por nombre, tipo o VD (en inglés, como el SRD)" Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,0,4" />
+                            <TextBlock Text="Buscar por nombre, tipo o VD (en inglés, como el SRD). ★ son las tuyas." Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,0,4" TextWrapping="Wrap" />
                             <TextBox Text="{Binding MonsterFilter, UpdateSourceTrigger=PropertyChanged, Delay=250}" />
-                            <ListBox ItemsSource="{Binding Monsters}" SelectedItem="{Binding SelectedMonster}" DisplayMemberPath="Label" Height="210" Margin="0,8,0,8" />
-                            <TextBlock Text="{Binding SelectedMonster.Details}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <ListBox ItemsSource="{Binding Monsters}" SelectedItem="{Binding SelectedMonster}" DisplayMemberPath="Label" Height="190" Margin="0,8,0,8" />
+                            <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="Cantidad" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox Text="{Binding MonsterCount}" Width="44" TextAlignment="Center" />
-                                <Button Content="Poner en el tablero" Style="{StaticResource SecondaryButton}" Padding="14,6" Margin="10,0,0,0" Command="{Binding AddMonstersCommand}" />
+                                <TextBox Text="{Binding MonsterCount}" Style="{StaticResource NumberBox}" Width="44" />
+                                <Button Content="Poner en el tablero" Style="{StaticResource PrimaryButton}" Padding="14,6" Margin="10,0,0,0" Command="{Binding AddMonstersCommand}" />
                             </StackPanel>
-                            <TextBlock Text="FICHA" Style="{StaticResource SectionTitle}" Margin="0,16,0,8" />
-                            <TextBox Text="{Binding SelectedMonster.Block, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
-                                     Foreground="{DynamicResource TextBrush}" FontSize="12" />
+                            <CheckBox Content="Tirar los PV de cada una (dados de golpe)" IsChecked="{Binding RollHitPoints}" Margin="0,8,0,0" Foreground="{DynamicResource TextBrush}"
+                                      ToolTip="Sin marcar, cada una entra con los PV promedio de su ficha" />
+                            <Button Content="Borrar esta criatura tuya" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                    Command="{Binding DeleteCreatureCommand}" Visibility="{Binding CanDeleteCreature, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Vuelve la del bestiario, si había una con ese nombre" />
+                            <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,12,0,0"
+                                    Visibility="{Binding BestiarySheet, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                                <views:CreatureSheetView DataContext="{Binding BestiarySheet}" />
+                            </Border>
                         </StackPanel>
 
                         <!-- Encounters: Claude's from the situation, or at random -->
@@ -406,10 +401,13 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Left" Content="Pasarlo a mi mensaje" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding UseAnswerCommand}"
                             ToolTip="Lo copia en tu mensaje, para cambiarlo y mandarlo al canal que quieras" />
-                    <Button DockPanel.Dock="Right" Content="Repartir a todos" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
-                            Command="{Binding HandOutCommand}" ToolTip="Va a la pestaña Historia de la hoja de cada personaje, también en la app de cada jugador" />
-                    <TextBox DockPanel.Dock="Right" Width="260" Margin="16,0,0,0" Text="{Binding HandoutTitle, UpdateSourceTrigger=PropertyChanged}"
-                             ToolTip="Título del escrito que reciben todos" />
+                    <Button DockPanel.Dock="Right" Content="Repartir" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
+                            Command="{Binding HandOutCommand}" ToolTip="Va a la pestaña Historia de la hoja de quien elegiste (o de todos), también en la app de cada jugador" />
+                    <ComboBox DockPanel.Dock="Right" Width="170" Margin="8,0,0,0" ItemsSource="{Binding HandoutTargets}" SelectedItem="{Binding HandoutTarget}"
+                              VerticalAlignment="Center" ToolTip="A quién se lo das: a todos o a un personaje" />
+                    <TextBlock DockPanel.Dock="Right" Text="a:" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    <TextBox DockPanel.Dock="Right" Width="240" Margin="16,0,0,0" Text="{Binding HandoutTitle, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Título del escrito" />
                     <TextBlock Text="Título:" Style="{StaticResource MutedText}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                 </DockPanel>
             </StackPanel>
@@ -480,7 +478,56 @@
                        Text="En «Mesa» se la pedís a todos; en la pestaña de un personaje, solo a su jugador." />
         </StackPanel>
 
- <!-- Level ups waiting for the DM -->
+        <!-- Sheet changes the players asked for -->
+        <StackPanel DockPanel.Dock="Top" Margin="18,18,18,0" Visibility="{Binding HasSheetRequests, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="CAMBIOS DE HOJA PEDIDOS" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+            <ItemsControl ItemsSource="{Binding SheetRequests}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource ControlRadius}" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,6" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Aprobar" Style="{StaticResource PrimaryButton}" Padding="12,5"
+                                            Command="{Binding DataContext.ApproveSheetChangeCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                    <Button Content="Rechazar" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.RejectSheetChangeCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <!-- A creature on the board attacks: pick it, pick whom, roll (hidden unless the DM shows creature rolls) -->
+        <StackPanel DockPanel.Dock="Top" Margin="18,18,18,0" DataContext="{Binding BoardEditor}"
+                    Visibility="{Binding HasCreatures, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="ATAQUE DE UNA CRIATURA" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+            <ComboBox ItemsSource="{Binding Creatures}" SelectedItem="{Binding Attacker}" DisplayMemberPath="Name" ToolTip="Quién ataca" />
+            <DockPanel Margin="0,6,0,0">
+                <TextBlock DockPanel.Dock="Left" Text="a" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox ItemsSource="{Binding Tokens}" SelectedItem="{Binding AttackTarget}" DisplayMemberPath="Name" ToolTip="A quién ataca (la tirada dice su CA)" />
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding AttackerSheet.Attacks}" Margin="0,8,0,0">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="{Binding DamageLabel}" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="4,0,0,0" FontSize="12"
+                                    Command="{Binding DataContext.BoardEditor.AttackerSheet.DamageCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                    Visibility="{Binding HasDamage, Converter={StaticResource BoolToVisibility}}" ToolTip="Tirar el daño" />
+                            <Button Content="{Binding HitLabel}" Style="{StaticResource SecondaryButton}" Padding="8,4" FontSize="12" HorizontalContentAlignment="Left"
+                                    Command="{Binding DataContext.BoardEditor.AttackerSheet.AttackCommand, ElementName=Root}" CommandParameter="{Binding}" ToolTip="Tirar para pegar" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                       Text="{Binding CreatureRollsHint}" />
+        </StackPanel>
+
+        <!-- Level ups waiting for the DM -->
         <StackPanel DockPanel.Dock="Top" Margin="18,18,18,0" Visibility="{Binding HasLevelUps, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="SUBIDAS DE NIVEL" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
             <ItemsControl ItemsSource="{Binding LevelUps}">
@@ -546,7 +593,7 @@
                             Visibility="{Binding HasCharacter, Converter={StaticResource BoolToVisibility}}">
                     <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
-                            ToolTip="Cambiás PV, salvaciones, inspiración, experiencia, monedas y objetos sobre la hoja; el jugador lo ve en tu canal con él" />
+                            ToolTip="Cambiás cualquier campo: los números de juego sobre la hoja y el resto en el panel de arriba; el jugador lo ve en tu canal con él" />
                     <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                     <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"

@@ -170,6 +170,32 @@ public class HumanDmAssistantTests
     }
 
     [Fact]
+    public async Task An_answer_can_be_handed_to_one_character_only()
+    {
+        var (table, host, ana, leo, _, claude) = await Seated();
+        claude.Reply = "Una carta sellada con lacre negro.";
+        table.SelectedTopic = table.AssistantTopics.Single(t => t.Topic == AssistantTopic.Narrative);
+        table.Question = "La carta que recibe Bram";
+        await table.AskCommand.ExecuteAsync(null);
+        Assert.Equal(["Todos", "Lira", "Bram"], table.HandoutTargets);
+        Assert.Equal("Todos", table.HandoutTarget);
+
+        table.HandoutTarget = "Bram";
+        table.HandoutTitle = "La carta";
+        table.HandOutCommand.Execute(null);
+        Assert.Contains(table.Party.Single(p => p.Name == "Bram").Handouts, h => h.Title == "La carta" && h.To == "Bram");
+        Assert.Empty(table.Party.Single(p => p.Name == "Lira").Handouts);
+        // Only Bram's player hears of it, in Bram's channel.
+        var line = table.Campaign.Table.Last();
+        Assert.Equal("Bram", line.Channel);
+        Assert.Contains("le da a Bram", line.Text);
+        Assert.DoesNotContain(host.View(ana)!.Entries, e => e.Text.Contains("La carta"));
+        Assert.Contains(host.View(leo)!.Entries, e => e.Text.Contains("La carta"));
+        Assert.Contains(host.View(leo)!.Sheet!.Handouts!, h => h.Title == "La carta");
+        Assert.Contains("hoja de Bram", table.AssistantStatus);
+    }
+
+    [Fact]
     public async Task A_drawn_picture_goes_to_the_chat_and_the_story_as_a_picture()
     {
         var (table, host, ana, _, campaign, claude) = await Seated();

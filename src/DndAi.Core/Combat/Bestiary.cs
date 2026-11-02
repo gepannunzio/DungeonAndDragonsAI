@@ -1,17 +1,24 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Rules;
 
 namespace DndAi.Core.Combat;
 
-/// <summary>A creature of the SRD, with what the board needs: armor class, hit points, speed, initiative bonus, challenge and XP.</summary>
+/// <summary>
+/// A creature of the SRD, with what the board needs (armor class, hit points, speed, initiative bonus, challenge and XP) and
+/// its stat block read into parts: ability scores and saves, skills, attacks, and the traits and actions as text. A DM's own
+/// version (<see cref="IsCustom"/>) is kept in <see cref="Campaign.Creatures"/>.
+/// </summary>
 public sealed record Monster(string Name, string Kind, int ArmorClass, int HitPoints, string HitDice, int Speed, int Initiative, string Challenge, int Experience)
 {
-    /// <summary>"Goblin Warrior · VD 1/4 · 50 PX".</summary>
-    public string Label => $"{Name} · VD {Challenge} · {Experience:N0} PX";
+    /// <summary>"Goblin Warrior · VD 1/4 · 50 PX", with a star for the DM's own creatures.</summary>
+    [JsonIgnore]
+    public string Label => $"{(IsCustom ? "★ " : "")}{Name} · VD {Challenge} · {Experience:N0} PX";
 
     /// <summary>"Small Fey (Goblinoid) · CA 15 · 10 PV · 30 pies".</summary>
+    [JsonIgnore]
     public string Details => $"{Kind} · CA {ArmorClass} · {HitPoints} PV · {Speed} pies";
 
     /// <summary>The SRD's stat block as plain text, for the DM to read.</summary>
@@ -20,20 +27,57 @@ public sealed record Monster(string Name, string Kind, int ArmorClass, int HitPo
     /// <summary>The attacks in the block, to roll from it.</summary>
     public IReadOnlyList<MonsterAttack> Attacks { get; init; } = [];
 
+    /// <summary>Strength to Charisma; empty when the block has no table.</summary>
+    public IReadOnlyList<int> Abilities { get; init; } = [];
+
+    /// <summary>The saving throw bonus of each ability, in the same order; empty when the block has no table.</summary>
+    public IReadOnlyList<int> Saves { get; init; } = [];
+
+    public IReadOnlyList<MonsterSkill> Skills { get; init; } = [];
+
+    /// <summary>Traits, actions, bonus actions, reactions and legendary actions, in the block's order.</summary>
+    public IReadOnlyList<MonsterTrait> Traits { get; init; } = [];
+
+    /// <summary>The DM's own notes on their version.</summary>
+    public string Notes { get; init; } = "";
+
+    /// <summary>Made or changed by the DM for this campaign.</summary>
+    public bool IsCustom { get; init; }
+
+    /// <summary>The SRD creature a DM's version started from.</summary>
+    public string? Base { get; init; }
+
     public override string ToString() => Label;
 }
+
+/// <summary>A skill in a stat block: "Stealth +6".</summary>
+public sealed record MonsterSkill(string Name, int Bonus)
+{
+    /// <summary>"Sigilo +6", in Spanish when the app knows the skill.</summary>
+    [JsonIgnore]
+    public string Label => $"{Bestiary.SkillName(Name)} {(Bonus >= 0 ? "+" : "")}{Bonus}";
+}
+
+/// <summary>An entry of a stat block: a trait or an action ("Acciones", "Nimble Escape", what it does).</summary>
+public sealed record MonsterTrait(string Section, string Name, string Text);
 
 /// <summary>An attack in a stat block: "Scimitar", +4 to hit, 1d6+2 slashing.</summary>
 public sealed record MonsterAttack(string Name, int Bonus, string? Damage, string DamageType)
 {
     /// <summary>"Scimitar: +4 · 1d6+2 slashing".</summary>
+    [JsonIgnore]
     public string Label => $"{Name}: {(Bonus >= 0 ? "+" : "")}{Bonus}" + (Damage is null ? "" : $" · {Damage} {DamageType}".TrimEnd());
 
+    [JsonIgnore]
     public string HitLabel => $"{Name} {(Bonus >= 0 ? "+" : "")}{Bonus}";
 
+    [JsonIgnore]
     public string DamageLabel => Damage ?? "";
 
+    [JsonIgnore]
     public bool HasDamage => Damage is not null;
+
+    public override string ToString() => Label;
 }
 
 /// <summary>A group of the same creature in an encounter.</summary>
@@ -156,6 +200,7 @@ public static partial class Bestiary
             var cr = ChallengeLine().Match(block);
             if (!ac.Success || !hp.Success || !speed.Success || !cr.Success)
                 continue;
+            var (abilities, saves) = AbilitiesIn(block);
             var initiative = InitiativeLine().Match(block) is { Success: true } i24 ? i24
                 : DexRow2024().Match(block) is { Success: true } d24 ? d24
                 : DexRow2014().Match(block);
@@ -172,12 +217,133 @@ public static partial class Bestiary
             {
                 Block = PlainBlock(block),
                 Attacks = AttacksIn(block),
+                Abilities = abilities,
+                Saves = saves,
+                Skills = SkillsIn(block),
+                Traits = TraitsIn(block),
             });
         }
         return monsters;
     }
 
     private static int Signed(string value) => int.Parse(value.Replace('−', '-'), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+
+    private static readonly string[] AbilityKeys = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+
+    // 2024: "| DEX | 15 | +2 | +2 |".
+    [GeneratedRegex(@"^\|\s*(?<key>STR|DEX|CON|INT|WIS|CHA)\s*\|\s*(?<score>\d+)\s*\|\s*(?<mod>[+\-−]?\d+)\s*\|\s*(?<save>[+\-−]?\d+)\s*\|", RegexOptions.Multiline)]
+    private static partial Regex AbilityRow2024();
+
+    // 2014: the row under "| STR | DEX | CON | INT | WIS | CHA |".
+    [GeneratedRegex(@"\|\s*STR\s*\|\s*DEX[^\n]*\n\|[-|\s:]+\n(?<row>\|[^\n]*)")]
+    private static partial Regex AbilityTable2014();
+
+    [GeneratedRegex(@"(?<score>\d+)\s*\((?<mod>[+\-−]?\d+)\)")]
+    private static partial Regex ScoreCell();
+
+    [GeneratedRegex(@"Saving Throws\**:?\**\s*(?<list>[^\n]+)")]
+    private static partial Regex SavesLine();
+
+    [GeneratedRegex(@"\b(?<key>Str|Dex|Con|Int|Wis|Cha)[a-z]*\s*(?<bonus>[+\-−]\d+)")]
+    private static partial Regex SaveEntry();
+
+    [GeneratedRegex(@"Skills\**:?\**\s*(?<list>[^\n]+)")]
+    private static partial Regex SkillsLine();
+
+    [GeneratedRegex(@"(?<name>[A-Z][A-Za-z' ]*?)\s*(?<bonus>[+\-−]\d+)")]
+    private static partial Regex SkillEntry();
+
+    /// <summary>The six scores and saves of a block (2024 table with its SAVE column, or 2014 table plus "Saving Throws").</summary>
+    public static (IReadOnlyList<int> Scores, IReadOnlyList<int> Saves) AbilitiesIn(string block)
+    {
+        var text = block.Replace("\r\n", "\n");
+        var rows = AbilityRow2024().Matches(text).ToDictionary(m => m.Groups["key"].Value, m => m, StringComparer.Ordinal);
+        if (AbilityKeys.All(rows.ContainsKey))
+            return (AbilityKeys.Select(k => int.Parse(rows[k].Groups["score"].Value, CultureInfo.InvariantCulture)).ToList(),
+                AbilityKeys.Select(k => Signed(rows[k].Groups["save"].Value)).ToList());
+        if (AbilityTable2014().Match(text) is not { Success: true } table)
+            return ([], []);
+        var cells = ScoreCell().Matches(table.Groups["row"].Value);
+        if (cells.Count < 6)
+            return ([], []);
+        var scores = cells.Take(6).Select(c => int.Parse(c.Groups["score"].Value, CultureInfo.InvariantCulture)).ToList();
+        var saves = cells.Take(6).Select(c => Signed(c.Groups["mod"].Value)).ToList();
+        if (SavesLine().Match(text) is { Success: true } line)
+        {
+            foreach (Match entry in SaveEntry().Matches(line.Groups["list"].Value))
+            {
+                var index = Array.FindIndex(AbilityKeys, k => k.Equals(entry.Groups["key"].Value, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0)
+                    saves[index] = Signed(entry.Groups["bonus"].Value);
+            }
+        }
+        return (scores, saves);
+    }
+
+    /// <summary>The skills of a block: "Perception +11, Stealth +7".</summary>
+    public static IReadOnlyList<MonsterSkill> SkillsIn(string block) =>
+        SkillsLine().Match(block.Replace("\r\n", "\n")) is { Success: true } line
+            ? SkillEntry().Matches(line.Groups["list"].Value).Select(m => new MonsterSkill(m.Groups["name"].Value.Trim(), Signed(m.Groups["bonus"].Value))).ToList()
+            : [];
+
+    /// <summary>A skill's Spanish name ("Stealth" is "Sigilo"), or the name as it came.</summary>
+    public static string SkillName(string english) =>
+        Characters.Srd5e.SkillById(english.Trim().ToLowerInvariant().Replace(' ', '-'))?.Name ?? english;
+
+    private static readonly (string English, string Spanish)[] SectionNames =
+    [
+        ("Traits", "Rasgos"), ("Actions", "Acciones"), ("Bonus Actions", "Acciones adicionales"), ("Reactions", "Reacciones"),
+        ("Legendary Actions", "Acciones legendarias"), ("Mythic Actions", "Acciones míticas"), ("Lair Actions", "Acciones de guarida"),
+    ];
+
+    [GeneratedRegex(@"^(?:#{2,6}\s*|\*\*)(?<name>[A-Za-z ]+?)\**\s*$")]
+    private static partial Regex SectionLine();
+
+    [GeneratedRegex(@"^\*{2,3}(?<name>[^*\n]+?)\.?\*{2,3}\.?\s*(?<text>.*)$")]
+    private static partial Regex EntryLine();
+
+    /// <summary>
+    /// The traits and actions of a block, by section, as plain text: the entries are the "***Name.***" lines and what follows
+    /// them up to the next one. 2014 blocks start with traits and no heading.
+    /// </summary>
+    public static IReadOnlyList<MonsterTrait> TraitsIn(string block)
+    {
+        var traits = new List<MonsterTrait>();
+        var section = "Rasgos";
+        string? name = null;
+        var text = new List<string>();
+        void Flush()
+        {
+            if (name is not null)
+                traits.Add(new MonsterTrait(section, name, Clean(string.Join("\n", text))));
+            name = null;
+            text.Clear();
+        }
+        foreach (var raw in block.Replace("\r\n", "\n").Split('\n').Skip(1))
+        {
+            var line = raw.Trim();
+            if (SectionLine().Match(line) is { Success: true } heading
+                && SectionNames.FirstOrDefault(n => n.English.Equals(heading.Groups["name"].Value.Trim(), StringComparison.OrdinalIgnoreCase)) is { Spanish: { } spanish })
+            {
+                Flush();
+                section = spanish;
+                continue;
+            }
+            if (EntryLine().Match(line) is { Success: true } entry)
+            {
+                Flush();
+                name = entry.Groups["name"].Value.Trim().TrimEnd('.');
+                text.Add(entry.Groups["text"].Value);
+            }
+            else if (name is not null && line.Length > 0 && !line.StartsWith('#'))
+                text.Add(line);
+        }
+        Flush();
+        return traits;
+    }
+
+    private static string Clean(string text) =>
+        Regex.Replace(text.Replace("*", "").Replace("_", ""), "[ \t]{2,}", " ").Trim();
 
     [GeneratedRegex(@"^\|\s*(?<level>\d+)\s*\|\s*(?<low>[\d,]+)\s*\|\s*(?<mod>[\d,]+)\s*\|\s*(?<high>[\d,]+)\s*\|", RegexOptions.Multiline)]
     private static partial Regex BudgetRow();
