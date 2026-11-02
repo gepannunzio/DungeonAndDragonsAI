@@ -1,0 +1,275 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Characters;
+using DndAi.Core.Lobby;
+
+namespace DndAi.Core.ViewModels;
+
+public enum RemoteChannelKind
+{
+    /// <summary>The whole table.</summary>
+    Table,
+
+    /// <summary>This player's private channel with the DM.</summary>
+    Dm,
+
+    /// <summary>Whispers with another player's character; the DM reads them too.</summary>
+    Whisper,
+}
+
+/// <summary>A conversation in the joined player's app at a table a person runs, as the DM has them.</summary>
+public sealed partial class RemoteChannelViewModel(RemoteChannelKind kind, string name, string? with = null) : ObservableObject
+{
+    public RemoteChannelKind Kind { get; } = kind;
+
+    public string Name { get; } = name;
+
+    /// <summary>The other character of a whisper.</summary>
+    public string? With { get; } = with;
+
+    /// <summary>Lines that came in while the player looked at another channel.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnread))]
+    private int _unread;
+
+    public bool HasUnread => Unread > 0;
+
+    public bool Shows(LobbyEntry entry) => Kind switch
+    {
+        RemoteChannelKind.Whisper => entry.WhisperTo is not null && (Same(entry.WhisperTo, With) || Same(entry.WhisperFrom, With)),
+        RemoteChannelKind.Dm => entry.WhisperTo is null && entry.Channel is not null,
+        _ => entry.WhisperTo is null && entry.Channel is null,
+    };
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    public override string ToString() => Name;
+}
+
+public sealed partial class RemoteTableViewModel
+{
+    /// <summary>Where a joined player's app keeps the pictures the DM shared.</summary>
+    public static string DefaultImageFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DndAi", "mesas-imagenes");
+
+    private readonly string _imageFolder;
+    private readonly RemoteChannelViewModel _tableChannel;
+    private readonly RemoteChannelViewModel _dmChannel;
+
+    /// <summary>Every line this player can read, as the host sent it and as the chat shows it.</summary>
+    private readonly List<(LobbyEntry Line, ChatEntry Entry)> _lines = [];
+
+    private readonly HashSet<string> _fetching = [];
+    private IReadOnlyList<Handout>? _handouts;
+
+    // --- Channels -----------------------------------------------------------------------------------------------------------
+
+    /// <summary>The table, the private channel with the DM, and a whisper channel per other player, at a table a person runs.</summary>
+    public ObservableCollection<RemoteChannelViewModel> Channels { get; } = [];
+
+    public bool HasChannels => IsHumanDm && Channels.Count > 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint), nameof(ToDm))]
+    private RemoteChannelViewModel _selectedChannel;
+
+    partial void OnSelectedChannelChanged(RemoteChannelViewModel value)
+    {
+        if (value is null)
+        {
+            SelectedChannel = _tableChannel;
+            return;
+        }
+        ShowChannel();
+    }
+
+    private void ShowChannel()
+    {
+        Entries.Clear();
+        SelectedChannel.Unread = 0;
+        foreach (var (line, entry) in _lines.Where(l => SelectedChannel.Shows(l.Line)))
+            Entries.Add(entry);
+    }
+
+    private void UpdateChannels(LobbyView view)
+    {
+        if (!view.HumanDm)
+            return;
+        if (view.Seat is not null && !Channels.Contains(_dmChannel))
+            Channels.Insert(1, _dmChannel);
+        // The players at the table now, and anyone this player whispered with before.
+        var partners = (view.WhisperTargets ?? [])
+            .Concat(view.Entries.Where(e => e.WhisperTo is not null).Select(e => Same(e.WhisperFrom, view.Seat) ? e.WhisperTo! : e.WhisperFrom ?? ""))
+            .Where(n => n.Length > 0 && !Same(n, view.Seat))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var partner in partners)
+        {
+            if (!Channels.Any(c => c.Kind == RemoteChannelKind.Whisper && Same(c.With, partner)))
+                Channels.Add(new RemoteChannelViewModel(RemoteChannelKind.Whisper, $"🤫 {partner}", partner));
+        }
+        OnPropertyChanged(nameof(HasChannels));
+    }
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    private void UpdateEntries(IReadOnlyList<LobbyEntry> entries, bool speak)
+    {
+        // Usually lines are only added; when the host's view moved on (older lines dropped), start over.
+        var grows = entries.Count >= _lines.Count && _lines.Select((l, i) => l.Line == entries[i]).All(same => same);
+        if (!grows)
+        {
+            _lines.Clear();
+            speak = false;
+        }
+        var added = entries.Skip(_lines.Count).Select(e => (e, ToEntry(e))).ToList();
+        _lines.AddRange(added);
+        if (!grows)
+        {
+            ShowChannel();
+            return;
+        }
+        foreach (var (line, entry) in added)
+        {
+            foreach (var channel in Channels.Where(c => c.Shows(line)))
+            {
+                if (channel == SelectedChannel)
+                    Entries.Add(entry);
+                else
+                    channel.Unread++;
+            }
+            if (!IsHumanDm && !Channels.Any(c => c.Shows(line)))
+                Entries.Add(entry);
+            if (speak && entry.Author == ChatAuthor.DungeonMaster)
+                _ = Narrator.ReadNewAsync(entry.Text);
+        }
+    }
+
+    private ChatEntry ToEntry(LobbyEntry e) => new(e.Author switch
+    {
+        "dm" => ChatAuthor.DungeonMaster,
+        "player" => ChatAuthor.Player,
+        _ => ChatAuthor.System,
+    }, e.Text)
+    {
+        Speaker = e.Speaker,
+        Tag = e.WhisperTo is not null ? $"susurro a {e.WhisperTo}" : e.Channel is null ? null : "privado",
+        Image = e.Image is { } key ? Picture(key, e.Text) : null,
+    };
+
+    // --- Pictures -----------------------------------------------------------------------------------------------------------
+
+    private ChatImageViewModel Picture(string key, string caption)
+    {
+        var image = ChatImageViewModel.ForFile(Path.Combine(_imageFolder, Path.GetFileName(key)), caption);
+        if (!image.HasImage)
+        {
+            image.Status = "Trayendo la imagen del DM…";
+            _ = FetchAsync(key);
+        }
+        return image;
+    }
+
+    /// <summary>Brings a picture from the DM's PC once, then shows it wherever it goes (lines and handouts).</summary>
+    private async Task FetchAsync(string key)
+    {
+        if (!_fetching.Add(key))
+            return;
+        try
+        {
+            var bytes = await _lobby.ImageAsync(_token, key, _stop.Token);
+            if (bytes is null)
+                return;
+            Directory.CreateDirectory(_imageFolder);
+            await File.WriteAllBytesAsync(Path.Combine(_imageFolder, Path.GetFileName(key)), bytes, _stop.Token);
+            foreach (var (line, entry) in _lines.Where(l => l.Line.Image == key))
+            {
+                entry.Image?.Refresh();
+                if (entry.Image is not null)
+                    entry.Image.Status = null;
+            }
+            SetHandouts(_handouts);
+        }
+        catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _fetching.Remove(key);
+        }
+    }
+
+    /// <summary>The handouts on this player's sheet, with their pictures once they are on this PC.</summary>
+    private void SetHandouts(IReadOnlyList<Handout>? handouts)
+    {
+        _handouts = handouts;
+        Sheet?.SetHandouts(handouts?.Select(h =>
+        {
+            if (h.Image is not { } key)
+                return h;
+            var path = Path.Combine(_imageFolder, Path.GetFileName(key));
+            if (File.Exists(path))
+                return h with { ImagePath = path };
+            _ = FetchAsync(key);
+            return h;
+        }).ToList());
+    }
+
+    // --- The board ----------------------------------------------------------------------------------------------------------
+
+    /// <summary>The board, big, over the chat, as the DM has it, with the list of tokens under it.</summary>
+    [ObservableProperty]
+    private bool _isBoardOpen;
+
+    [RelayCommand]
+    private void ToggleBoard() => IsBoardOpen = HasBoard && !IsBoardOpen;
+
+    public bool HasBoard => BoardRows.Count > 0 || _boardKey is not null;
+
+    /// <summary>The tokens in initiative order: the party's hit points, and what anyone has on (the creatures' hit points are the DM's).</summary>
+    public ObservableCollection<BoardTokenRow> BoardRows { get; } = [];
+
+    private void UpdateBoardRows(LobbyBoard? board)
+    {
+        BoardRows.Clear();
+        if (board?.ToState() is { } state)
+        {
+            foreach (var token in state.InitiativeOrder)
+                BoardRows.Add(DmBoardViewModel.Row(token, state, hideHitPoints: token.Side != Combat.TokenSide.Party));
+        }
+        else
+            IsBoardOpen = false;
+        OnPropertyChanged(nameof(HasBoard));
+    }
+
+    // --- Claude, like the DM's -------------------------------------------------------------------------------------------------
+
+    /// <summary>Claude's help over the chat: only this player reads the answer until they use it.</summary>
+    [ObservableProperty]
+    private bool _isClaudeOpen;
+
+    [RelayCommand]
+    private void ToggleClaude() => IsClaudeOpen = !IsClaudeOpen;
+
+    partial void OnIsClaudeOpenChanged(bool value)
+    {
+        if (value)
+            IsBoardOpen = false;
+    }
+
+    partial void OnIsBoardOpenChanged(bool value)
+    {
+        if (value)
+            IsClaudeOpen = false;
+    }
+
+    /// <summary>The answer goes in this player's message box, to change it and send it where they want.</summary>
+    [RelayCommand]
+    private void UsePlayerAnswer()
+    {
+        if (!HasPlayerAnswer)
+            return;
+        Input = string.IsNullOrWhiteSpace(Input) ? PlayerAnswer! : Input.TrimEnd() + "\n\n" + PlayerAnswer;
+        IsClaudeOpen = false;
+    }
+}

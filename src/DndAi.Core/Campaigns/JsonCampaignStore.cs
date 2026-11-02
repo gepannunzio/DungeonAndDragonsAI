@@ -57,7 +57,7 @@ public sealed class JsonCampaignStore : ICampaignStore
             {
                 var campaign = await LoadAsync(id, cancellationToken);
                 if (campaign is not null)
-                    summaries.Add(new CampaignSummary(campaign.Id, campaign.Settings.Name, campaign.UpdatedAt, campaign.Transcript.Count));
+                    summaries.Add(new CampaignSummary(campaign.Id, campaign.Settings.Name, campaign.UpdatedAt, campaign.Transcript.Count + campaign.Table.Count));
             }
             catch (JsonException)
             {

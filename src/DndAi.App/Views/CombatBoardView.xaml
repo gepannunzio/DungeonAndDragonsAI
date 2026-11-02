@@ -120,7 +120,8 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border x:Name="Cell" Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
-                                        Background="{DynamicResource FloorBrush}" ToolTip="{Binding Tooltip}" />
+                                        Background="{DynamicResource FloorBrush}" ToolTip="{Binding Tooltip}"
+                                        MouseLeftButtonDown="OnCellMouseDown" />
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding Kind}" Value="Wall">
                                         <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WallBrush}" />

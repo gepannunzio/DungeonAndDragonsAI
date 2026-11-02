@@ -8,6 +8,12 @@ using DndAi.Core.Lobby;
 
 namespace DndAi.Core.ViewModels;
 
+/// <summary>A roll the DM asked this player for, and the roll on their sheet that answers it (null when the sheet lacks it).</summary>
+public sealed record RequestedRoll(LobbyRollRequest Request, SheetRoll? Roll)
+{
+    public string Text => Request.Text + (Request.Private ? " (la ve solo el DM)" : "") + (Roll is { } r ? $" · {r.DiceText}" : "");
+}
+
 /// <summary>
 /// Someone else's table, joined from this app through the room server: the host's chat, this player's sheet, and the
 /// input. The DM runs on the host's PC; messages and rolls go to the host, who sends them to the DM with the next turn.
@@ -35,8 +41,13 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
         NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
         Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null, AmbienceViewModel? ambience = null,
-        SheetZoomViewModel? sheetZoom = null)
+        SheetZoomViewModel? sheetZoom = null, string? imageFolder = null)
     {
+        _imageFolder = imageFolder ?? DefaultImageFolder;
+        _tableChannel = new RemoteChannelViewModel(RemoteChannelKind.Table, "Mesa");
+        _dmChannel = new RemoteChannelViewModel(RemoteChannelKind.Dm, "DM (privado)");
+        Channels.Add(_tableChannel);
+        _selectedChannel = _tableChannel;
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
@@ -44,6 +55,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         // The host's board; this player drags only their own character, on its turn, and the move goes in their message.
         Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
             (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
+        SheetEditor = new SheetEditorViewModel(EditOnHostAsync);
+        _selectedPlayerTopic = PlayerTopics[0];
         _lobby = lobby;
         _token = token;
         _reconnect = reconnect;
@@ -328,7 +341,219 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     [ObservableProperty]
     private bool _isSheetOpen;
 
-    public string InputPrompt => Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
+    public string InputPrompt => IsHumanDm
+        ? SelectedChannel.Kind switch
+        {
+            RemoteChannelKind.Dm => "Solo al DM",
+            RemoteChannelKind.Whisper => $"Susurro a {SelectedChannel.With} (el DM también lo lee)",
+            _ => "A toda la mesa",
+        }
+        : Seat is null ? "Qué hacés" : $"Qué hace {Seat}";
+
+    /// <summary>A person runs this table: lines and rolls reach it at once, and can go only to the DM.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
+    private bool _isHumanDm;
+
+    // At a table a person runs, moves happen on the board at once (if the rules allow them) instead of in the message.
+    partial void OnIsHumanDmChanged(bool value)
+    {
+        Board.CommitMove = value ? MoveOnHostAsync : null;
+        AskClaudeCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(HasChannels));
+    }
+
+    private async Task<string?> MoveOnHostAsync(Combat.BoardToken token, Combat.GridPos target)
+    {
+        try
+        {
+            await _lobby.MoveAsync(_token, target.ToString(), _stop.Token);
+            return null;
+        }
+        catch (LobbyException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    // --- Claude's help, on the host's PC ------------------------------------------------------------------------------------
+
+    public IReadOnlyList<AssistantTopicOption> PlayerTopics { get; } =
+    [
+        new(AssistantTopic.Rules, "Reglas", "¿Puedo atacar dos veces con dos armas? ¿Cuánto dura Bendición?"),
+        new(AssistantTopic.Roleplay, "Cómo jugaría mi personaje", "¿Cómo reaccionaría con el posadero que nos mintió?"),
+    ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlayerQuestionHint))]
+    private AssistantTopicOption _selectedPlayerTopic = null!;
+
+    public string PlayerQuestionHint => SelectedPlayerTopic?.Hint ?? "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskClaudeCommand))]
+    private string _playerQuestion = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlayerAnswer))]
+    private string? _playerAnswer;
+
+    public bool HasPlayerAnswer => !string.IsNullOrWhiteSpace(PlayerAnswer);
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskClaudeCommand))]
+    private bool _isAskingClaude;
+
+    [ObservableProperty]
+    private string? _claudeStatus;
+
+    private bool CanAskClaude() => IsHumanDm && !IsAskingClaude && !IsEnded && !string.IsNullOrWhiteSpace(PlayerQuestion);
+
+    /// <summary>Asks Claude on the host's PC; only this player reads the answer.</summary>
+    [RelayCommand(CanExecute = nameof(CanAskClaude))]
+    private async Task AskClaudeAsync()
+    {
+        IsAskingClaude = true;
+        ClaudeStatus = "Claude está pensando...";
+        try
+        {
+            PlayerAnswer = await _lobby.AskAsync(_token, SelectedPlayerTopic.Topic, PlayerQuestion.Trim(), _stop.Token);
+            ClaudeStatus = null;
+        }
+        catch (LobbyException ex)
+        {
+            ClaudeStatus = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            ClaudeStatus = null;
+        }
+        finally
+        {
+            IsAskingClaude = false;
+        }
+    }
+
+    /// <summary>"Te alcanza la experiencia para el nivel 4." or what is missing.</summary>
+    public string LevelUpHint => Sheet?.Character is not { } c ? ""
+        : c.Level >= 20 ? "Estás en el nivel máximo."
+        : LevelUp.HasExperience(c) ? $"Te alcanza la experiencia para el nivel {c.Level + 1}."
+        : $"Para el nivel {c.Level + 1} te faltan {Srd5e.ExperienceAtLevel(c.Level + 1) - c.Experience} PX (el DM igual puede subirte).";
+
+    /// <summary>The table's rules, from the host (2014 until it says).</summary>
+    private RulesEdition _edition = RulesEdition.Classic2014;
+
+    /// <summary>The level up the player is putting together, step by step, before sending it to the DM.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLevelUpOpen))]
+    private LevelUpViewModel? _levelUpEditor;
+
+    public bool IsLevelUpOpen => LevelUpEditor is not null;
+
+    [ObservableProperty]
+    private string? _levelUpStatus;
+
+    /// <summary>Opens the level up with the app's suggestion for the next level.</summary>
+    [RelayCommand]
+    private void OpenLevelUp()
+    {
+        if (Sheet?.Character is not { } c || LevelUp.Plan(c, _edition) is not { } plan)
+        {
+            LevelUpStatus = "Estás en el nivel máximo.";
+            return;
+        }
+        LevelUpStatus = null;
+        LevelUpEditor = new LevelUpViewModel(plan);
+    }
+
+    [RelayCommand]
+    private void CloseLevelUp() => LevelUpEditor = null;
+
+    /// <summary>Sends what the player picked to the DM, who checks it, can change it, and approves it; then the sheet changes by itself.</summary>
+    [RelayCommand]
+    private async Task RequestLevelUpAsync()
+    {
+        if (LevelUpEditor is { } editor && editor.Problem is { } problem)
+        {
+            LevelUpStatus = problem;
+            return;
+        }
+        try
+        {
+            await _lobby.RequestLevelUpAsync(_token, LevelUpEditor?.Choice, _stop.Token);
+            LevelUpEditor = null;
+            LevelUpStatus = "Le mandaste la subida de nivel al DM. Cuando la apruebe, tu hoja cambia sola.";
+        }
+        catch (LobbyException ex)
+        {
+            LevelUpStatus = ex.Message;
+        }
+    }
+
+    /// <summary>At a table a person runs, the player changes their own sheet; the DM sees each change.</summary>
+    public SheetEditorViewModel SheetEditor { get; }
+
+    private async Task<string?> EditOnHostAsync(SheetChange change)
+    {
+        try
+        {
+            await _lobby.EditSheetAsync(_token, change, _stop.Token);
+            return null;
+        }
+        catch (LobbyException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>At a table a person runs, this player's next lines and rolls go only to the DM: the DM's channel is open.</summary>
+    public bool ToDm
+    {
+        get => SelectedChannel.Kind == RemoteChannelKind.Dm;
+        set => SelectedChannel = value ? _dmChannel : _tableChannel;
+    }
+
+    public string DiceHint => !IsHumanDm
+        ? "Los dados los tira la PC del anfitrión y todos ven el resultado, para que nadie haga trampa. Tus tiradas van con tu próximo mensaje; si no tenés nada que agregar, tocá Enviar."
+        : ToDm
+            ? "Los dados los tira la PC del DM. Esta tirada la ve solo el DM."
+            : "Los dados los tira la PC del DM y toda la mesa ve el resultado.";
+
+    /// <summary>The rolls the DM asked this player for, with the numbers of their sheet.</summary>
+    public ObservableCollection<RequestedRoll> RollRequests { get; } = [];
+
+    public bool HasRollRequests => RollRequests.Count > 0;
+
+    /// <summary>The DM's request the roll being made answers, and whether it goes only to the DM.</summary>
+    private (long Id, bool Private)? _answering;
+
+    /// <summary>Rolls what the DM asked for, from this player's sheet.</summary>
+    [RelayCommand]
+    private async Task RollRequestedAsync(RequestedRoll? asked)
+    {
+        if (asked?.Roll is not { } roll || Dice.IsRolling || IsEnded)
+            return;
+        _answering = (asked.Request.Id, asked.Request.Private);
+        try
+        {
+            await Dice.RollForAsync(roll.Label, roll.Expression);
+        }
+        finally
+        {
+            _answering = null;
+        }
+    }
+
+    private void UpdateRequests(IReadOnlyList<LobbyRollRequest>? requests)
+    {
+        var next = (requests ?? []).Select(r => new RequestedRoll(r, Sheet?.RollFor(r.Kind, r.Name))).ToList();
+        if (next.SequenceEqual(RollRequests))
+            return;
+        RollRequests.Clear();
+        foreach (var request in next)
+            RollRequests.Add(request);
+        OnPropertyChanged(nameof(HasRollRequests));
+    }
 
     /// <summary>Starts following the table. Call it once, from the thread that shows it.</summary>
     public void Start() => _ = FollowAsync(_stop.Token);
@@ -412,35 +637,16 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateBoard(view.Board);
         Board.IsLocked = view.DmBusy;
         RollFeed.Show(view.Rolls);
+        IsHumanDm = view.HumanDm;
+        _edition = view.Edition ?? RulesEdition.Classic2014;
+        UpdateChannels(view);
         UpdateEntries(view.Entries, speak);
         UpdateSheet(state.Character);
-        Sheet?.SetHandouts(view.Sheet?.Handouts);
+        UpdateRequests(view.RollRequests);
+        SetHandouts(view.Sheet?.Handouts);
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");
-    }
-
-    private void UpdateEntries(IReadOnlyList<LobbyEntry> entries, bool speak)
-    {
-        var next = entries.Select(e => new ChatEntry(e.Author switch
-        {
-            "dm" => ChatAuthor.DungeonMaster,
-            "player" => ChatAuthor.Player,
-            _ => ChatAuthor.System,
-        }, e.Text)).ToList();
-        // Usually lines are only added; when the host's view moved on (older lines dropped), start over.
-        var grows = next.Count >= Entries.Count && Entries.Select((e, i) => e == next[i]).All(same => same);
-        if (!grows)
-        {
-            Entries.Clear();
-            speak = false;
-        }
-        foreach (var entry in next.Skip(Entries.Count))
-        {
-            Entries.Add(entry);
-            if (speak && entry.Author == ChatAuthor.DungeonMaster)
-                _ = Narrator.ReadNewAsync(entry.Text);
-        }
     }
 
     private void UpdateBoard(LobbyBoard? board)
@@ -450,10 +656,13 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             return;
         _boardKey = key;
         Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
+        UpdateBoardRows(board);
     }
 
     private void UpdateSheet(Character? character)
     {
+        SheetEditor.Load(IsHumanDm ? character : null);
+        OnPropertyChanged(nameof(LevelUpHint));
         if (character is null)
             Sheet = null;
         else if (Sheet is null || Sheet.Name != character.Name)
@@ -472,7 +681,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            await _lobby.SayAsync(_token, Input.Trim(), _stop.Token);
+            if (IsHumanDm && SelectedChannel is { Kind: RemoteChannelKind.Whisper, With: { } to })
+                await _lobby.WhisperAsync(_token, Input.Trim(), to, _stop.Token);
+            else
+                await _lobby.SayAsync(_token, Input.Trim(), IsHumanDm && ToDm, _stop.Token);
             Input = "";
         }
         catch (LobbyException ex)
@@ -502,7 +714,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, _stop.Token)).ToDiceRoll();
+            var toDm = IsHumanDm && (ToDm || _answering?.Private == true);
+            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, toDm, _answering?.Id, _stop.Token)).ToDiceRoll();
         }
         catch (OperationCanceledException ex)
         {
@@ -512,6 +725,15 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     [RelayCommand]
     private void OpenSheet() => IsSheetOpen = Sheet is not null;
+
+    /// <summary>Opens this player's sheet ready to change it right on it, at a table a person runs.</summary>
+    [RelayCommand]
+    private void EditSheet()
+    {
+        OpenSheet();
+        if (IsSheetOpen && SheetEditor.HasCharacter)
+            SheetEditor.StartEditingCommand.Execute(null);
+    }
 
     [RelayCommand]
     private void CloseSheet() => IsSheetOpen = false;

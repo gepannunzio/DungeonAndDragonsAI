@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DndAi.Core.Characters;
+using DndAi.Core.Dm;
 
 namespace DndAi.Core.Lobby;
 
@@ -56,12 +57,17 @@ public static class LobbyRpc
                 "info" => Result(id, host.Info()),
                 "join" => Join(id, host.Join(body.Name, body.Code, body.Seat)),
                 "state" => await StateAsync(id, host, body, cancellationToken),
-                "say" => Line(id, host.Say(body.Token, body.Text)),
-                "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal)),
+                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false, body.Whisper)),
+                "image" => Image(id, host.ImageChunk(body.Token, body.Text, body.Offset ?? 0)),
+                "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal, body.Private ?? false, body.RequestId)),
                 "leave" => Leave(id, host, body.Token),
                 "seat" => Line(id, host.ChooseSeat(body.Token, body.Seat)),
                 "character" => Line(id, host.SubmitCharacter(body.Token, body.Character)),
                 "generate" => Generated(id, await host.GenerateAsync(body.Token, body.Text, cancellationToken)),
+                "sheet" => Line(id, host.EditSheet(body.Token, body.Sheet)),
+                "move" => Line(id, host.Move(body.Token, body.Square)),
+                "levelup" => Line(id, host.RequestLevelUp(body.Token, body.LevelUp)),
+                "ask" => Answered(id, await host.AskAsync(body.Token, body.Topic ?? AssistantTopic.Rules, body.Text, cancellationToken)),
                 "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
@@ -83,6 +89,12 @@ public static class LobbyRpc
 
     private static string Generated(int id, LobbyGenerated result) =>
         result.Character is { } character ? Result(id, character) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string Answered(int id, LobbyAnswer result) =>
+        result.Answer is { } answer ? Result(id, new AnswerText(answer)) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string Image(int id, LobbyImageChunk? chunk) =>
+        chunk is not null ? Result(id, chunk) : Error(id, "Esa imagen ya no está en la PC del DM.");
 
     private static string Gear(int id, LobbyGear result) =>
         result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
@@ -134,7 +146,17 @@ public static class LobbyRpc
         string? Label,
         long? Since,
         Dice.RollMode? Mode = null,
-        Character? Character = null);
+        Character? Character = null,
+        bool? Private = null,
+        long? RequestId = null,
+        SheetChange? Sheet = null,
+        string? Square = null,
+        AssistantTopic? Topic = null,
+        LevelUpChoice? LevelUp = null,
+        string? Whisper = null,
+        int? Offset = null);
+
+    private sealed record AnswerText(string Answer);
 
     private sealed record JoinAnswer(string Token);
 
@@ -157,13 +179,35 @@ public interface IRemoteLobby : IAsyncDisposable
     /// <summary>The table now, or once it changes after <paramref name="since"/>.</summary>
     Task<RemoteState> StateAsync(string token, long? since, CancellationToken cancellationToken = default);
 
-    Task SayAsync(string token, string text, CancellationToken cancellationToken = default);
+    /// <param name="toDm">At a table a person runs: only the DM reads it.</param>
+    Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default);
 
-    /// <summary>The host rolls; everyone at the table sees it, and it goes to the DM with this player's next message.</summary>
+    /// <summary>
+    /// The host rolls; everyone at the table sees it, and it goes to the DM with this player's next message. At a table a person
+    /// runs, <paramref name="toDm"/> shows it only to the DM, and <paramref name="request"/> answers a roll the DM asked for.
+    /// </summary>
     Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,
-        CancellationToken cancellationToken = default);
+        bool toDm = false, long? request = null, CancellationToken cancellationToken = default);
 
     Task LeaveAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, changes this player's own sheet; the DM sees the change in their channel.</summary>
+    Task EditSheetAsync(string token, SheetChange change, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, moves this player's token to a square ("C4") if the rules allow it.</summary>
+    Task MoveAsync(string token, string square, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, asks Claude on the host's PC about the rules or how to play the character. It can take a minute.</summary>
+    Task<string> AskAsync(string token, AssistantTopic topic, string question, CancellationToken cancellationToken = default);
+
+    /// <summary>At a table a person runs, asks the DM to go up a level.</summary>
+    Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default);
+
+    /// <summary>A whisper to another player's character at a table a person runs; the DM reads it too.</summary>
+    Task WhisperAsync(string token, string text, string to, CancellationToken cancellationToken = default);
+
+    /// <summary>A picture the DM shared (a file name the view gave), in pieces as the room server's frames allow; null when it is gone.</summary>
+    Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default);
 
     /// <summary>In a room, plays one of the free characters of the campaign the host opened.</summary>
     Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default);
@@ -217,21 +261,72 @@ public sealed class RelayRemoteLobby : IRemoteLobby
         return Read<RemoteState>(await _client.CallAsync(request, LobbyRpc.PollTimeout + CallTimeout, cancellationToken));
     }
 
-    public async Task SayAsync(string token, string text, CancellationToken cancellationToken = default) =>
-        await _client.CallAsync(new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text }, CallTimeout, cancellationToken);
+    public async Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text };
+        if (toDm)
+            request["private"] = true;
+        await _client.CallAsync(request, CallTimeout, cancellationToken);
+    }
 
     public async Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,
-        CancellationToken cancellationToken = default)
+        bool toDm = false, long? request = null, CancellationToken cancellationToken = default)
     {
-        var result = await _client.CallAsync(new JsonObject
+        var call = new JsonObject
         {
             ["op"] = "roll", ["token"] = token, ["expression"] = expression, ["label"] = label, ["mode"] = mode.ToString(),
-        }, CallTimeout, cancellationToken);
+        };
+        if (toDm)
+            call["private"] = true;
+        if (request is { } asked)
+            call["requestId"] = asked;
+        var result = await _client.CallAsync(call, CallTimeout, cancellationToken);
         return Read<LobbyDiceRoll>(result?["roll"]);
     }
 
     public async Task LeaveAsync(string token, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "leave", ["token"] = token }, CallTimeout, cancellationToken);
+
+    public async Task EditSheetAsync(string token, SheetChange change, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "sheet", ["token"] = token, ["sheet"] = JsonSerializer.SerializeToNode(change, LobbyRpc.Json) },
+            CallTimeout, cancellationToken);
+
+    public async Task MoveAsync(string token, string square, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "move", ["token"] = token, ["square"] = square }, CallTimeout, cancellationToken);
+
+    public async Task<string> AskAsync(string token, AssistantTopic topic, string question, CancellationToken cancellationToken = default) =>
+        (await _client.CallAsync(new JsonObject { ["op"] = "ask", ["token"] = token, ["topic"] = topic.ToString(), ["text"] = question },
+            LobbyRpc.GenerateTimeout, cancellationToken))?["answer"]?.GetValue<string>() ?? throw Garbled();
+
+    public async Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "levelup", ["token"] = token, ["levelUp"] = JsonSerializer.SerializeToNode(choice, LobbyRpc.Json) },
+            CallTimeout, cancellationToken);
+
+    public async Task WhisperAsync(string token, string text, string to, CancellationToken cancellationToken = default) =>
+        await _client.CallAsync(new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text, ["whisper"] = to }, CallTimeout, cancellationToken);
+
+    public async Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default)
+    {
+        using var file = new MemoryStream();
+        while (true)
+        {
+            JsonNode? result;
+            try
+            {
+                result = await _client.CallAsync(new JsonObject { ["op"] = "image", ["token"] = token, ["text"] = key, ["offset"] = (int)file.Length },
+                    CallTimeout, cancellationToken);
+            }
+            catch (LobbyException ex) when (!ex.Gone)
+            {
+                return null;
+            }
+            var chunk = Read<LobbyImageChunk>(result);
+            var bytes = Convert.FromBase64String(chunk.Data);
+            file.Write(bytes);
+            if (bytes.Length == 0 || file.Length >= chunk.Total)
+                return file.ToArray();
+        }
+    }
 
     public async Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default) =>
         await _client.CallAsync(new JsonObject { ["op"] = "seat", ["token"] = token, ["seat"] = seat }, CallTimeout, cancellationToken);

@@ -37,8 +37,27 @@ public sealed class Campaign
 
     public List<StoredMessage> Transcript { get; init; } = [];
 
+    /// <summary>
+    /// What was said and rolled at a table a person runs (<see cref="DmKind.Human"/>), in order. Empty for Claude's campaigns,
+    /// which keep their conversation in <see cref="Transcript"/>.
+    /// </summary>
+    public List<TableMessage> Table { get; init; } = [];
+
+    /// <summary>
+    /// At a table a person runs, the combat board as the DM left it, written like the DM's board block
+    /// (<see cref="Combat.BoardBlock.Write"/>). Null outside combat.
+    /// </summary>
+    public string? Board { get; set; }
+
+    /// <summary>Whether the players see <see cref="Board"/>; the DM sets it up alone first.</summary>
+    public bool BoardShown { get; set; }
+
     [JsonIgnore]
     public bool HasStarted => Transcript.Count > 0;
+
+    /// <summary>A person runs this campaign and Claude only helps them.</summary>
+    [JsonIgnore]
+    public bool IsHumanDm => Settings.Dm == DmKind.Human;
 }
 
 public sealed record CampaignSummary(Guid Id, string Name, DateTimeOffset UpdatedAt, int MessageCount);

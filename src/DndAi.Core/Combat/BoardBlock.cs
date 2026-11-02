@@ -133,7 +133,48 @@ public static partial class BoardBlock
             Initiative = Int(item, "initiative"),
             Speed = Int(item, "speed"),
             Conditions = conditions,
+            Moved = Math.Max(0, Int(item, "moved") ?? 0),
+            Creature = Str(item, "creature") is { Length: > 0 and <= 80 } creature ? creature : null,
         };
+    }
+
+    /// <summary>A board as a block's JSON, which <see cref="Parse"/> reads back the same; null for no combat.</summary>
+    public static string? Write(BoardState? state)
+    {
+        if (state is null)
+            return null;
+        var terrain = state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
+            .Select(t => new Dictionary<string, object> { ["kind"] = t.Value.ToString().ToLowerInvariant(), ["area"] = t.Key.ToString() });
+        var tokens = state.Tokens.Select(t =>
+        {
+            var token = new Dictionary<string, object> { ["id"] = t.Id, ["name"] = t.Name, ["side"] = t.Side.ToString().ToLowerInvariant(), ["pos"] = t.Pos.ToString() };
+            if (t.HitPoints is { } hp)
+                token["hp"] = hp;
+            if (t.MaxHitPoints is { } max)
+                token["max_hp"] = max;
+            if (t.ArmorClass is { } ac)
+                token["ac"] = ac;
+            if (t.Initiative is { } init)
+                token["initiative"] = init;
+            if (t.Speed is { } speed)
+                token["speed"] = speed;
+            if (t.Conditions.Count > 0)
+                token["conditions"] = t.Conditions;
+            if (t.Moved > 0)
+                token["moved"] = t.Moved;
+            if (t.Creature is { } creature)
+                token["creature"] = creature;
+            return token;
+        });
+        var root = new Dictionary<string, object>
+        {
+            ["map"] = new Dictionary<string, object> { ["width"] = state.Width, ["height"] = state.Height, ["terrain"] = terrain },
+            ["tokens"] = tokens,
+            ["round"] = state.Round,
+        };
+        if (state.Turn is { } turn)
+            root["turn"] = turn;
+        return JsonSerializer.Serialize(root);
     }
 
     internal static string Slug(string text) => text.Trim().ToLowerInvariant();

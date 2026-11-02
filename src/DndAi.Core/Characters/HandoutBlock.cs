@@ -10,6 +10,16 @@ namespace DndAi.Core.Characters;
 /// </summary>
 public sealed record Handout(string Title, string Text, string? To)
 {
+    /// <summary>A picture that goes with it: a file name in the campaign's image folder, at a table a person runs.</summary>
+    public string? Image { get; init; }
+
+    /// <summary>Where that picture is on this PC (the campaign's folder, or a joined player's copy), once it is there.</summary>
+    [JsonIgnore]
+    public string? ImagePath { get; init; }
+
+    [JsonIgnore]
+    public bool HasImage => ImagePath is not null;
+
     public const int MaxTitle = 120;
     public const int MaxText = 4000;
 

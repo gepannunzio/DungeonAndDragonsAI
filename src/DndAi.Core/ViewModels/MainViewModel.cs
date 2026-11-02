@@ -33,6 +33,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Notes.NotesStore _notes;
     private readonly Lobby.IRelayDeployer? _relayDeployer;
     private readonly ManualLibrary? _manuals;
+    private readonly ITableAssistantFactory? _assistants;
 
     public MainViewModel(
         ICampaignStore store,
@@ -52,9 +53,11 @@ public sealed partial class MainViewModel : ObservableObject
         ManualLibrary? manuals = null,
         Ambience.IAmbienceSource? ambienceSource = null,
         Ambience.IMusicPlayer? music = null,
-        Lobby.IRelayDeployer? relayDeployer = null)
+        Lobby.IRelayDeployer? relayDeployer = null,
+        ITableAssistantFactory? assistants = null)
     {
         _relayDeployer = relayDeployer;
+        _assistants = assistants ?? generators as ITableAssistantFactory;
         _manuals = manuals;
         _ambienceSource = ambienceSource;
         _music = music;
@@ -78,6 +81,7 @@ public sealed partial class MainViewModel : ObservableObject
             var room = Lobby.LobbyHost.Room(roller: _roller);
             room.Generator = GenerateForRoomAsync;
             room.GearSuggester = SuggestGearForRoomAsync;
+            room.Assistant = AskClaudeAsync;
             return room;
         });
         Room.Changed += OnRoomChanged;
@@ -110,6 +114,15 @@ public sealed partial class MainViewModel : ObservableObject
         return generator is null
             ? throw new DmModelException(problem ?? "No hay un motor listo para crear personajes.")
             : generator.GenerateAsync(request, cancellationToken);
+    }
+
+    /// <summary>Claude helps at a table a person runs, on this PC, with the engine chosen in settings: the DM and the room's players.</summary>
+    private Task<string> AskClaudeAsync(AssistantRequest request, CancellationToken cancellationToken)
+    {
+        var (assistant, problem) = _assistants?.CreateAssistant() ?? new AssistantAvailability(null, "Claude no está disponible en esta PC.");
+        return assistant is null
+            ? throw new DmModelException(problem ?? "No hay un motor listo para Claude.")
+            : assistant.AskAsync(request, cancellationToken);
     }
 
     /// <summary>Claude suggests equipment and spells on this PC for a character a player in the room is making.</summary>
@@ -151,6 +164,7 @@ public sealed partial class MainViewModel : ObservableObject
     private static Task Leave(object? page) => page switch
     {
         ChatViewModel chat => chat.LeaveAsync(),
+        DmTableViewModel table => table.LeaveAsync(),
         NewCampaignViewModel form => Leave(form),
         RemoteTableViewModel table => table.LeaveCommand.ExecuteAsync(null),
         JoinGameViewModel join => join.CloseAsync(),
@@ -268,7 +282,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         await _store.DeleteAsync(summary.Id);
         ImageStudio.DeleteFolder(ImageFolder(summary.Id));
-        if (CurrentPage is ChatViewModel chat && chat.Campaign.Id == summary.Id)
+        if ((CurrentPage as ChatViewModel)?.Campaign.Id == summary.Id || (CurrentPage as DmTableViewModel)?.Campaign.Id == summary.Id)
             CurrentPage = null;
         await RefreshAsync();
     }
@@ -296,6 +310,11 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 chat.Rename(clean);
                 await _store.SaveAsync(chat.Campaign);
+            }
+            else if (CurrentPage is DmTableViewModel table && table.Campaign.Id == summary.Id)
+            {
+                table.Rename(clean);
+                await _store.SaveAsync(table.Campaign);
             }
             else if (await _store.LoadAsync(summary.Id) is { } campaign)
             {
@@ -333,6 +352,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task OpenChatAsync(Campaign campaign, IReadOnlyDictionary<string, string>? roomSeats = null, string input = "")
     {
+        if (campaign.IsHumanDm)
+        {
+            // A person runs it: their table follows the online room, open now or later.
+            CurrentPage = new DmTableViewModel(campaign, _roller, room: Room, roomSeats: roomSeats, save: c => _store.SaveAsync(c), notes: _notes,
+                sheetZoom: new SheetZoomViewModel(_settings), assistant: AskClaudeAsync,
+                images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id))) { Input = input };
+            await RefreshAsync();
+            return;
+        }
         // With the room open, the campaign plays in it; otherwise it can open a lobby of its own.
         var chat = new ChatViewModel(campaign, _dmFactory, _roller, narrator: new NarratorViewModel(_speaker, _settings.Load),
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),

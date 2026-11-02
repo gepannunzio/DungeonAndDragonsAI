@@ -11,6 +11,9 @@
         <DataTemplate DataType="{x:Type vm:ChatViewModel}">
             <views:ChatView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DmTableViewModel}">
+            <views:DmTableView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:NewCampaignViewModel}">
             <views:NewCampaignView />
         </DataTemplate>

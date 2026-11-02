@@ -28,7 +28,8 @@ public sealed class CampaignFactory
             Settings = settings,
             Engine = engine,
             Party = party.ToList(),
-            SystemPrompt = SystemPromptBuilder.Build(settings, _content, engine, _rules.For(settings.Edition), party),
+            // A person runs the game: there is no conversation with a DM to start. Claude only helps them, with prompts of its own.
+            SystemPrompt = settings.Dm == DmKind.Human ? "" : SystemPromptBuilder.Build(settings, _content, engine, _rules.For(settings.Edition), party),
         };
     }
 }

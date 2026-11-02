@@ -16,7 +16,7 @@ namespace DndAi.Core.ViewModels;
 public sealed partial class NewCampaignViewModel : ObservableObject
 {
     private static readonly HashSet<string> RoomSettings =
-        [nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel), nameof(Edition)];
+        [nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel), nameof(Edition), nameof(Dm)];
 
     private readonly ICampaignStore _store;
     private readonly CampaignFactory _factory;
@@ -42,6 +42,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         _tone = ToneOptions[0];
         _difficulty = DifficultyOptions[1];
         _edition = EditionOptions[0];
+        _dm = DmOptions[0];
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is { } name && RoomSettings.Contains(name) && _roomHost is { } host)
@@ -80,7 +81,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     public bool IsInRoom => _roomHost is not null;
 
     /// <summary>With the room open, the number picked is this PC's characters; the room's players come on top.</summary>
-    public string PartySizeLabel => IsInRoom ? "Personajes de esta PC" : "Personajes en el grupo";
+    public string PartySizeLabel => IsInRoom ? "Personajes de esta PC" : IsHumanDm ? "Personajes de los jugadores" : "Personajes en el grupo";
 
     /// <summary>What the room adds to the party, for the settings step: "Ana y Leo arman su personaje en su app".</summary>
     public string? RoomHint
@@ -169,8 +170,29 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         new(RulesEdition.Classic2014, "D&D 5e (2014)"),
     ];
 
-    public IReadOnlyList<int> PartySizeOptions { get; } =
-        Enumerable.Range(CampaignSettings.MinPartySize, CampaignSettings.MaxPartySize).ToList();
+    /// <summary>Claude runs the game unless the player picks to run it themselves.</summary>
+    public IReadOnlyList<Option<DmKind>> DmOptions { get; } =
+    [
+        new(DmKind.Claude, "Claude es el DM"),
+        new(DmKind.Human, "Yo soy el DM (Claude me asiste)"),
+    ];
+
+    /// <summary>Who runs the game. A person running it plays no character; the room's players bring theirs.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PartySizeOptions), nameof(IsHumanDm), nameof(PartySizeLabel))]
+    private Option<DmKind> _dm;
+
+    public bool IsHumanDm => Dm.Value == DmKind.Human;
+
+    partial void OnDmChanged(Option<DmKind> value)
+    {
+        if (!IsHumanDm && PartySize < CampaignSettings.MinPartySize)
+            PartySize = CampaignSettings.MinPartySize;
+    }
+
+    /// <summary>A person who runs the game may make no character here and wait for the room's players to bring theirs.</summary>
+    public IReadOnlyList<int> PartySizeOptions =>
+        Enumerable.Range(IsHumanDm ? 0 : CampaignSettings.MinPartySize, CampaignSettings.MaxPartySize + (IsHumanDm ? 1 : 0)).ToList();
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(NextCommand))]
@@ -248,6 +270,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         PartySize = PartySize,
         StartingLevel = StartingLevel,
         Edition = Edition.Value,
+        Dm = Dm.Value,
     };
 
     private bool CanGoNext() => !string.IsNullOrWhiteSpace(Name);
@@ -277,13 +300,13 @@ public sealed partial class NewCampaignViewModel : ObservableObject
             editor = new CharacterEditorViewModel(number, _generators, _roller, ToSettings,
                 () => Party.Where(p => p != editor && !string.IsNullOrWhiteSpace(p.Name) && (!p.IsRemote || p.IsRemoteReady))
                     .Select(p => p.ToCharacter()).ToList(),
-                number == 1 ? CharacterController.Player : CharacterController.Claude);
+                number == 1 || IsHumanDm ? CharacterController.Player : CharacterController.Claude);
             Party.Insert(local.Count, editor);
             local.Add(editor);
         }
         Renumber();
         if (SelectedMember is null || !Party.Contains(SelectedMember))
-            SelectedMember = Party[0];
+            SelectedMember = Party.FirstOrDefault();
         OnPropertyChanged(nameof(HasNextMember));
         IsPartyStep = true;
     }
@@ -300,7 +323,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         var errors = Party.Where(p => p.IsRemote && !p.IsRemoteReady).Select(p => $"Falta que {p.RemotePlayer} termine su personaje y lo mande.").ToList();
         var characters = Party.Where(p => !p.IsRemote || p.IsRemoteReady).Select(p => p.ToCharacter()).ToList();
         errors.AddRange(characters.SelectMany(c => c.Validate()));
-        if (characters.Count > 0 && characters.All(c => c.Controller == CharacterController.Claude))
+        if (IsHumanDm && characters.Count == 0)
+            errors.Add("El grupo no tiene personajes. Armá alguno acá o esperá a que los jugadores de la sala manden el suyo.");
+        else if (!IsHumanDm && characters.Count > 0 && characters.All(c => c.Controller == CharacterController.Claude))
             errors.Add("Al menos un personaje tiene que manejarlo vos.");
         var repeated = characters.Where(c => c.Name.Length > 0).GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key);
         errors.AddRange(repeated.Select(name => $"Hay dos personajes que se llaman {name}."));

@@ -4,8 +4,19 @@ using DndAi.Core.ViewModels;
 
 namespace DndAi.Core.Lobby;
 
-/// <summary>A chat line as the participants' page shows it. <see cref="Author"/> is "player", "dm" or "system".</summary>
-public sealed record LobbyEntry(string Author, string Text);
+/// <summary>
+/// A chat line as the participants' page shows it. <see cref="Author"/> is "player", "dm" or "system". At a table a person runs,
+/// <see cref="Speaker"/> says who wrote it and <see cref="Channel"/> names the character whose private channel with the DM it
+/// is in (null for everyone).
+/// </summary>
+public sealed record LobbyEntry(string Author, string Text, string? Speaker = null, string? Channel = null, string? WhisperFrom = null,
+    string? WhisperTo = null, string? Image = null)
+{
+    /// <summary>Whether the player with <paramref name="seat"/> reads it at a table a person runs: the open channel, their own private one, their whispers.</summary>
+    public bool IsSeenBy(string? seat) => WhisperTo is not null
+        ? seat is not null && (string.Equals(WhisperFrom, seat, StringComparison.OrdinalIgnoreCase) || string.Equals(WhisperTo, seat, StringComparison.OrdinalIgnoreCase))
+        : Channel is null || (seat is not null && string.Equals(Channel, seat, StringComparison.OrdinalIgnoreCase));
+}
 
 /// <summary>
 /// What the host's chat shows right now, published to every participant. <see cref="Characters"/> are the same sheets as
@@ -48,7 +59,7 @@ public sealed record LobbyTerrain(string Square, TerrainKind Kind);
 
 /// <summary>A token on the wire, with its square written like "C4".</summary>
 public sealed record LobbyToken(string Id, string Name, TokenSide Side, string Square, int? HitPoints = null, int? MaxHitPoints = null,
-    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null);
+    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null, int Moved = 0);
 
 /// <summary>The combat board as the host's chat has it, for the players who joined. Null outside combat.</summary>
 public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
@@ -59,7 +70,7 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
         state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
             .Select(t => new LobbyTerrain(t.Key.ToString(), t.Value)).ToList(),
         state.Tokens.Select(t => new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
-            t.Initiative, t.Speed, t.Conditions)).ToList(),
+            t.Initiative, t.Speed, t.Conditions, t.Moved)).ToList(),
         state.Round, state.Turn, state.AwaitingRoll);
 
     /// <summary>The board for a joined player's app; squares that do not parse are left out.</summary>
@@ -77,7 +88,7 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
             return new BoardToken
             {
                 Id = t.Id, Name = t.Name, Side = t.Side, Pos = pos, HitPoints = t.HitPoints, MaxHitPoints = t.MaxHitPoints,
-                ArmorClass = t.ArmorClass, Initiative = t.Initiative, Speed = t.Speed, Conditions = t.Conditions ?? [],
+                ArmorClass = t.ArmorClass, Initiative = t.Initiative, Speed = t.Speed, Conditions = t.Conditions ?? [], Moved = t.Moved,
             };
         }).ToList();
         return new BoardState
@@ -93,7 +104,9 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
 /// watch; <see cref="PendingRolls"/> this participant's rolls that go to the DM with their next message. In an online room,
 /// <see cref="Stage"/> says what the host is doing: waiting for a campaign, setting up a new one (every participant makes a
 /// character with <see cref="Settings"/>), or playing. <see cref="MustCreate"/> asks this participant for a character,
-/// <see cref="Submitted"/> is the one they sent, and <see cref="FreeSeats"/> the characters they can still pick.
+/// <see cref="Submitted"/> is the one they sent, and <see cref="FreeSeats"/> the characters they can still pick. At a table a
+/// person runs (<see cref="HumanDm"/>) lines and rolls reach the table at once, and <see cref="RollRequests"/> are the rolls the
+/// DM asked this player for.
 /// </summary>
 public sealed record LobbyView(
     long Revision,
@@ -116,7 +129,14 @@ public sealed record LobbyView(
     Character? Submitted = null,
     IReadOnlyList<LobbySeatInfo>? FreeSeats = null,
     bool CanGenerate = false,
-    LobbyAmbience? Ambience = null);
+    LobbyAmbience? Ambience = null,
+    bool HumanDm = false,
+    IReadOnlyList<LobbyRollRequest>? RollRequests = null,
+    Campaigns.RulesEdition? Edition = null,
+    IReadOnlyList<string>? WhisperTargets = null);
+
+/// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
+public sealed record LobbyImageChunk(string Data, int Total);
 
 /// <summary>The scene's mood on the wire, with its Spanish name and a YouTube search, so the page needs no list of its own.</summary>
 public sealed record LobbyAmbience(string Mood, string Name, string? YouTube)

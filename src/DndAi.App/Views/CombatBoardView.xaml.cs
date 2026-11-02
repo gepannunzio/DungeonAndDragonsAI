@@ -13,6 +13,16 @@ public partial class CombatBoardView : UserControl
         InitializeComponent();
     }
 
+    // The human DM's editor paints the square clicked.
+    private void OnCellMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: BoardCellViewModel cell } && DataContext is CombatBoardViewModel { TakesCellClicks: true } board)
+        {
+            board.ClickCell(cell.Col, cell.Row);
+            e.Handled = true;
+        }
+    }
+
     // Dragging a token: it follows the mouse, then snaps to the square it was dropped on.
     private FrameworkElement? _dragged;
     private Point _dragStart;
@@ -21,6 +31,7 @@ public partial class CombatBoardView : UserControl
     {
         if (sender is not FrameworkElement { DataContext: BoardTokenViewModel token } element || DataContext is not CombatBoardViewModel board)
             return;
+        board.PickToken(token);
         // Shows why when the token cannot move right now (DM waiting on a roll, not its turn).
         if (!board.BeginDrag(token))
             return;

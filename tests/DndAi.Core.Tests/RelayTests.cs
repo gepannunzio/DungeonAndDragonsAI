@@ -5,6 +5,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
 using DndAi.Core.Dice;
+using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
@@ -445,18 +446,18 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return view is null ? throw new LobbyException("Tu lugar en la mesa ya no existe.", gone: true) : new RemoteState(view, Host.CharacterOf(token));
     }
 
-    public Task SayAsync(string token, string text, CancellationToken cancellationToken = default)
+    public Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default)
     {
         Check();
-        var result = Host.Say(token, text);
+        var result = Host.Say(token, text, toDm);
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 
     public Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, RollMode mode = RollMode.Normal,
-        CancellationToken cancellationToken = default)
+        bool toDm = false, long? request = null, CancellationToken cancellationToken = default)
     {
         Check();
-        var result = Host.Roll(token, expression, label, mode);
+        var result = Host.Roll(token, expression, label, mode, toDm, request);
         return result.Ok ? Task.FromResult(result.Roll!) : throw new LobbyException(result.Error!);
     }
 
@@ -465,6 +466,58 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         Check();
         Host.Leave(token);
         return Task.CompletedTask;
+    }
+
+    public Task EditSheetAsync(string token, SheetChange change, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.EditSheet(token, change);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public Task MoveAsync(string token, string square, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.Move(token, square);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public async Task<string> AskAsync(string token, AssistantTopic topic, string question, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = await Host.AskAsync(token, topic, question, cancellationToken);
+        return result.Answer ?? throw new LobbyException(result.Error!);
+    }
+
+    public Task RequestLevelUpAsync(string token, LevelUpChoice? choice, CancellationToken cancellationToken = default)
+    {
+        Check();
+        // Through JSON, as the relay carries it.
+        var sent = choice is null ? null : System.Text.Json.JsonSerializer.Deserialize<LevelUpChoice>(System.Text.Json.JsonSerializer.Serialize(choice, LobbyRpc.Json), LobbyRpc.Json);
+        var result = Host.RequestLevelUp(token, sent);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public Task WhisperAsync(string token, string text, string to, CancellationToken cancellationToken = default)
+    {
+        Check();
+        var result = Host.Say(token, text, whisperTo: to);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default)
+    {
+        Check();
+        // In pieces, as the room server carries them.
+        using var file = new MemoryStream();
+        while (Host.ImageChunk(token, key, (int)file.Length) is { } chunk)
+        {
+            var bytes = Convert.FromBase64String(chunk.Data);
+            file.Write(bytes);
+            if (bytes.Length == 0 || file.Length >= chunk.Total)
+                return Task.FromResult<byte[]?>(file.ToArray());
+        }
+        return Task.FromResult<byte[]?>(null);
     }
 
     public Task ChooseSeatAsync(string token, string seat, CancellationToken cancellationToken = default)

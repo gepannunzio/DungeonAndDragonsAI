@@ -22,6 +22,13 @@ public sealed partial class ChatImageViewModel : ObservableObject
 
     public ImageRequest Request { get; }
 
+    /// <summary>A picture that is only shown (a DM's at a table a person runs): no engine, no button to make it.</summary>
+    public static ChatImageViewModel ForFile(string path, string caption) =>
+        new(new ImageRequest(ImageKind.Scene, "", caption.Length > 60 ? caption[..60] : caption), path, false, _ => Task.CompletedTask);
+
+    /// <summary>The picture has arrived on this PC: show it.</summary>
+    public void Refresh() => ImagePath = File.Exists(Path) ? Path : null;
+
     /// <summary>Where the picture is saved, whether it was made yet or not.</summary>
     public string Path { get; }
 
@@ -85,6 +92,9 @@ public sealed class ImageStudio
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DndAi", "imagenes");
 
     public bool IsAvailable => _generator is not null;
+
+    /// <summary>Where this campaign's pictures are kept.</summary>
+    public string Folder => _folder;
 
     /// <param name="live">A new reply, not one replayed from the transcript.</param>
     public ChatImageViewModel Create(ImageRequest request, bool live)

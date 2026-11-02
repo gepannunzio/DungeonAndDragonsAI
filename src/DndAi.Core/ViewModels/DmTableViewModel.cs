@@ -1,0 +1,896 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Campaigns;
+using DndAi.Core.Characters;
+using DndAi.Core.Dice;
+using DndAi.Core.Dm;
+using DndAi.Core.Images;
+using DndAi.Core.Lobby;
+
+namespace DndAi.Core.ViewModels;
+
+/// <summary>
+/// One conversation at the table: the open one with the whole party, the DM's private one with a character, or the players'
+/// whispers to each other, which the DM reads but does not write in.
+/// </summary>
+public sealed partial class TableChannelViewModel(string? seat, string name, bool whispers = false) : ObservableObject
+{
+    /// <summary>The players' whispers to each other.</summary>
+    public bool IsWhispers { get; } = whispers;
+
+    /// <summary>The character whose private channel this is; null for the whole party.</summary>
+    public string? Seat { get; } = seat;
+
+    public string Name { get; } = name;
+
+    public bool IsPublic => Seat is null && !IsWhispers;
+
+    /// <summary>Lines that came in while the DM looked at another channel.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnread))]
+    private int _unread;
+
+    public bool HasUnread => Unread > 0;
+
+    public bool Shows(TableMessage message) => IsWhispers ? message.IsWhisper
+        : message.IsWhisper ? false
+        : Seat is null ? message.Channel is null
+        : string.Equals(message.Channel, Seat, StringComparison.OrdinalIgnoreCase);
+
+    public override string ToString() => Name;
+}
+
+/// <summary>A level up waiting for the DM's approval, with what the player picked (null when the DM started it).</summary>
+public sealed record LevelUpRequest(string Character, string By, LevelUpChoice? Choice, LevelUpProposal Proposal, bool HasExperience)
+{
+    public string Title => By == LobbyHost.DmSpeaker ? $"{Character} → nivel {Proposal.Next.Level}" : $"{By} pide nivel {Proposal.Next.Level}";
+
+    public string Details => (Choice is null && By != LobbyHost.DmSpeaker ? "Sin elegir nada todavía: revisalo vos. " : "")
+        + Proposal.Summary + (HasExperience ? "" : " · todavía no tiene la experiencia");
+}
+
+public sealed record AssistantTopicOption(AssistantTopic Topic, string Name, string Hint)
+{
+    public override string ToString() => Name;
+}
+
+/// <summary>
+/// The table of a campaign a person runs (<see cref="DmKind.Human"/>), on the DM's PC: the open channel with the whole party,
+/// a private channel with each character, every sheet, and the dice. The players sit at the online room; what they say and
+/// roll reaches this page through <see cref="LobbyHost.TakeTableEvents"/> and is kept in <see cref="Campaign.Table"/>.
+/// </summary>
+public sealed partial class DmTableViewModel : ObservableObject
+{
+    private readonly Func<Campaign, Task>? _save;
+    private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
+    private readonly ImageStudio _images;
+    private readonly DiceRoller _roller;
+    private readonly SemaphoreSlim _saving = new(1, 1);
+    private LobbyHost? _roomHost;
+    private bool _seating;
+
+    /// <param name="room">The online room; the players join it. Without it the DM plays at one PC with everyone around it.</param>
+    /// <param name="roomSeats">Who in the room plays which character, by participant id, for a campaign just made in it.</param>
+    /// <param name="save">Saves the campaign after every line, and when a player joins with a new character.</param>
+    public DmTableViewModel(Campaign campaign, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null, LobbyViewModel? room = null,
+        IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null, Notes.NotesStore? notes = null,
+        SheetZoomViewModel? sheetZoom = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null, ImageStudio? images = null)
+    {
+        Campaign = campaign;
+        _save = save;
+        _assistant = assistant;
+        _images = images ?? ImageStudio.None;
+        _selectedTopic = AssistantTopics[0];
+        SheetZoom = sheetZoom ?? new SheetZoomViewModel();
+        Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
+        roller ??= new DiceRoller();
+        _roller = roller;
+        // The DM's rolls go straight to the table, not into the message being written.
+        Dice = new DiceTrayViewModel(roller, _ => { }, delay);
+        Dice.Rolled += OnDmRolled;
+        RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == LobbyHost.DmSpeaker);
+        Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
+        // The sheets as play left them: every change, level up and handout at the table, in order.
+        foreach (var message in campaign.Table)
+            Replay(message);
+        SheetEditor = new SheetEditorViewModel(change => Task.FromResult(ApplySheet(change, LobbyHost.DmSpeaker)));
+        _selectedMember = Party.FirstOrDefault();
+        SheetEditor.Load(_selectedMember?.Character);
+        BoardEditor = new DmBoardViewModel(campaign.Settings.Edition, campaign.Board, roller, () => Party.Select(p => p.Character).ToList(),
+            OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker), campaign.BoardShown, (label, dice) => Dice.RollForAsync(label, dice), assistant);
+        Channels.Add(new TableChannelViewModel(null, "Mesa"));
+        foreach (var sheet in Party.Where(p => !p.IsCompanion))
+            Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
+        Channels.Add(new TableChannelViewModel(null, "Susurros", whispers: true));
+        _selectedChannel = Channels[0];
+        _selectedAsk = RollAsk.All[0];
+        ShowChannel();
+        Lobby = room;
+        if (room is not null)
+        {
+            room.Changed += OnRoomChanged;
+            AttachRoom(roomSeats);
+        }
+    }
+
+    public Campaign Campaign { get; }
+
+    public string Title => Campaign.Settings.Name;
+
+    /// <summary>"Dirigís vos · Nivel 3 · D&D 5.5e (2024)".</summary>
+    public string Details =>
+        $"Dirigís vos · Nivel {Campaign.Settings.StartingLevel} · " +
+        (Campaign.Settings.Edition == RulesEdition.Revised2024 ? "D&D 5.5e (2024)" : "D&D 5e (2014)");
+
+    /// <summary>A new name from the campaign list, while the campaign is open, so its next save keeps it.</summary>
+    public void Rename(string name)
+    {
+        Campaign.Settings = Campaign.Settings with { Name = name };
+        OnPropertyChanged(nameof(Title));
+    }
+
+    /// <summary>The online room, when it was open as the campaign opened. The players sit at it.</summary>
+    public LobbyViewModel? Lobby { get; }
+
+    /// <summary>The room while this campaign has it.</summary>
+    private LobbyHost? Table => Lobby?.Host is { IsRoom: true, IsOpen: true } host && host.IsOwnedBy(this) ? host : null;
+
+    /// <summary>Players are at the online room, so the DM can ask them for rolls.</summary>
+    public bool HasPlayers => Table is not null;
+
+    /// <summary>What the header says about who is at the table.</summary>
+    public string Players
+    {
+        get
+        {
+            if (Table is not { } table)
+                return Lobby is null
+                    ? "Sin sala online: jugás en esta PC. Para que entren a distancia, abrí la sala online desde la barra lateral antes de abrir la campaña."
+                    : "La sala online está cerrada. Abrila desde la barra lateral para que entren los jugadores.";
+            var seated = table.Participants.Where(p => p.Seat is not null).Select(p => $"{p.Name} ({p.Seat})").ToList();
+            return seated.Count == 0 ? "Sala abierta: todavía no entró ningún jugador." : "En la mesa: " + string.Join(" · ", seated);
+        }
+    }
+
+    public ObservableCollection<TableChannelViewModel> Channels { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
+    private TableChannelViewModel _selectedChannel;
+
+    partial void OnSelectedChannelChanged(TableChannelViewModel value)
+    {
+        value ??= Channels[0];
+        ShowChannel();
+    }
+
+    /// <summary>The lines of the channel the DM is looking at.</summary>
+    public ObservableCollection<ChatEntry> Entries { get; } = [];
+
+    private void ShowChannel()
+    {
+        Entries.Clear();
+        SelectedChannel.Unread = 0;
+        // The open channel also shows the DM's hidden rolls, to the DM only.
+        foreach (var message in Campaign.Table.Where(SelectedChannel.Shows))
+            Entries.Add(ToEntry(message));
+    }
+
+    public ChatEntry ToEntry(TableMessage message) =>
+        new(message.FromDm ? ChatAuthor.DungeonMaster : message.IsNote ? ChatAuthor.System : ChatAuthor.Player, message.Text)
+        {
+            Speaker = message.IsNote ? null : message.Speaker,
+            Tag = message.DmOnly ? "oculta" : message.IsWhisper ? $"susurro a {message.WhisperTo}" : message.Channel is not null ? "privado" : null,
+            Image = message.Image is { } image ? ChatImageViewModel.ForFile(System.IO.Path.Combine(_images.Folder, image), message.Text) : null,
+        };
+
+    public string InputPrompt => SelectedChannel.IsWhispers ? "Los susurros son entre jugadores: para escribir, elegí otro canal"
+        : SelectedChannel.IsPublic ? "A toda la mesa" : $"Solo a {SelectedChannel.Name}";
+
+    public string DiceHint => HiddenRoll
+        ? "Tirada oculta: solo la ves vos."
+        : SelectedChannel.IsPublic ? "Tus tiradas las ve toda la mesa." : $"Tus tiradas las ve solo {SelectedChannel.Name}.";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private string _input = "";
+
+    /// <summary>The DM's next rolls stay behind the screen: only the DM sees them.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiceHint))]
+    private bool _hiddenRoll;
+
+    [ObservableProperty]
+    private string? _status;
+
+    private bool CanSend() => !SelectedChannel.IsWhispers && (!string.IsNullOrWhiteSpace(Input) || AttachedImage is not null);
+
+    /// <summary>A picture Claude drew, to go with the DM's next message.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAttachedImage))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private ChatImageViewModel? _attachedImage;
+
+    public bool HasAttachedImage => AttachedImage is not null;
+
+    [RelayCommand]
+    private void DropImage() => AttachedImage = null;
+
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    private void Send()
+    {
+        var text = Input.Replace("\r\n", "\n").Trim();
+        var image = AttachedImage is { ImagePath: { } path } ? System.IO.Path.GetFileName(path) : null;
+        Input = "";
+        AttachedImage = null;
+        Post(new TableMessage
+        {
+            Speaker = LobbyHost.DmSpeaker, Text = text.Length > 0 ? text : "🖼", FromDm = true, Channel = SelectedChannel.Seat, Image = image,
+        });
+    }
+
+    private void OnDmRolled(DiceRoll roll, string? label)
+    {
+        var line = "🎲 " + roll.Describe(label);
+        Post(new TableMessage
+        {
+            Speaker = LobbyHost.DmSpeaker, Text = line, Kind = TableMessageKind.Roll, FromDm = true,
+            Channel = HiddenRoll ? null : SelectedChannel.Seat, DmOnly = HiddenRoll,
+        });
+        // Open rolls also fly across everyone's screens, as the players' do.
+        if (!HiddenRoll && SelectedChannel.IsPublic)
+            Table?.RecordHostRoll(roll, label);
+    }
+
+    /// <summary>Everyone's rolls at the table as they happen, the private ones too: the DM sees them all.</summary>
+    public RollFeedViewModel RollFeed { get; }
+
+    public DiceTrayViewModel Dice { get; }
+
+    // --- Asking for rolls ---------------------------------------------------------------------------------------------------
+
+    public IReadOnlyList<RollAsk> RollAsks => RollAsk.All;
+
+    [ObservableProperty]
+    private RollAsk _selectedAsk;
+
+    /// <summary>The roll asked for goes only to the DM, like a secret Perception check.</summary>
+    [ObservableProperty]
+    private bool _askPrivately;
+
+    /// <summary>
+    /// Asks the player of the channel's character for a roll from their sheet, or every player in the open channel. A button
+    /// shows up in their app; the result reaches the table (or only the DM) when they roll it.
+    /// </summary>
+    [RelayCommand]
+    private void RequestRoll()
+    {
+        if (Table is not { } table || SelectedAsk is not { } ask)
+        {
+            Status = "Los jugadores tienen que estar en la sala online para pedirles tiradas.";
+            return;
+        }
+        var made = table.RequestRoll(SelectedChannel.Seat, ask.Kind, ask.Name, AskPrivately);
+        if (made.Count == 0)
+        {
+            Status = SelectedChannel.IsPublic ? "Nadie juega un personaje todavía." : $"Nadie juega a {SelectedChannel.Name} ahora.";
+            return;
+        }
+        Status = null;
+        var who = SelectedChannel.IsPublic ? "a todos" : $"a {SelectedChannel.Name}";
+        Post(new TableMessage
+        {
+            Speaker = "", Kind = TableMessageKind.Note, Channel = SelectedChannel.Seat,
+            Text = $"El DM pide {who}: {ask.Text}" + (AskPrivately ? " (la ve solo el DM)." : "."),
+        });
+    }
+
+    // --- Sheets -------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Every sheet: the DM sees the whole party.</summary>
+    public ObservableCollection<CharacterSheetViewModel> Party { get; }
+
+    public bool HasParty => Party.Count > 0;
+
+    [ObservableProperty]
+    private CharacterSheetViewModel? _selectedMember;
+
+    partial void OnSelectedMemberChanged(CharacterSheetViewModel? value) => SheetEditor.Load(value?.Character);
+
+    /// <summary>The DM changes the selected sheet: hit points, coins, items... Each change is logged in that character's channel.</summary>
+    public SheetEditorViewModel SheetEditor { get; }
+
+    /// <summary>
+    /// A change to a sheet, by the DM or by the character's player (<paramref name="by"/>): applied, kept in the table's log
+    /// (in the character's private channel, which the DM reads), and published. Returns why not, or null.
+    /// </summary>
+    private string? ApplySheet(SheetChange change, string by)
+    {
+        if (Party.FirstOrDefault(p => string.Equals(p.Name, change.Name, StringComparison.OrdinalIgnoreCase)) is not { } sheet)
+            return $"{change.Name} no está en el grupo.";
+        var before = sheet.Character;
+        var after = change.ApplyTo(before);
+        var description = SheetChange.Describe(before, after);
+        if (description.Length == 0)
+            return "No cambiaste nada.";
+        sheet.Update(after);
+        var who = by == LobbyHost.DmSpeaker ? "El DM" : by;
+        Post(new TableMessage
+        {
+            Speaker = by, Kind = TableMessageKind.Sheet, Channel = sheet.IsCompanion ? null : sheet.Name, Sheet = change with { Name = sheet.Name },
+            Text = $"📝 {who} cambia la hoja de {sheet.Name}: {description}",
+        });
+        if (SelectedMember == sheet)
+            SheetEditor.Load(after);
+        BoardEditor.SyncCharacter(after);
+        return null;
+    }
+
+    private CharacterSheetViewModel? SheetOf(string? name) =>
+        Party.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What a saved line does to the sheets when the campaign opens again.</summary>
+    private void Replay(TableMessage message)
+    {
+        if (message is { Kind: TableMessageKind.Sheet, Sheet: { } change } && SheetOf(change.Name) is { } changed)
+            changed.Update(change.ApplyTo(changed.Character));
+        if (message is { Kind: TableMessageKind.LevelUp, NewSheet: { } next } && SheetOf(next.Name) is { } levelled)
+            levelled.Update(next);
+        if (message.Handout is { } handout)
+            File(handout);
+    }
+
+    /// <summary>A handout goes in the story tab of every sheet it is for.</summary>
+    private void File(Handout handout)
+    {
+        if (handout.Image is { } image)
+            handout = handout with { ImagePath = System.IO.Path.Combine(_images.Folder, image) };
+        foreach (var sheet in Party.Where(p => handout.IsFor(p.Character)))
+            sheet.AddHandout(handout);
+    }
+
+    // --- Levels -------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Level ups waiting for the DM: asked by a player, or started by the DM from a sheet.</summary>
+    public ObservableCollection<LevelUpRequest> LevelUps { get; } = [];
+
+    public bool HasLevelUps => LevelUps.Count > 0;
+
+    private void AskLevelUp(string character, string by, LevelUpChoice? choice = null)
+    {
+        if (SheetOf(character) is not { } sheet)
+            return;
+        if (LevelUp.Plan(sheet.Character, Campaign.Settings.Edition) is not { } plan)
+        {
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = sheet.Name, Text = $"{sheet.Name} ya está en el nivel 20." });
+            return;
+        }
+        // A choice that does not fit the sheet as it is now (sent before a change) is shown as the app's default.
+        var proposal = LevelUp.Apply(plan, choice is not null && LevelUp.Check(plan, choice) is null ? choice : LevelUp.DefaultChoice(plan));
+        LevelUps.Remove(LevelUps.FirstOrDefault(l => l.Character == sheet.Name)!);
+        LevelUps.Add(new LevelUpRequest(sheet.Name, by, choice, proposal, LevelUp.HasExperience(sheet.Character)));
+        OnPropertyChanged(nameof(HasLevelUps));
+    }
+
+    /// <summary>The DM levels up the selected character: the wizard opens with the app's suggestion.</summary>
+    [RelayCommand]
+    private void LevelUpSelected()
+    {
+        if (SelectedMember is not { } member)
+            return;
+        AskLevelUp(member.Name, LobbyHost.DmSpeaker);
+        ReviewLevelUp(LevelUps.FirstOrDefault(l => l.Character == member.Name));
+    }
+
+    /// <summary>The level up the DM is looking at, step by step, before approving it.</summary>
+    [ObservableProperty]
+    private LevelUpViewModel? _levelUpEditor;
+
+    [ObservableProperty]
+    private LevelUpRequest? _reviewedLevelUp;
+
+    public bool IsLevelUpOpen => LevelUpEditor is not null;
+
+    partial void OnLevelUpEditorChanged(LevelUpViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsLevelUpOpen));
+        if (value is not null)
+        {
+            IsAssistantOpen = false;
+            IsBoardOpen = false;
+        }
+    }
+
+    [ObservableProperty]
+    private string? _levelUpStatus;
+
+    [RelayCommand]
+    private void ReviewLevelUp(LevelUpRequest? request)
+    {
+        if (request is null || SheetOf(request.Character) is not { } sheet || LevelUp.Plan(sheet.Character, Campaign.Settings.Edition) is not { } plan)
+            return;
+        ReviewedLevelUp = request;
+        LevelUpStatus = request.Choice is { } choice && LevelUp.Check(plan, choice) is { } problem
+            ? $"Lo que eligió no encaja con la hoja de ahora ({problem}). Revisalo."
+            : null;
+        var editor = new LevelUpViewModel(plan, request.Choice);
+        LevelUpEditor = editor;
+    }
+
+    [RelayCommand]
+    private void CloseLevelUp()
+    {
+        LevelUpEditor = null;
+        ReviewedLevelUp = null;
+        LevelUpStatus = null;
+    }
+
+    /// <summary>
+    /// Approves a level up as the wizard has it now (or, from the list, as the player sent it): a roll for hit points is made
+    /// here and goes to the character's channel, the new sheet replaces the old one, and the line keeps it for the replay.
+    /// </summary>
+    [RelayCommand]
+    private void ApproveLevelUp(LevelUpRequest? request)
+    {
+        request ??= ReviewedLevelUp;
+        if (request is null || SheetOf(request.Character) is not { } sheet || LevelUp.Plan(sheet.Character, Campaign.Settings.Edition) is not { } plan)
+            return;
+        // Worked out again from the sheet as it is now.
+        var choice = LevelUpEditor is { } editor && ReviewedLevelUp == request ? editor.Choice : request.Choice ?? LevelUp.DefaultChoice(plan);
+        if (LevelUp.Check(plan, choice) is { } problem)
+        {
+            if (LevelUpEditor is null)
+                ReviewLevelUp(request);
+            LevelUpStatus = problem;
+            return;
+        }
+        int? rolled = null;
+        var channel = sheet.IsCompanion ? null : sheet.Name;
+        if (choice.HitPoints == HitPointMethod.Roll)
+        {
+            rolled = _roller.RollDie(plan.HitDie);
+            Post(new TableMessage
+            {
+                Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.Roll, Channel = channel,
+                Text = $"🎲 Puntos de golpe de {sheet.Name} (1d{plan.HitDie}): {rolled}",
+            });
+        }
+        var proposal = LevelUp.Apply(plan, choice, rolled);
+        LevelUps.Remove(request);
+        OnPropertyChanged(nameof(HasLevelUps));
+        CloseLevelUp();
+        sheet.Update(proposal.Next);
+        Post(new TableMessage
+        {
+            Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.LevelUp, Channel = channel, NewSheet = proposal.Next, LevelUpChoice = choice,
+            Text = $"⬆ {sheet.Name} sube de nivel: {proposal.Summary}",
+        });
+        if (SelectedMember == sheet)
+            SheetEditor.Load(proposal.Next);
+        BoardEditor.SyncCharacter(proposal.Next);
+    }
+
+    [RelayCommand]
+    private void RejectLevelUp(LevelUpRequest? request)
+    {
+        request ??= ReviewedLevelUp;
+        if (request is null)
+            return;
+        LevelUps.Remove(request);
+        OnPropertyChanged(nameof(HasLevelUps));
+        if (ReviewedLevelUp == request)
+            CloseLevelUp();
+        if (request.By != LobbyHost.DmSpeaker)
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = request.Character, Text = $"El DM no aprobó todavía la subida de nivel de {request.Character}." });
+    }
+
+    // --- Claude's help ------------------------------------------------------------------------------------------------------
+
+    public IReadOnlyList<AssistantTopicOption> AssistantTopics { get; } =
+    [
+        new(AssistantTopic.Rules, "Reglas", "¿Cómo funciona agarrar a alguien? ¿Qué hace el conjuro Sueño?"),
+        new(AssistantTopic.Narrative, "Narración y PNJ", "Describí la entrada a la mina abandonada / ¿Qué le dice el posadero a Lira?"),
+        new(AssistantTopic.Summary, "Resumen de la sesión", "Opcional: en qué hacer foco. Lee lo que se dijo en la Mesa."),
+        new(AssistantTopic.Image, "Imagen", "Describí qué dibujar: el dragón rojo en su guarida, la ciudad bajo la lluvia..."),
+    ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuestionHint))]
+    private AssistantTopicOption _selectedTopic;
+
+    public string QuestionHint => SelectedTopic.Hint;
+
+    [ObservableProperty]
+    private bool _isAssistantOpen;
+
+    [RelayCommand]
+    private void ToggleAssistant() => IsAssistantOpen = !IsAssistantOpen;
+
+    // One overlay at a time over the chat.
+    partial void OnIsAssistantOpenChanged(bool value)
+    {
+        if (!value)
+            return;
+        IsBoardOpen = false;
+        LevelUpEditor = null;
+    }
+
+    partial void OnIsBoardOpenChanged(bool value)
+    {
+        if (!value)
+            return;
+        IsAssistantOpen = false;
+        LevelUpEditor = null;
+    }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskCommand))]
+    private string _question = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnswer))]
+    private string? _answer;
+
+    public bool HasAnswer => !string.IsNullOrWhiteSpace(Answer);
+
+    /// <summary>What the last answer was for, so "Repartir" titles it right.</summary>
+    private AssistantTopic _answered;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskCommand))]
+    private bool _isAsking;
+
+    [ObservableProperty]
+    private string? _assistantStatus;
+
+    /// <summary>The picture the last "Imagen" answer is being drawn into.</summary>
+    [ObservableProperty]
+    private ChatImageViewModel? _image;
+
+    [ObservableProperty]
+    private string _handoutTitle = "";
+
+    private bool CanAsk() => !IsAsking && (SelectedTopic.Topic == AssistantTopic.Summary || !string.IsNullOrWhiteSpace(Question));
+
+    partial void OnSelectedTopicChanged(AssistantTopicOption value) => AskCommand.NotifyCanExecuteChanged();
+
+    /// <summary>
+    /// Asks Claude. It reads the open channel and the channel the DM has open (never the hidden rolls), and only answers the
+    /// DM: nothing reaches the players unless the DM uses it.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanAsk))]
+    private async Task AskAsync()
+    {
+        if (_assistant is null)
+        {
+            AssistantStatus = "Claude no está listo en esta PC: revisá el motor en Configuración.";
+            return;
+        }
+        var topic = SelectedTopic.Topic;
+        var lines = Campaign.Table.Where(m => !m.DmOnly)
+            .Where(m => m.Channel is null || (topic != AssistantTopic.Summary && SelectedChannel.Shows(m)))
+            .Select(m => (m.IsNote ? "" : m.Speaker, m.Text));
+        var request = new AssistantRequest(topic, Question.Trim(), Campaign.Settings.Edition,
+            AssistantPrompt.Scene(lines, topic == AssistantTopic.Summary ? 300 : 60), ForDm: true);
+        IsAsking = true;
+        AssistantStatus = "Claude está pensando...";
+        try
+        {
+            AssistantPrompt.EnsureAllowed(request);
+            Answer = await _assistant(request, CancellationToken.None);
+            _answered = topic;
+            AssistantStatus = null;
+            HandoutTitle = topic == AssistantTopic.Summary ? $"Resumen de la sesión del {DateTime.Now:d/M}" : "Del DM";
+            if (topic == AssistantTopic.Image)
+                Draw(Answer);
+        }
+        catch (DmModelException ex)
+        {
+            AssistantStatus = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
+        {
+            AssistantStatus = $"Claude no pudo contestar: {ex.Message}";
+        }
+        finally
+        {
+            IsAsking = false;
+        }
+    }
+
+    private void Draw(string prompt)
+    {
+        if (!_images.IsAvailable)
+        {
+            AssistantStatus = "Para dibujarla activá las imágenes en Configuración. Mientras, este es el pedido para el motor de imágenes.";
+            return;
+        }
+        var title = Question.Trim();
+        Image = _images.Create(new ImageRequest(ImageKind.Scene, prompt.Length > ImageRequest.MaxPromptLength ? prompt[..ImageRequest.MaxPromptLength] : prompt,
+            title.Length > 60 ? title[..60] : title), live: false);
+        if (Image.GenerateCommand.CanExecute(null))
+            _ = Image.GenerateCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>The answer goes in the DM's message box, to change it and send it where the DM wants.</summary>
+    [RelayCommand]
+    private void UseAnswer()
+    {
+        if (!HasAnswer)
+            return;
+        // A picture goes with the message as the picture, with what the DM asked for as its text.
+        if (_answered == AssistantTopic.Image)
+        {
+            if (Image is not { HasImage: true } drawn)
+            {
+                AssistantStatus = "La imagen todavía no está: esperá a que termine de dibujarse.";
+                return;
+            }
+            AttachedImage = drawn;
+            if (string.IsNullOrWhiteSpace(Input))
+                Input = Question.Trim();
+            IsAssistantOpen = false;
+            return;
+        }
+        Input = string.IsNullOrWhiteSpace(Input) ? Answer! : Input.TrimEnd() + "\n\n" + Answer;
+        IsAssistantOpen = false;
+    }
+
+    /// <summary>
+    /// The answer (a session's summary, a letter...) goes to every character's story tab, in their app too, and the open
+    /// channel says so.
+    /// </summary>
+    [RelayCommand]
+    private void HandOut()
+    {
+        if (!HasAnswer)
+            return;
+        var title = HandoutTitle.Trim() is { Length: > 0 } t ? t : "Del DM";
+        string? image = null;
+        var text = Answer!;
+        if (_answered == AssistantTopic.Image)
+        {
+            if (Image is not { ImagePath: { } path })
+            {
+                AssistantStatus = "La imagen todavía no está: esperá a que termine de dibujarse.";
+                return;
+            }
+            // The picture is what is handed out; the DM's words describe it.
+            image = System.IO.Path.GetFileName(path);
+            text = Question.Trim();
+        }
+        var handout = new Handout(title.Length > Handout.MaxTitle ? title[..Handout.MaxTitle] : title,
+            text.Length > Handout.MaxText ? text[..Handout.MaxText] : text, null) { Image = image };
+        File(handout);
+        Post(new TableMessage
+        {
+            Speaker = "", Kind = TableMessageKind.Note, Handout = handout, Image = image,
+            Text = _answered == AssistantTopic.Summary ? $"📜 {handout.Title}:\n{handout.Text}" : $"📜 El DM reparte «{handout.Title}». Está en la pestaña Historia de cada hoja.",
+        });
+        AssistantStatus = "Listo: está en la pestaña Historia de cada hoja.";
+    }
+
+    // --- Board --------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The combat board: the DM draws it and runs it; the players see it and move their own token.</summary>
+    public DmBoardViewModel BoardEditor { get; }
+
+    [ObservableProperty]
+    private bool _isBoardOpen;
+
+    [RelayCommand]
+    private void ToggleBoard() => IsBoardOpen = !IsBoardOpen;
+
+    private void OnBoardChanged(Combat.BoardState? state, string? line, bool everyone)
+    {
+        Campaign.Board = Combat.BoardBlock.Write(state);
+        Campaign.BoardShown = BoardEditor.IsShown;
+        if (line is not null)
+        {
+            // While the DM sets the board up alone, its lines are only the DM's.
+            Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Text = line, DmOnly = !everyone });
+            return;
+        }
+        Publish();
+        _ = SaveAsync();
+    }
+
+    public SheetZoomViewModel SheetZoom { get; }
+
+    /// <summary>The DM's own notes, kept on this PC.</summary>
+    public Notes.NotesViewModel Notes { get; }
+
+    [ObservableProperty]
+    private bool _isSheetOpen;
+
+    [RelayCommand]
+    private void OpenSheet() => IsSheetOpen = SelectedMember is not null;
+
+    /// <summary>Opens the chosen character's sheet ready to change it right on it.</summary>
+    [RelayCommand]
+    private void EditSheet()
+    {
+        OpenSheet();
+        if (IsSheetOpen)
+            SheetEditor.StartEditingCommand.Execute(null);
+    }
+
+    [RelayCommand]
+    private void CloseSheet() => IsSheetOpen = false;
+
+    /// <summary>The DM rolls from any sheet, for a character nobody plays or to check something.</summary>
+    [RelayCommand]
+    private Task RollFromSheetAsync(SheetRoll? roll) =>
+        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
+
+    // --- The table ----------------------------------------------------------------------------------------------------------
+
+    /// <summary>Adds a line to the table: kept in the campaign, shown in its channel and published to the players.</summary>
+    private void Post(TableMessage message)
+    {
+        Campaign.Table.Add(message);
+        foreach (var channel in Channels.Where(c => c.Shows(message)))
+        {
+            if (channel == SelectedChannel)
+                Entries.Add(ToEntry(message));
+            else
+                channel.Unread++;
+        }
+        Publish();
+        _ = SaveAsync();
+    }
+
+    /// <summary>Saves one at a time, so two lines in a row never write the same file at once.</summary>
+    private async Task SaveAsync()
+    {
+        if (_save is null)
+            return;
+        await _saving.WaitAsync();
+        try
+        {
+            await _save(Campaign);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Status = $"No pude guardar la campaña: {ex.Message}. Se guarda con la próxima línea.";
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
+    /// <summary>The latest lines and the sheets, as each player may see them; <see cref="LobbyHost.View"/> filters the private ones.</summary>
+    private void Publish()
+    {
+        if (Table is not { } table)
+            return;
+        var entries = Campaign.Table.Where(m => !m.DmOnly).TakeLast(LobbySnapshot.MaxEntries).Select(m => new LobbyEntry(
+            m.FromDm ? "dm" : m.IsNote ? "system" : "player", m.Text,
+            m.IsNote ? null : m.Speaker, m.Channel, m.WhisperFrom, m.WhisperTo, m.Image)).ToList();
+        var sheets = new Dictionary<string, LobbySheet>(StringComparer.OrdinalIgnoreCase);
+        var characters = new Dictionary<string, Character>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sheet in Party.Where(p => !p.IsCompanion))
+        {
+            sheets[sheet.Name] = LobbySheet.From(sheet);
+            characters[sheet.Name] = sheet.Character;
+        }
+        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.IsShown ? BoardEditor.State : null)));
+    }
+
+    /// <summary>The characters the players can take: all but the DM's own companions.</summary>
+    private List<LobbySeat> Seats() => Party.Where(p => !p.IsCompanion).Select(p => new LobbySeat(p.Name, p.Subtitle)).ToList();
+
+    /// <summary>Puts this campaign on the open room: the players sit with the characters they made for it or pick a free one.</summary>
+    private void AttachRoom(IReadOnlyDictionary<string, string>? assigned)
+    {
+        _roomHost = Lobby?.Host is { IsRoom: true, IsOpen: true } host ? host : null;
+        if (_roomHost is null)
+            return;
+        // The pictures the DM shares reach the joined players from this campaign's folder.
+        _roomHost.ImageFolder = () => _images.Folder;
+        // The DM plays no character: there is no seat to pick for the host.
+        Lobby!.UseSeats([], null);
+        var level = Party.Where(p => !p.IsCompanion).Select(p => p.Character.Level).DefaultIfEmpty(Campaign.Settings.StartingLevel).Max();
+        _roomHost.AttachCampaign(this, Campaign.Settings with { StartingLevel = level }, Seats(), null, assigned,
+            Campaign.Party.Select(c => c.Name).ToList());
+        TakeEvents();
+        Publish();
+    }
+
+    private void OnRoomChanged()
+    {
+        if (Lobby?.Host is { IsOpen: true } host && host != _roomHost)
+            AttachRoom(null);
+        TakeEvents();
+        RollFeed.Show(Table?.Rolls);
+        OnPropertyChanged(nameof(Players));
+        OnPropertyChanged(nameof(HasPlayers));
+        SeatNewPlayers();
+    }
+
+    private void TakeEvents()
+    {
+        if (Table is not { } table)
+            return;
+        foreach (var message in table.TakeTableEvents())
+        {
+            switch (message.Kind)
+            {
+                case TableMessageKind.Sheet when message.Sheet is { } change:
+                    if (ApplySheet(change, message.Speaker) is { } refused && refused != "No cambiaste nada.")
+                        Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = message.Channel, Text = $"No se pudo cambiar la hoja: {refused}" });
+                    break;
+                case TableMessageKind.Move when message.Channel is { } character:
+                    var (line, refusal) = BoardEditor.PlayerMove(character, message.Text);
+                    Post(new TableMessage
+                    {
+                        Speaker = "", Kind = TableMessageKind.Note, Channel = refusal is null ? null : character,
+                        Text = refusal is null ? line! : $"No se pudo mover a {character}: {refusal}",
+                    });
+                    break;
+                case TableMessageKind.LevelUpRequest when message.Channel is { } asker:
+                    Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = asker, Text = $"{message.Speaker} pide subir de nivel." });
+                    AskLevelUp(asker, message.Speaker, message.LevelUpChoice);
+                    break;
+                case TableMessageKind.Sheet or TableMessageKind.Move or TableMessageKind.LevelUpRequest or TableMessageKind.LevelUp:
+                    break;
+                default:
+                    Post(message);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Characters made in the room by players who found no free one: they join the party and get their channel.</summary>
+    private void SeatNewPlayers()
+    {
+        if (_seating || Table is not { } room)
+            return;
+        var submissions = room.Submissions;
+        if (submissions.Count == 0)
+            return;
+        _seating = true;
+        try
+        {
+            foreach (var (participantId, player, character) in submissions)
+            {
+                if (Campaign.Party.Any(c => string.Equals(c.Name, character.Name, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                var sheet = new CharacterSheetViewModel(character);
+                if (!room.SeatNewCharacter(participantId, new LobbySeat(character.Name, sheet.Subtitle)))
+                    continue;
+                Campaign.Party.Add(character);
+                Party.Add(sheet);
+                Channels.Add(new TableChannelViewModel(character.Name, character.Name));
+                Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Text = $"{player} se suma con un personaje nuevo: {character.Name} ({sheet.Subtitle})." });
+            }
+            OnPropertyChanged(nameof(HasParty));
+            SelectedMember ??= Party.FirstOrDefault();
+            TakeEvents();
+            Publish();
+        }
+        finally
+        {
+            _seating = false;
+        }
+    }
+
+    /// <summary>Leaving the campaign: the notes are saved, and the room waits for the next campaign.</summary>
+    public async Task LeaveAsync()
+    {
+        Notes.Flush();
+        if (Lobby is not null)
+        {
+            Lobby.Changed -= OnRoomChanged;
+            if (Table is { } room)
+            {
+                Lobby.UseSeats([], null);
+                room.DetachCampaign(this);
+            }
+        }
+        await _saving.WaitAsync();
+        _saving.Release();
+    }
+}

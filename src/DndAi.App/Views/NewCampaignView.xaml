@@ -39,6 +39,13 @@
                 <Label Content="Nombre" />
                 <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
 
+                <Label Content="¿Quién dirige?" />
+                <ComboBox ItemsSource="{Binding DmOptions}" SelectedItem="{Binding Dm}" DisplayMemberPath="Label"
+                          ToolTip="Si dirigís vos, los jugadores entran por la sala online y Claude te ayuda. No se puede cambiar después." />
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
+                           Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}"
+                           Text="Vos sos el DM: no jugás ningún personaje. Los jugadores entran por la sala online (barra lateral) con su app; los personajes de abajo son para ellos." />
+
                 <Label Content="Idea o premisa (opcional; si la dejás vacía, el DM inventa una)" />
                 <TextBox Text="{Binding Premise, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
 
