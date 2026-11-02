@@ -86,7 +86,10 @@ public sealed partial class BoardTokenViewModel : ObservableObject
     /// <summary>0 to 1, for the bar under the token; 1 when the DM gave no hit points.</summary>
     public double HitPointsFraction => Token is { HitPoints: { } hp, MaxHitPoints: > 0 and var max } ? Math.Clamp(hp / (double)max, 0, 1) : 1;
 
-    public double HitPointsBarWidth => HitPointsFraction * (CombatBoardViewModel.CellSize - 8);
+    /// <summary>The bar under the token, only when its hit points are known (a creature's are the DM's at a table a person runs).</summary>
+    public bool HasHitPointsBar => Token is { HitPoints: not null, MaxHitPoints: > 0 };
+
+    public double HitPointsBarWidth => HasHitPointsBar ? HitPointsFraction * (CombatBoardViewModel.CellSize - 8) : 0;
 
     public string Details
     {

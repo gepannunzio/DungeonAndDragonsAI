@@ -211,7 +211,9 @@ public class HumanDmAssistantTests
 
         table.UseAnswerCommand.Execute(null);
         Assert.True(table.HasAttachedImage);
-        Assert.Equal("El templo en ruinas", table.Input);
+        // The picture goes alone: neither Claude's prompt nor what the DM asked for reach the players.
+        Assert.Equal("", table.Input);
+        Assert.True(table.SendCommand.CanExecute(null));
         table.SendCommand.Execute(null);
         var sent = campaign.Table.Last();
         Assert.Equal(key, sent.Image);
@@ -223,7 +225,8 @@ public class HumanDmAssistantTests
         var handout = table.Party.Single(p => p.Name == "Lira").Handouts.Last();
         Assert.Equal(key, handout.Image);
         Assert.Equal(path, handout.ImagePath);
-        Assert.Equal("El templo en ruinas", handout.Text);
+        Assert.Equal("", handout.Text);
+        Assert.DoesNotContain(host.View(ana)!.Entries, e => e.Text.Contains("ruined temple") || e.Text.Contains("El templo en ruinas"));
         Assert.Equal(key, host.View(ana)!.Sheet!.Handouts!.Last().Image);
         File.Delete(path);
     }

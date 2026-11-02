@@ -101,14 +101,14 @@ public class TableFixesTests
         board.AddMonstersCommand.Execute(null);
         board.ShowToPlayersCommand.Execute(null);
 
-        // The side panel's attacker is the creature; its target says its armor.
-        Assert.Equal("Goblin Warrior", board.Attacker!.Name);
+        // The chosen creature's sheet rolls; its target says its armor.
+        board.SelectedToken = board.Tokens.Single(t => t.Side == TokenSide.Enemy);
         board.AttackTarget = board.Tokens.Single(t => t.Name == "Lira");
-        var sheet = board.AttackerSheet!;
+        var sheet = board.TokenSheet!;
         await sheet.AttackCommand.ExecuteAsync(sheet.Attacks.Single(a => a.Name == "Scimitar"));
         var attack = campaign.Table.Last();
         Assert.True(attack.DmOnly);
-        Assert.Contains("Goblin Warrior → Lira (CA 18): Scimitar", attack.Text);
+        Assert.Contains("Guerrero goblin → Lira (CA 18): Scimitar", attack.Text);
         await sheet.RollSaveCommand.ExecuteAsync(sheet.Abilities[1]);
         Assert.Contains("salvación de DES", campaign.Table.Last().Text);
         Assert.True(campaign.Table.Last().DmOnly);
@@ -117,7 +117,7 @@ public class TableFixesTests
         board.ShowCreatureRolls = true;
         await sheet.RollSkillCommand.ExecuteAsync(sheet.Skills.Single());
         Assert.False(campaign.Table.Last().DmOnly);
-        Assert.Contains(host.View(ana)!.Entries, e => e.Text.Contains("Goblin Warrior: Sigilo"));
+        Assert.Contains(host.View(ana)!.Entries, e => e.Text.Contains("Guerrero goblin: Sigilo"));
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class TableFixesTests
         board.MonsterFilter = "goblin warrior";
         board.MonsterCount = 2;
         board.AddMonstersCommand.Execute(null);
-        board.SelectedToken = board.Tokens.Single(t => t.Name == "Goblin Warrior 2");
+        board.SelectedToken = board.Tokens.Single(t => t.Name == "Guerrero goblin 2");
 
         var sheet = board.TokenSheet!;
         Assert.True(sheet.CanCustomize);
@@ -181,9 +181,9 @@ public class TableFixesTests
         Assert.Equal(2, boss.Saves[0]);
         Assert.Contains(boss.Attacks, a => a is { Name: "Cuchillo envenenado", Damage: "1d4+2", DamageType: "veneno" });
         // The token takes it; the other goblin stays a goblin.
-        var token = board.State!.Tokens.Single(t => t.Name == "Goblin Warrior 2");
+        var token = board.State!.Tokens.Single(t => t.Name == "Guerrero goblin 2");
         Assert.Equal(("Goblin jefe", 30, 30, 17), (token.Creature, token.HitPoints, token.MaxHitPoints, token.ArmorClass));
-        Assert.Equal(10, board.State.Tokens.Single(t => t.Name == "Goblin Warrior 1").MaxHitPoints);
+        Assert.Equal(10, board.State.Tokens.Single(t => t.Name == "Guerrero goblin 1").MaxHitPoints);
         Assert.Equal("Goblin jefe", board.TokenSheet!.Name);
         board.MonsterFilter = "goblin";
         Assert.StartsWith("★ Goblin jefe", board.Monsters[0].Label);
@@ -202,7 +202,7 @@ public class TableFixesTests
         var reopened = JsonSerializer.Deserialize<Campaign>(json, JsonCampaignStore.JsonOptions)!;
         Assert.Equal(boss.Attacks, reopened.Creatures.Single().Attacks);
         var table2 = new DmTableViewModel(reopened);
-        table2.BoardEditor.SelectedToken = table2.BoardEditor.Tokens.Single(t => t.Name == "Goblin Warrior 2");
+        table2.BoardEditor.SelectedToken = table2.BoardEditor.Tokens.Single(t => t.Name == "Guerrero goblin 2");
         Assert.Equal(30, table2.BoardEditor.TokenSheet!.Monster.HitPoints);
 
         // Deleting it brings nothing back under that name.
@@ -210,7 +210,7 @@ public class TableFixesTests
         Assert.True(table2.BoardEditor.CanDeleteCreature);
         table2.BoardEditor.DeleteCreatureCommand.Execute(null);
         Assert.Empty(reopened.Creatures);
-        Assert.Empty(table2.BoardEditor.Monsters);
+        Assert.DoesNotContain(table2.BoardEditor.Monsters, m => m.IsCustom);
     }
 
     [Fact]

@@ -297,7 +297,7 @@ public class HumanDmBoardTests
         // Hidden while the DM sets it up: its lines are only the DM's.
         Assert.Null(host.View(ana)!.Board);
 
-        board.SelectedToken = board.Tokens.Single(t => t.Name == "Goblin Warrior 2");
+        board.SelectedToken = board.Tokens.Single(t => t.Name == "Guerrero goblin 2");
         Assert.True(board.CanRename);
         board.TokenName = "Snagg";
         board.RenameTokenCommand.Execute(null);

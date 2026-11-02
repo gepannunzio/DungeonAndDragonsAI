@@ -44,7 +44,9 @@ public sealed partial class DmBoardViewModel : ObservableObject
     private readonly Func<string, DiceExpression, Task>? _roll;
     private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
     private readonly List<Monster> _creatures;
+    private readonly List<SavedMap> _maps;
     private readonly Action? _creaturesChanged;
+    private readonly CreatureTranslator? _translator;
 
     /// <param name="saved">The board as it was saved (<see cref="Campaign.Board"/>).</param>
     /// <param name="party">The party's sheets as they are now.</param>
@@ -54,13 +56,17 @@ public sealed partial class DmBoardViewModel : ObservableObject
     /// <param name="roll">Rolls with the DM's dice (a creature's attack), as the DM's own rolls go.</param>
     /// <param name="assistant">Claude, for an encounter from the situation the DM describes.</param>
     /// <param name="creatures">The DM's own creatures, kept in the campaign (<see cref="Campaign.Creatures"/>); changed in place.</param>
-    /// <param name="creaturesChanged">Saves the campaign after the DM keeps or deletes a creature of their own.</param>
+    /// <param name="creaturesChanged">Saves the campaign after the DM keeps or deletes a creature or a map of their own.</param>
+    /// <param name="maps">The DM's painted maps, kept in the campaign (<see cref="Campaign.Maps"/>); changed in place.</param>
+    /// <param name="translations">Claude's Spanish of the creatures' blocks on this PC; null keeps them only while the table is open.</param>
     public DmBoardViewModel(RulesEdition edition, string? saved, DiceRoller roller, Func<IReadOnlyList<Character>> party,
         Action<BoardState?, string?, bool> changed, Action<SheetChange> hurtCharacter, bool shown = false,
         Func<string, DiceExpression, Task>? roll = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null,
-        List<Monster>? creatures = null, Action? creaturesChanged = null)
+        List<Monster>? creatures = null, Action? creaturesChanged = null, List<SavedMap>? maps = null, CreatureTranslationStore? translations = null)
     {
         _creatures = creatures ?? [];
+        _maps = maps ?? [];
+        _translator = assistant is null ? null : new CreatureTranslator(assistant, translations ?? CreatureTranslationStore.InMemory(), edition);
         _creaturesChanged = creaturesChanged;
         _edition = edition;
         _isShown = shown;
@@ -77,6 +83,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         if (saved is not null && BoardBlock.Parse(saved, null) is { State: { } state })
             Show(state);
         FilterMonsters();
+        RefreshMaps();
     }
 
     public CombatBoardViewModel Board { get; }
@@ -96,7 +103,6 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         var selected = SelectedToken?.Id;
         var target = AttackTarget?.Id;
-        var attacker = Attacker?.Id;
         State = state;
         Board.Apply(state is null ? BoardUpdate.End : new BoardUpdate(state, false));
         Tokens.Clear();
@@ -108,9 +114,6 @@ public sealed partial class DmBoardViewModel : ObservableObject
         }
         SelectedToken = Tokens.FirstOrDefault(t => t.Id == selected);
         AttackTarget = Tokens.FirstOrDefault(t => t.Id == target);
-        OnPropertyChanged(nameof(Creatures));
-        OnPropertyChanged(nameof(HasCreatures));
-        Attacker = Creatures.FirstOrDefault(t => t.Id == attacker) ?? Creatures.FirstOrDefault();
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(TurnText));
         OnPropertyChanged(nameof(HasTokens));
@@ -203,6 +206,96 @@ public sealed partial class DmBoardViewModel : ObservableObject
             Set(null, "Termina el combate.");
     }
 
+    // --- Saved maps ---------------------------------------------------------------------------------------------------------
+
+    public const int MaxMaps = 50;
+
+    /// <summary>The DM's painted maps in this campaign, to use again.</summary>
+    public ObservableCollection<SavedMap> SavedMaps { get; } = [];
+
+    public bool HasSavedMaps => SavedMaps.Count > 0;
+
+    [ObservableProperty]
+    private SavedMap? _selectedSavedMap;
+
+    /// <summary>The name to keep the map under; the same name replaces that map.</summary>
+    [ObservableProperty]
+    private string _mapName = "";
+
+    partial void OnSelectedSavedMapChanged(SavedMap? value)
+    {
+        if (value is not null)
+            MapName = value.Name;
+    }
+
+    private void RefreshMaps()
+    {
+        var selected = SelectedSavedMap?.Name;
+        SavedMaps.Clear();
+        foreach (var map in _maps.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
+            SavedMaps.Add(map);
+        SelectedSavedMap = SavedMaps.FirstOrDefault(m => string.Equals(m.Name, selected, StringComparison.OrdinalIgnoreCase));
+        OnPropertyChanged(nameof(HasSavedMaps));
+    }
+
+    /// <summary>Keeps the map as painted now (size and terrain, without the tokens) in the campaign.</summary>
+    [RelayCommand]
+    private void SaveMap()
+    {
+        if (!Ready(out var state))
+            return;
+        var name = MapName.Trim();
+        if (name.Length == 0 || name.Length > SavedMap.MaxName || name.Contains('`'))
+        {
+            Status = $"Ponele un nombre al mapa (hasta {SavedMap.MaxName} caracteres).";
+            return;
+        }
+        var replaced = _maps.RemoveAll(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)) > 0;
+        if (!replaced && _maps.Count >= MaxMaps)
+        {
+            Status = $"Ya tenés {MaxMaps} mapas guardados: borrá alguno primero.";
+            return;
+        }
+        _maps.Add(SavedMap.From(name, state));
+        _creaturesChanged?.Invoke();
+        RefreshMaps();
+        SelectedSavedMap = SavedMaps.FirstOrDefault(m => m.Name == name);
+        Status = replaced ? $"Mapa «{name}» actualizado." : $"Mapa «{name}» guardado en la campaña.";
+    }
+
+    /// <summary>Puts a saved map on the board: its size and terrain. The tokens stay; one off the map or on a wall goes to the nearest free square.</summary>
+    [RelayCommand]
+    private void LoadMap()
+    {
+        if (SelectedSavedMap is not { } map || map.ToState() is not { } saved)
+            return;
+        var next = (State ?? new BoardState { Round = 1 }) with { Width = saved.Width, Height = saved.Height, Terrain = saved.Terrain };
+        foreach (var token in next.Tokens.Where(t => !next.Contains(t.Pos) || next.TerrainAt(t.Pos) == TerrainKind.Wall).ToList())
+        {
+            var board = next;
+            var free = Enumerable.Range(0, board.Width).SelectMany(col => Enumerable.Range(0, board.Height).Select(row => new GridPos(col, row)))
+                .Where(p => board.TerrainAt(p) != TerrainKind.Wall && board.Tokens.All(t => t.Pos != p))
+                .OrderBy(p => Math.Max(Math.Abs(p.Col - token.Pos.Col), Math.Abs(p.Row - token.Pos.Row))).Cast<GridPos?>().FirstOrDefault();
+            next = free is { } square
+                ? BoardEdits.Update(next, token.Id, t => t with { Pos = square })
+                : next with { Tokens = next.Tokens.Where(t => t.Id != token.Id).ToList() };
+        }
+        (MapWidth, MapHeight) = (next.Width, next.Height);
+        Status = null;
+        Set(next, State is null ? "El DM arma el tablero." : null);
+    }
+
+    [RelayCommand]
+    private void DeleteMap()
+    {
+        if (SelectedSavedMap is not { } map)
+            return;
+        _maps.RemoveAll(m => string.Equals(m.Name, map.Name, StringComparison.OrdinalIgnoreCase));
+        _creaturesChanged?.Invoke();
+        RefreshMaps();
+        Status = $"Mapa «{map.Name}» borrado.";
+    }
+
     public IReadOnlyList<PaintTool> Tools { get; } =
     [
         new(null, "Mover fichas"),
@@ -281,26 +374,6 @@ public sealed partial class DmBoardViewModel : ObservableObject
     [ObservableProperty]
     private CreatureSheetViewModel? _bestiarySheet;
 
-    /// <summary>The tokens that are not characters: who can attack from the side panel.</summary>
-    public IReadOnlyList<BoardToken> Creatures => Tokens.Where(t => t.Side != TokenSide.Party).ToList();
-
-    public bool HasCreatures => Creatures.Count > 0;
-
-    /// <summary>The creature that attacks from the side panel (its own pick, so choosing a character on the map keeps it).</summary>
-    [ObservableProperty]
-    private BoardToken? _attacker;
-
-    /// <summary>The attacker's stat block, for its attacks in the side panel.</summary>
-    [ObservableProperty]
-    private CreatureSheetViewModel? _attackerSheet;
-
-    partial void OnAttackerChanged(BoardToken? value)
-    {
-        var creature = value is null ? null : MonsterFor(value);
-        if (creature != AttackerSheet?.Monster || creature is null)
-            AttackerSheet = creature is null ? null : SheetFor(creature, () => Attacker);
-    }
-
     /// <summary>Whom the chosen creature attacks: its label says it, with the target's armor class to compare.</summary>
     [ObservableProperty]
     private BoardToken? _attackTarget;
@@ -315,15 +388,15 @@ public sealed partial class DmBoardViewModel : ObservableObject
 
     public string CreatureRollsHint => ShowCreatureRolls
         ? "Los jugadores ven las tiradas de las criaturas."
-        : "Las tiradas de las criaturas las ves solo vos (cambialo en «Ficha elegida» del tablero).";
+        : "Las tiradas de las criaturas las ves solo vos.";
 
     /// <param name="token">The token this sheet is for (null in the bestiary): it names the rolls and takes the DM's changes.</param>
-    private CreatureSheetViewModel SheetFor(Monster monster, Func<BoardToken?>? token = null) => new(monster, _roll,
+    private CreatureSheetViewModel SheetFor(Monster monster, Func<BoardToken?>? token = null, bool autoTranslate = true) => new(monster, _roll,
         who: () => token?.Invoke()?.Name ?? monster.Name,
         target: () => AttackTarget is { } target && target.Id != token?.Invoke()?.Id
             ? target.ArmorClass is { } ac ? $"{target.Name} (CA {ac})" : target.Name
             : null,
-        save: edited => KeepCreature(edited, token?.Invoke()));
+        save: edited => KeepCreature(edited, token?.Invoke()), translator: _translator, autoTranslate: autoTranslate);
 
     /// <summary>
     /// Keeps the DM's version of a creature in the campaign (replacing one with the same name), and when it was changed from a
@@ -331,8 +404,9 @@ public sealed partial class DmBoardViewModel : ObservableObject
     /// </summary>
     private string? KeepCreature(Monster edited, BoardToken? token)
     {
-        if (Combat.Bestiary.For(_edition).Any(m => !m.IsCustom && string.Equals(m.Name, edited.Name, StringComparison.OrdinalIgnoreCase))
-            && edited.Base is { } baseName && !string.Equals(baseName, edited.Name, StringComparison.OrdinalIgnoreCase))
+        if (Combat.Bestiary.For(_edition).FirstOrDefault(m => !m.IsCustom
+                && (string.Equals(m.Name, edited.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(m.SpanishName, edited.Name, StringComparison.OrdinalIgnoreCase))) is { } other
+            && edited.Base is { } baseName && !string.Equals(baseName, other.Name, StringComparison.OrdinalIgnoreCase))
             return $"«{edited.Name}» ya es otra criatura del bestiario: elegí otro nombre.";
         _creatures.RemoveAll(c => string.Equals(c.Name, edited.Name, StringComparison.OrdinalIgnoreCase));
         _creatures.Insert(0, edited);
@@ -564,7 +638,10 @@ public sealed partial class DmBoardViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanDeleteCreature))]
     private Monster? _selectedMonster;
 
-    partial void OnSelectedMonsterChanged(Monster? value) => BestiarySheet = value is null ? null : SheetFor(value);
+    // The search picks its first match by itself: that one waits for «Traducir» (a call to Claude per keystroke would be too many).
+    private bool _picking;
+
+    partial void OnSelectedMonsterChanged(Monster? value) => BestiarySheet = value is null ? null : SheetFor(value, autoTranslate: !_picking);
 
     public bool CanDeleteCreature => SelectedMonster is { IsCustom: true };
 
@@ -579,15 +656,23 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         var words = MonsterFilter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Monsters.Clear();
-        bool InName(Monster m) => words.All(w => m.Name.Contains(w, StringComparison.OrdinalIgnoreCase));
-        var found = Bestiary.Where(m => words.All(w =>
-            m.Name.Contains(w, StringComparison.OrdinalIgnoreCase) || m.Kind.Contains(w, StringComparison.OrdinalIgnoreCase) || m.Challenge == w));
+        bool InName(Monster m) => words.All(w => m.Name.Contains(w, StringComparison.OrdinalIgnoreCase) || m.SpanishName.Contains(w, StringComparison.OrdinalIgnoreCase));
+        var found = Bestiary.Where(m => words.All(w => Matches(m, w) || m.Challenge == w));
         // Names that have every word first, then those found by type or challenge.
         foreach (var monster in found.OrderBy(m => InName(m) ? 0 : 1))
             Monsters.Add(monster);
         if (SelectedMonster is null || !Monsters.Contains(SelectedMonster))
+        {
+            _picking = true;
             SelectedMonster = Monsters.FirstOrDefault(m => string.Equals(m.Name, SelectedMonster?.Name, StringComparison.OrdinalIgnoreCase)) ?? Monsters.FirstOrDefault();
+            _picking = false;
+        }
     }
+
+    /// <summary>A word of a search in the creature's name or type, in English or in Spanish.</summary>
+    private static bool Matches(Monster m, string word) =>
+        m.Name.Contains(word, StringComparison.OrdinalIgnoreCase) || m.SpanishName.Contains(word, StringComparison.OrdinalIgnoreCase)
+        || m.Kind.Contains(word, StringComparison.OrdinalIgnoreCase) || CreatureSpanish.Kind(m.Kind).Contains(word, StringComparison.OrdinalIgnoreCase);
 
     [RelayCommand]
     private void AddMonsters()
@@ -620,7 +705,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
 
     private static BoardToken MonsterToken(Monster monster, int? number, int? hitPoints = null) => new()
     {
-        Id = BoardBlock.Slug(monster.Name), Name = number is { } n ? $"{monster.Name} {n}" : monster.Name, Side = TokenSide.Enemy,
+        Id = BoardBlock.Slug(monster.Name), Name = number is { } n ? $"{monster.SpanishName} {n}" : monster.SpanishName, Side = TokenSide.Enemy,
         HitPoints = hitPoints ?? monster.HitPoints, MaxHitPoints = hitPoints ?? monster.HitPoints, ArmorClass = monster.ArmorClass, Speed = monster.Speed,
         Creature = monster.Name,
     };
@@ -643,7 +728,8 @@ public sealed partial class DmBoardViewModel : ObservableObject
     private Monster? MonsterFor(BoardToken token)
     {
         var name = token.Creature ?? Number().Replace(token.Name, "");
-        return Bestiary.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+        return Bestiary.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? Bestiary.FirstOrDefault(m => string.Equals(m.SpanishName, name, StringComparison.OrdinalIgnoreCase));
     }
 
     // --- Random encounters --------------------------------------------------------------------------------------------------
@@ -682,8 +768,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         var (level, characters) = PartyFigures();
         EncounterNote = null;
         var words = EncounterTheme.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var pool = words.Length == 0 ? null : Bestiary.Where(m => words.Any(w =>
-            m.Name.Contains(w, StringComparison.OrdinalIgnoreCase) || m.Kind.Contains(w, StringComparison.OrdinalIgnoreCase))).ToList();
+        var pool = words.Length == 0 ? null : Bestiary.Where(m => words.Any(w => Matches(m, w))).ToList();
         Encounter = Combat.Bestiary.Random(_edition, level, characters, SelectedDifficulty.Value, new Random(_roller.RollDie(int.MaxValue - 1)), pool);
         Status = HasEncounter ? null : "No encontré criaturas para ese tema y ese nivel.";
     }

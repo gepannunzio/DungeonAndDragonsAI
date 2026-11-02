@@ -34,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Lobby.IRelayDeployer? _relayDeployer;
     private readonly ManualLibrary? _manuals;
     private readonly ITableAssistantFactory? _assistants;
+    private readonly Combat.CreatureTranslationStore _creatureTranslations;
 
     public MainViewModel(
         ICampaignStore store,
@@ -54,8 +55,10 @@ public sealed partial class MainViewModel : ObservableObject
         Ambience.IAmbienceSource? ambienceSource = null,
         Ambience.IMusicPlayer? music = null,
         Lobby.IRelayDeployer? relayDeployer = null,
-        ITableAssistantFactory? assistants = null)
+        ITableAssistantFactory? assistants = null,
+        Combat.CreatureTranslationStore? creatureTranslations = null)
     {
+        _creatureTranslations = creatureTranslations ?? new Combat.CreatureTranslationStore(Combat.CreatureTranslationStore.DefaultFolder);
         _relayDeployer = relayDeployer;
         _assistants = assistants ?? generators as ITableAssistantFactory;
         _manuals = manuals;
@@ -357,7 +360,7 @@ public sealed partial class MainViewModel : ObservableObject
             // A person runs it: their table follows the online room, open now or later.
             CurrentPage = new DmTableViewModel(campaign, _roller, room: Room, roomSeats: roomSeats, save: c => _store.SaveAsync(c), notes: _notes,
                 sheetZoom: new SheetZoomViewModel(_settings), assistant: AskClaudeAsync,
-                images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id))) { Input = input };
+                images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)), creatureTranslations: _creatureTranslations) { Input = input };
             await RefreshAsync();
             return;
         }

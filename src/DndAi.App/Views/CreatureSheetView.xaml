@@ -2,8 +2,9 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Name="Sheet">
-    <!-- A creature's stat block for the DM: every number a click to roll with the DM's dice, and «Personalizar» to keep the
-         DM's own version in the campaign. DataContext is a CreatureSheetViewModel. -->
+    <!-- A creature's stat block for the DM, in Spanish: every number a click to roll with the DM's dice. «Personalizar» turns the same
+         sheet into boxes (name, numbers, attacks, traits, notes) and keeps the DM's own version in the campaign.
+         DataContext is a CreatureSheetViewModel. -->
     <UserControl.Resources>
         <Style x:Key="StatCell" TargetType="Border">
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
@@ -21,68 +22,146 @@
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="0,2,0,0" />
         </Style>
+        <Style x:Key="Reading" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+        </Style>
+        <Style x:Key="EditBox" TargetType="TextBox" BasedOn="{StaticResource NumberBox}">
+            <Setter Property="Visibility" Value="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+        <Style x:Key="EditText" TargetType="TextBox">
+            <Setter Property="Visibility" Value="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
     </UserControl.Resources>
 
     <StackPanel>
-        <!-- Reading and rolling -->
-        <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Content="✏ Personalizar" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12" VerticalAlignment="Top"
-                        Command="{Binding StartEditingCommand}" Visibility="{Binding CanCustomize, Converter={StaticResource BoolToVisibility}}"
-                        ToolTip="Cambiale el nombre, los números o los ataques: queda guardada en la campaña" />
-                <StackPanel>
-                    <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource DisplayFont}" FontSize="20" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" />
+        <!-- Name and type, with «Personalizar» or «Guardar» -->
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0">
+                <Button Content="✏ Personalizar" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12"
+                        Command="{Binding StartEditingCommand}" ToolTip="Cambiá lo que quieras sobre esta misma ficha: queda guardada en la campaña"
+                        Visibility="{Binding CanStartEditing, Converter={StaticResource BoolToVisibility}}" />
+                <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="Guardar" Style="{StaticResource PrimaryButton}" Padding="12,4" FontSize="12" Command="{Binding SaveEditingCommand}"
+                            ToolTip="Con el mismo nombre cambiás la del bestiario para esta campaña; con otro, queda como una criatura nueva" />
+                    <Button Content="Cancelar" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12" Margin="0,4,0,0" Command="{Binding CancelEditingCommand}" />
                 </StackPanel>
-            </DockPanel>
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource DisplayFont}" FontSize="20" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"
+                           Style="{StaticResource Reading}" />
+                <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource EditText}" MaxLength="40" FontSize="16" ToolTip="Nombre" />
+                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Style="{StaticResource Reading}" />
+                <TextBox Text="{Binding EditKind, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource EditText}" MaxLength="120" Margin="0,4,0,0" ToolTip="Tipo" />
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="VD" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBox Text="{Binding EditChallenge, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+                    <TextBlock Text="PX" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <TextBox Text="{Binding EditExperience}" Style="{StaticResource NumberBox}" Width="72" />
+                </StackPanel>
+            </StackPanel>
+        </DockPanel>
 
-            <UniformGrid Columns="4" Margin="0,10,0,0">
-                <Border Style="{StaticResource StatCell}">
-                    <StackPanel><TextBlock Text="CA" Style="{StaticResource SmallLabel}" /><TextBlock Text="{Binding ArmorClassText}" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" /></StackPanel>
-                </Border>
-                <Border Style="{StaticResource StatCell}">
-                    <StackPanel><TextBlock Text="PV" Style="{StaticResource SmallLabel}" /><TextBlock Text="{Binding HitPointsText}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextBrush}" /></StackPanel>
-                </Border>
-                <Border Style="{StaticResource StatCell}">
-                    <StackPanel><TextBlock Text="VELOCIDAD" Style="{StaticResource SmallLabel}" /><TextBlock Text="{Binding SpeedText}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" /></StackPanel>
-                </Border>
-                <Button Style="{StaticResource SecondaryButton}" Padding="4" Margin="0,0,0,6" Command="{Binding RollInitiativeCommand}" ToolTip="Tirar iniciativa (d20 + bonificador)">
+        <!-- Claude translating the traits, once per creature -->
+        <DockPanel Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Content="🌐 Traducir con Claude" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="12" Margin="6,0,0,0"
+                    Command="{Binding TranslateCommand}" Visibility="{Binding CanTranslate, Converter={StaticResource BoolToVisibility}}"
+                    ToolTip="Los rasgos y acciones en castellano: Claude los traduce una vez y quedan guardados en esta PC" />
+            <TextBlock Text="{Binding TranslationStatus}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Visibility="{Binding HasTranslationStatus, Converter={StaticResource BoolToVisibility}}" />
+        </DockPanel>
+
+        <UniformGrid Columns="4" Margin="0,10,0,0">
+            <Border Style="{StaticResource StatCell}">
+                <StackPanel>
+                    <TextBlock Text="CA" Style="{StaticResource SmallLabel}" />
+                    <TextBlock Text="{Binding ArmorClassText}" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" Style="{StaticResource Reading}" />
+                    <TextBox Text="{Binding EditArmorClass}" Style="{StaticResource EditBox}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource StatCell}">
+                <StackPanel>
+                    <TextBlock Text="PV" Style="{StaticResource SmallLabel}" />
+                    <TextBlock Text="{Binding HitPointsText}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                               Foreground="{DynamicResource TextBrush}" Style="{StaticResource Reading}" />
+                    <TextBox Text="{Binding EditHitPoints}" Style="{StaticResource EditBox}" Width="56" />
+                    <TextBox Text="{Binding EditHitDice, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource EditBox}" Width="80" ToolTip="Dados de golpe, como 3d6" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource StatCell}">
+                <StackPanel>
+                    <TextBlock Text="VELOCIDAD" Style="{StaticResource SmallLabel}" />
+                    <TextBlock Text="{Binding SpeedText}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" Style="{StaticResource Reading}" />
+                    <TextBox Text="{Binding EditSpeed}" Style="{StaticResource EditBox}" ToolTip="En pies" />
+                </StackPanel>
+            </Border>
+            <Grid>
+                <Button Style="{StaticResource SecondaryButton}" Padding="4" Margin="0,0,0,6" Command="{Binding RollInitiativeCommand}" ToolTip="Tirar iniciativa (d20 + bonificador)"
+                        Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
                     <StackPanel><TextBlock Text="INICIATIVA" Style="{StaticResource SmallLabel}" /><TextBlock Text="{Binding InitiativeText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" /></StackPanel>
                 </Button>
-            </UniformGrid>
+                <Border Style="{StaticResource StatCell}" Margin="0,0,0,6" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="INICIATIVA" Style="{StaticResource SmallLabel}" />
+                        <TextBox Text="{Binding EditInitiative}" Style="{StaticResource EditBox}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </UniformGrid>
 
-            <!-- The six abilities: the check and the save, each one a roll -->
-            <ItemsControl ItemsSource="{Binding Abilities}" Margin="0,4,0,0" Visibility="{Binding HasAbilities, Converter={StaticResource BoolToVisibility}}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Columns="6" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Style="{StaticResource StatCell}" Padding="2,4" Margin="0,0,4,4">
-                            <StackPanel>
-                                <TextBlock Text="{Binding Short}" Style="{StaticResource SmallLabel}" />
-                                <TextBlock Text="{Binding ScoreText}" FontSize="12" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" />
-                                <Button Content="{Binding ModifierText}" Style="{StaticResource TinyButton}" FontWeight="SemiBold"
-                                        Command="{Binding DataContext.RollCheckCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                        ToolTip="Tirar una prueba de esta característica" />
-                                <Button x:Name="Save" Content="{Binding SaveText}" Style="{StaticResource TinyButton}" FontSize="10" Padding="2,1"
-                                        Command="{Binding DataContext.RollSaveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                        ToolTip="Tirar la salvación" />
-                            </StackPanel>
-                        </Border>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsProficientSave}" Value="True">
-                                <Setter TargetName="Save" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Save" Property="FontWeight" Value="SemiBold" />
-                            </DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+        <!-- The six abilities: the check and the save, each one a roll; boxes for the scores while customizing -->
+        <ItemsControl ItemsSource="{Binding Abilities}" Margin="0,4,0,0" Visibility="{Binding ShowsAbilities, Converter={StaticResource BoolToVisibility}}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="6" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource StatCell}" Padding="2,4" Margin="0,0,4,4">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Short}" Style="{StaticResource SmallLabel}" />
+                            <TextBlock Text="{Binding ScoreText}" FontSize="12" HorizontalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" />
+                            <Button Content="{Binding ModifierText}" Style="{StaticResource TinyButton}" FontWeight="SemiBold"
+                                    Command="{Binding DataContext.RollCheckCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                    ToolTip="Tirar una prueba de esta característica" />
+                            <Button x:Name="Save" Content="{Binding SaveText}" Style="{StaticResource TinyButton}" FontSize="10" Padding="2,1"
+                                    Command="{Binding DataContext.RollSaveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                    ToolTip="Tirar la salvación" />
+                        </StackPanel>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsProficientSave}" Value="True">
+                            <Setter TargetName="Save" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Save" Property="FontWeight" Value="SemiBold" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding EditScores}" Margin="0,4,0,0" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="6" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource StatCell}" Padding="2,4" Margin="0,0,4,4">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Label}" Style="{StaticResource SmallLabel}" />
+                            <TextBox Text="{Binding Value}" Style="{StaticResource NumberBox}" Width="Auto" Margin="2,2,2,0" />
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
-            <!-- Skills -->
+        <!-- Skills -->
+        <StackPanel Style="{StaticResource Reading}">
             <TextBlock Text="HABILIDADES" Style="{StaticResource SectionTitle}" Margin="0,8,0,6" Visibility="{Binding HasSkills, Converter={StaticResource BoolToVisibility}}" />
             <ItemsControl ItemsSource="{Binding Skills}" Visibility="{Binding HasSkills, Converter={StaticResource BoolToVisibility}}">
                 <ItemsControl.ItemsPanel>
@@ -97,8 +176,10 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+        </StackPanel>
 
-            <!-- Attacks: to hit, then damage -->
+        <!-- Attacks: to hit, then damage; name, bonus, damage and type while customizing -->
+        <StackPanel Style="{StaticResource Reading}">
             <TextBlock Text="ATAQUES" Style="{StaticResource SectionTitle}" Margin="0,10,0,6" Visibility="{Binding HasAttacks, Converter={StaticResource BoolToVisibility}}" />
             <ItemsControl ItemsSource="{Binding Attacks}" Visibility="{Binding HasAttacks, Converter={StaticResource BoolToVisibility}}">
                 <ItemsControl.ItemTemplate>
@@ -106,7 +187,7 @@
                         <DockPanel Margin="0,0,0,6">
                             <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="6,0,0,0" MinWidth="90"
                                     Command="{Binding DataContext.DamageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                    Visibility="{Binding HasDamage, Converter={StaticResource BoolToVisibility}}" ToolTip="Tirar el daño">
+                                    Visibility="{Binding HasDamage, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding DamageType}">
                                 <TextBlock><Run Text="Daño " /><Run Text="{Binding DamageLabel, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
                             </Button>
                             <Button Style="{StaticResource SecondaryButton}" Padding="10,5" HorizontalContentAlignment="Left"
@@ -118,68 +199,13 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-
-            <!-- Traits and actions -->
-            <ItemsControl ItemsSource="{Binding TraitGroups}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="0,10,0,0">
-                            <TextBlock Text="{Binding Section, Converter={StaticResource UpperCase}}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
-                            <ItemsControl ItemsSource="{Binding Entries}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock TextWrapping="Wrap" FontSize="12.5" Margin="0,0,0,6" Foreground="{DynamicResource TextBrush}">
-                                            <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" FontStyle="Italic" /><Run Text=". " /><Run Text="{Binding Text, Mode=OneWay}" />
-                                        </TextBlock>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <TextBlock Text="TUS NOTAS" Style="{StaticResource SectionTitle}" Margin="0,10,0,6" Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibility}}" />
-            <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextBrush}" Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
-
-        <!-- The DM's version -->
         <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="PERSONALIZAR LA CRIATURA" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-            <TextBlock Text="Nombre" Style="{StaticResource MutedText}" FontSize="12" />
-            <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" Padding="6,4"
-                     ToolTip="Con el mismo nombre cambiás la del bestiario para esta campaña; con otro, queda como una criatura nueva" />
-            <TextBlock Text="Tipo" Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" />
-            <TextBox Text="{Binding EditKind, UpdateSourceTrigger=PropertyChanged}" MaxLength="80" Padding="6,4" />
-            <WrapPanel Margin="0,8,0,0">
-                <StackPanel Margin="0,0,8,6"><TextBlock Text="CA" Style="{StaticResource MutedText}" FontSize="12" /><TextBox Text="{Binding EditArmorClass}" Style="{StaticResource NumberBox}" /></StackPanel>
-                <StackPanel Margin="0,0,8,6"><TextBlock Text="PV" Style="{StaticResource MutedText}" FontSize="12" /><TextBox Text="{Binding EditHitPoints}" Style="{StaticResource NumberBox}" Width="64" /></StackPanel>
-                <StackPanel Margin="0,0,8,6"><TextBlock Text="Dados de golpe" Style="{StaticResource MutedText}" FontSize="12" /><TextBox Text="{Binding EditHitDice, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" Width="110" /></StackPanel>
-                <StackPanel Margin="0,0,8,6"><TextBlock Text="Velocidad" Style="{StaticResource MutedText}" FontSize="12" /><TextBox Text="{Binding EditSpeed}" Style="{StaticResource NumberBox}" /></StackPanel>
-                <StackPanel Margin="0,0,8,6"><TextBlock Text="Iniciativa" Style="{StaticResource MutedText}" FontSize="12" /><TextBox Text="{Binding EditInitiative}" Style="{StaticResource NumberBox}" /></StackPanel>
-                <StackPanel Margin="0,0,8,6"><TextBlock Text="VD" Style="{StaticResource MutedText}" FontSize="12" /><TextBox Text="{Binding EditChallenge, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" /></StackPanel>
-                <StackPanel Margin="0,0,8,6"><TextBlock Text="PX" Style="{StaticResource MutedText}" FontSize="12" /><TextBox Text="{Binding EditExperience}" Style="{StaticResource NumberBox}" Width="72" /></StackPanel>
-            </WrapPanel>
-            <TextBlock Text="Características" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,2" />
-            <ItemsControl ItemsSource="{Binding EditScores}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Columns="6" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="0,0,4,0">
-                            <TextBlock Text="{Binding Label}" Style="{StaticResource SmallLabel}" />
-                            <TextBox Text="{Binding Value}" Style="{StaticResource NumberBox}" Width="Auto" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <DockPanel Margin="0,12,0,4">
+            <DockPanel Margin="0,10,0,6">
                 <Button DockPanel.Dock="Right" Content="+ Ataque" Style="{StaticResource SecondaryButton}" Padding="10,3" FontSize="12" Command="{Binding AddAttackCommand}" />
-                <TextBlock Text="Ataques: nombre, bonificador, daño (1d6+2) y tipo" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock Text="ATAQUES" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
             </DockPanel>
+            <TextBlock Text="Nombre, bonificador, daño (1d6+2) y tipo" Style="{StaticResource MutedText}" FontSize="11" Margin="0,0,0,4" />
             <ItemsControl ItemsSource="{Binding EditAttacks}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -194,13 +220,57 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="Notas (tácticas, botín, lo que quieras recordar)" Style="{StaticResource MutedText}" FontSize="12" Margin="0,8,0,2" />
+        </StackPanel>
+
+        <!-- Traits and actions -->
+        <ItemsControl ItemsSource="{Binding TraitGroups}" Style="{StaticResource Reading}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="0,10,0,0">
+                        <TextBlock Text="{Binding Section, Converter={StaticResource UpperCase}}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                        <ItemsControl ItemsSource="{Binding Entries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock TextWrapping="Wrap" FontSize="12.5" Margin="0,0,0,6" Foreground="{DynamicResource TextBrush}">
+                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" FontStyle="Italic" /><Run Text=". " /><Run Text="{Binding Text, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding EditTraitGroups}" Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="0,10,0,0">
+                        <TextBlock Text="{Binding Key, Converter={StaticResource UpperCase}}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                        <ItemsControl ItemsSource="{Binding}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,8">
+                                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="13" FontWeight="SemiBold" MaxLength="120" />
+                                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="12.5" Margin="0,2,0,0" AcceptsReturn="True"
+                                                 TextWrapping="Wrap" MaxHeight="200" VerticalScrollBarVisibility="Auto" MaxLength="6000" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- The DM's notes -->
+        <StackPanel Visibility="{Binding ShowsNotes, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="TUS NOTAS" Style="{StaticResource SectionTitle}" Margin="0,10,0,6" />
+            <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource TextBrush}" />
+        </StackPanel>
+        <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="TUS NOTAS (TÁCTICAS, BOTÍN...)" Style="{StaticResource SectionTitle}" Margin="0,10,0,6" />
             <TextBox Text="{Binding EditNotes, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160"
                      VerticalScrollBarVisibility="Auto" MaxLength="2000" Padding="6,4" FontSize="13" />
-            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                <Button Content="Guardar en la campaña" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding SaveEditingCommand}" />
-                <Button Content="Cancelar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding CancelEditingCommand}" />
-            </StackPanel>
         </StackPanel>
 
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,8,0,0" FontSize="12"
