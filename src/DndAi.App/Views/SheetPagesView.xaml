@@ -17,7 +17,8 @@
             <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
                 <RadioButton x:Name="SheetTab" Content="Hoja" Style="{StaticResource PaperTab}" IsChecked="True" />
                 <RadioButton x:Name="StoryTab" Content="Historia" Style="{StaticResource PaperTab}" />
-                <RadioButton x:Name="NotesTab" Content="Notas" Style="{StaticResource PaperTab}" ToolTip="Tus notas de la campaña: solo las ves vos" />
+                <RadioButton x:Name="NotesTab" Content="Notas" Style="{StaticResource PaperTab}" ToolTip="Tus notas de la campaña: solo las ves vos"
+                             Visibility="{Binding Notes, ElementName=Pages, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             </StackPanel>
         </DockPanel>
         <Grid>
@@ -31,8 +32,13 @@
                             <Binding Path="Zoom.Level" ElementName="Pages" />
                         </MultiBinding>
                     </Viewbox.Width>
-                    <views:SheetView DataContext="{Binding Sheet, ElementName=Pages}" Margin="0,0,0,12" RollCommand="{Binding RollCommand, ElementName=Pages}"
-                                     Editor="{Binding Editor, ElementName=Pages}" />
+                    <StackPanel>
+                        <!-- While editing: the rest of the sheet (level, class, abilities, skills, spells, story...) over it -->
+                        <views:SheetFieldsView DataContext="{Binding Editor, ElementName=Pages}" Margin="0,0,0,16"
+                                               Visibility="{Binding Editor.IsEditing, ElementName=Pages, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
+                        <views:SheetView DataContext="{Binding Sheet, ElementName=Pages}" Margin="0,0,0,12" RollCommand="{Binding RollCommand, ElementName=Pages}"
+                                         Editor="{Binding Editor, ElementName=Pages}" />
+                    </StackPanel>
                 </Viewbox>
             </ScrollViewer>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,10,0,0"

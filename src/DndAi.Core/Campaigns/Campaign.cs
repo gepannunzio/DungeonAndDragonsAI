@@ -52,6 +52,12 @@ public sealed class Campaign
     /// <summary>Whether the players see <see cref="Board"/>; the DM sets it up alone first.</summary>
     public bool BoardShown { get; set; }
 
+    /// <summary>
+    /// At a table a person runs, the DM's own creatures: SRD ones they changed (a goblin boss with more hit points, another
+    /// attack) or made up. They come first in the bestiary and a creature with an SRD name replaces it in this campaign.
+    /// </summary>
+    public List<Combat.Monster> Creatures { get; init; } = [];
+
     [JsonIgnore]
     public bool HasStarted => Transcript.Count > 0;
 

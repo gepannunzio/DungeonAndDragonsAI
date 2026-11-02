@@ -43,6 +43,8 @@ public sealed partial class DmBoardViewModel : ObservableObject
     private readonly Action<SheetChange> _hurtCharacter;
     private readonly Func<string, DiceExpression, Task>? _roll;
     private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
+    private readonly List<Monster> _creatures;
+    private readonly Action? _creaturesChanged;
 
     /// <param name="saved">The board as it was saved (<see cref="Campaign.Board"/>).</param>
     /// <param name="party">The party's sheets as they are now.</param>
@@ -51,10 +53,15 @@ public sealed partial class DmBoardViewModel : ObservableObject
     /// <param name="shown">Whether the players see the board (the DM sets it up first and shows it when they choose).</param>
     /// <param name="roll">Rolls with the DM's dice (a creature's attack), as the DM's own rolls go.</param>
     /// <param name="assistant">Claude, for an encounter from the situation the DM describes.</param>
+    /// <param name="creatures">The DM's own creatures, kept in the campaign (<see cref="Campaign.Creatures"/>); changed in place.</param>
+    /// <param name="creaturesChanged">Saves the campaign after the DM keeps or deletes a creature of their own.</param>
     public DmBoardViewModel(RulesEdition edition, string? saved, DiceRoller roller, Func<IReadOnlyList<Character>> party,
         Action<BoardState?, string?, bool> changed, Action<SheetChange> hurtCharacter, bool shown = false,
-        Func<string, DiceExpression, Task>? roll = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null)
+        Func<string, DiceExpression, Task>? roll = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null,
+        List<Monster>? creatures = null, Action? creaturesChanged = null)
     {
+        _creatures = creatures ?? [];
+        _creaturesChanged = creaturesChanged;
         _edition = edition;
         _isShown = shown;
         _roll = roll;
@@ -88,6 +95,8 @@ public sealed partial class DmBoardViewModel : ObservableObject
     private void Show(BoardState? state)
     {
         var selected = SelectedToken?.Id;
+        var target = AttackTarget?.Id;
+        var attacker = Attacker?.Id;
         State = state;
         Board.Apply(state is null ? BoardUpdate.End : new BoardUpdate(state, false));
         Tokens.Clear();
@@ -98,6 +107,10 @@ public sealed partial class DmBoardViewModel : ObservableObject
             TokenRows.Add(Row(token, state!));
         }
         SelectedToken = Tokens.FirstOrDefault(t => t.Id == selected);
+        AttackTarget = Tokens.FirstOrDefault(t => t.Id == target);
+        OnPropertyChanged(nameof(Creatures));
+        OnPropertyChanged(nameof(HasCreatures));
+        Attacker = Creatures.FirstOrDefault(t => t.Id == attacker) ?? Creatures.FirstOrDefault();
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(TurnText));
         OnPropertyChanged(nameof(HasTokens));
@@ -226,9 +239,12 @@ public sealed partial class DmBoardViewModel : ObservableObject
             InitiativeValue = value.Initiative ?? 0;
             TokenName = value.Name;
         }
-        OnPropertyChanged(nameof(ShownMonster));
-        OnPropertyChanged(nameof(HasShownMonster));
+        // A new sheet only for another creature: the same token after a change keeps what the DM was typing.
+        var creature = value is { Side: not TokenSide.Party } token ? MonsterFor(token) : null;
+        if (creature != TokenSheet?.Monster || creature is null)
+            TokenSheet = creature is null ? null : SheetFor(creature, () => SelectedToken);
         OnPropertyChanged(nameof(CanRename));
+        OnPropertyChanged(nameof(HasTokenSheet));
     }
 
     // --- Names --------------------------------------------------------------------------------------------------------------
@@ -253,31 +269,99 @@ public sealed partial class DmBoardViewModel : ObservableObject
         Set(BoardEdits.Rename(state, token.Id, TokenName));
     }
 
-    // --- Stat blocks --------------------------------------------------------------------------------------------------------
+    // --- Stat blocks ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>The stat block to read: the chosen token's creature, or else the one picked in the bestiary.</summary>
-    public Monster? ShownMonster => SelectedToken is { Side: not TokenSide.Party } token && MonsterFor(token) is { } creature ? creature : SelectedMonster;
+    /// <summary>The chosen token's creature, to read, roll from and change. Null for a character or a token with no creature.</summary>
+    [ObservableProperty]
+    private CreatureSheetViewModel? _tokenSheet;
 
-    public bool HasShownMonster => ShownMonster is not null;
+    public bool HasTokenSheet => TokenSheet is not null;
 
-    /// <summary>Who attacks: the chosen token's name ("Goblin 2"), or the creature's.</summary>
-    private string Attacker => SelectedToken is { Side: not TokenSide.Party } token && MonsterFor(token) == ShownMonster ? token.Name : ShownMonster?.Name ?? "";
+    /// <summary>The creature picked in the bestiary, before it goes on the board.</summary>
+    [ObservableProperty]
+    private CreatureSheetViewModel? _bestiarySheet;
 
-    /// <summary>The attack roll: d20 plus the attack's bonus, with the DM's dice.</summary>
-    [RelayCommand]
-    private async Task AttackAsync(MonsterAttack? attack)
+    /// <summary>The tokens that are not characters: who can attack from the side panel.</summary>
+    public IReadOnlyList<BoardToken> Creatures => Tokens.Where(t => t.Side != TokenSide.Party).ToList();
+
+    public bool HasCreatures => Creatures.Count > 0;
+
+    /// <summary>The creature that attacks from the side panel (its own pick, so choosing a character on the map keeps it).</summary>
+    [ObservableProperty]
+    private BoardToken? _attacker;
+
+    /// <summary>The attacker's stat block, for its attacks in the side panel.</summary>
+    [ObservableProperty]
+    private CreatureSheetViewModel? _attackerSheet;
+
+    partial void OnAttackerChanged(BoardToken? value)
     {
-        if (attack is null || _roll is null)
-            return;
-        await _roll($"{Attacker}: {attack.Name}", new DiceExpression(1, 20, attack.Bonus));
+        var creature = value is null ? null : MonsterFor(value);
+        if (creature != AttackerSheet?.Monster || creature is null)
+            AttackerSheet = creature is null ? null : SheetFor(creature, () => Attacker);
     }
 
-    [RelayCommand]
-    private async Task DamageRollAsync(MonsterAttack? attack)
+    /// <summary>Whom the chosen creature attacks: its label says it, with the target's armor class to compare.</summary>
+    [ObservableProperty]
+    private BoardToken? _attackTarget;
+
+    /// <summary>
+    /// The creatures' rolls (attacks, saves, checks) go to the players too. Off by default: what the DM rolls for the
+    /// creatures stays behind the screen.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CreatureRollsHint))]
+    private bool _showCreatureRolls;
+
+    public string CreatureRollsHint => ShowCreatureRolls
+        ? "Los jugadores ven las tiradas de las criaturas."
+        : "Las tiradas de las criaturas las ves solo vos (cambialo en «Ficha elegida» del tablero).";
+
+    /// <param name="token">The token this sheet is for (null in the bestiary): it names the rolls and takes the DM's changes.</param>
+    private CreatureSheetViewModel SheetFor(Monster monster, Func<BoardToken?>? token = null) => new(monster, _roll,
+        who: () => token?.Invoke()?.Name ?? monster.Name,
+        target: () => AttackTarget is { } target && target.Id != token?.Invoke()?.Id
+            ? target.ArmorClass is { } ac ? $"{target.Name} (CA {ac})" : target.Name
+            : null,
+        save: edited => KeepCreature(edited, token?.Invoke()));
+
+    /// <summary>
+    /// Keeps the DM's version of a creature in the campaign (replacing one with the same name), and when it was changed from a
+    /// token on the board, that token takes its name, hit points, armor and speed.
+    /// </summary>
+    private string? KeepCreature(Monster edited, BoardToken? token)
     {
-        if (attack?.Damage is not { } damage || _roll is null || !DiceExpression.TryParse(damage, out var expression))
+        if (Combat.Bestiary.For(_edition).Any(m => !m.IsCustom && string.Equals(m.Name, edited.Name, StringComparison.OrdinalIgnoreCase))
+            && edited.Base is { } baseName && !string.Equals(baseName, edited.Name, StringComparison.OrdinalIgnoreCase))
+            return $"«{edited.Name}» ya es otra criatura del bestiario: elegí otro nombre.";
+        _creatures.RemoveAll(c => string.Equals(c.Name, edited.Name, StringComparison.OrdinalIgnoreCase));
+        _creatures.Insert(0, edited);
+        _bestiary = null;
+        _creaturesChanged?.Invoke();
+        FilterMonsters();
+        if (token is not null && State is { } state && state.Tokens.Any(t => t.Id == token.Id))
+        {
+            Set(BoardEdits.Update(state, token.Id, t => t with
+            {
+                Creature = edited.Name, ArmorClass = edited.ArmorClass, Speed = edited.Speed, MaxHitPoints = edited.HitPoints,
+                // Unhurt, it stays unhurt; hurt, it keeps what it lost.
+                HitPoints = t.HitPoints is { } hp && t.MaxHitPoints is { } max ? Math.Clamp(edited.HitPoints - (max - hp), 0, edited.HitPoints) : edited.HitPoints,
+            }));
+        }
+        return null;
+    }
+
+    /// <summary>Takes a creature of the DM's out of the campaign; the SRD one with that name, if any, is back.</summary>
+    [RelayCommand]
+    private void DeleteCreature()
+    {
+        if (SelectedMonster is not { IsCustom: true } monster)
             return;
-        await _roll($"{Attacker}: daño de {attack.Name}{(attack.DamageType.Length > 0 ? $" ({attack.DamageType})" : "")}", expression);
+        _creatures.RemoveAll(c => string.Equals(c.Name, monster.Name, StringComparison.OrdinalIgnoreCase));
+        _bestiary = null;
+        _creaturesChanged?.Invoke();
+        SelectedMonster = null;
+        FilterMonsters();
     }
 
     public bool HasSelection => SelectedToken is not null;
@@ -464,7 +548,10 @@ public sealed partial class DmBoardViewModel : ObservableObject
 
     private IReadOnlyList<Monster>? _bestiary;
 
-    private IReadOnlyList<Monster> Bestiary => _bestiary ??= Combat.Bestiary.For(_edition);
+    /// <summary>The DM's own creatures first, then the SRD's (one the DM changed under the same name is only theirs).</summary>
+    private IReadOnlyList<Monster> Bestiary => _bestiary ??= _creatures
+        .Concat(Combat.Bestiary.For(_edition).Where(m => !_creatures.Any(c => string.Equals(c.Name, m.Name, StringComparison.OrdinalIgnoreCase))))
+        .ToList();
 
     [ObservableProperty]
     private string _monsterFilter = "";
@@ -474,8 +561,16 @@ public sealed partial class DmBoardViewModel : ObservableObject
     public ObservableCollection<Monster> Monsters { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShownMonster), nameof(HasShownMonster))]
+    [NotifyPropertyChangedFor(nameof(CanDeleteCreature))]
     private Monster? _selectedMonster;
+
+    partial void OnSelectedMonsterChanged(Monster? value) => BestiarySheet = value is null ? null : SheetFor(value);
+
+    public bool CanDeleteCreature => SelectedMonster is { IsCustom: true };
+
+    /// <summary>Each creature put on the board gets its hit points rolled from its hit dice, instead of the average.</summary>
+    [ObservableProperty]
+    private bool _rollHitPoints;
 
     [ObservableProperty]
     private int _monsterCount = 1;
@@ -491,7 +586,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         foreach (var monster in found.OrderBy(m => InName(m) ? 0 : 1))
             Monsters.Add(monster);
         if (SelectedMonster is null || !Monsters.Contains(SelectedMonster))
-            SelectedMonster = Monsters.FirstOrDefault();
+            SelectedMonster = Monsters.FirstOrDefault(m => string.Equals(m.Name, SelectedMonster?.Name, StringComparison.OrdinalIgnoreCase)) ?? Monsters.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -510,7 +605,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         {
             for (var i = 0; i < group.Count; i++)
             {
-                if (BoardEdits.Add(state, MonsterToken(group.Monster, group.Count > 1 ? i + 1 : null)) is not { } next)
+                if (BoardEdits.Add(state, MonsterToken(group.Monster, group.Count > 1 ? i + 1 : null, RolledHitPoints(group.Monster))) is not { } next)
                 {
                     Status = "No queda lugar en el mapa.";
                     break;
@@ -523,12 +618,23 @@ public sealed partial class DmBoardViewModel : ObservableObject
             Set(state);
     }
 
-    private static BoardToken MonsterToken(Monster monster, int? number) => new()
+    private static BoardToken MonsterToken(Monster monster, int? number, int? hitPoints = null) => new()
     {
         Id = BoardBlock.Slug(monster.Name), Name = number is { } n ? $"{monster.Name} {n}" : monster.Name, Side = TokenSide.Enemy,
-        HitPoints = monster.HitPoints, MaxHitPoints = monster.HitPoints, ArmorClass = monster.ArmorClass, Speed = monster.Speed,
+        HitPoints = hitPoints ?? monster.HitPoints, MaxHitPoints = hitPoints ?? monster.HitPoints, ArmorClass = monster.ArmorClass, Speed = monster.Speed,
         Creature = monster.Name,
     };
+
+    /// <summary>The creature's hit dice rolled ("3d6" or "17d12 + 85"), with «PV al azar» on; null for the average.</summary>
+    private int? RolledHitPoints(Monster monster)
+    {
+        if (!RollHitPoints || !DiceExpression.TryParse(monster.HitDice.Replace(" ", "").Replace('−', '-'), out var dice))
+            return null;
+        var total = dice.Modifier;
+        for (var i = 0; i < dice.Count; i++)
+            total += _roller.RollDie(dice.Sides);
+        return Math.Max(1, total);
+    }
 
     [GeneratedRegex(@"\s+\d+$")]
     private static partial Regex Number();

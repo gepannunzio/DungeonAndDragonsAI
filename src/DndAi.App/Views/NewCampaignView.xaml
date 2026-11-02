@@ -145,7 +145,7 @@
                                                FinishVisible="{Binding DataContext.HasNextMember, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                ReviewHint="La hoja de la derecha es la que vas a tener en la partida. Cuando estés conforme, tocá «Crear y empezar» arriba."
                                                Visibility="{Binding IsRemote, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
-                    <Border Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="32,26"
+                    <Border Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="24,18"
                             Visibility="{Binding SelectedMember.IsRemote, Converter={StaticResource BoolToVisibility}}">
                         <Border.Effect>
                             <DropShadowEffect ShadowDepth="8" BlurRadius="26" Opacity="0.35" />
@@ -157,9 +157,9 @@
                                            Foreground="{DynamicResource InkBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding RemoteDetail}" Style="{StaticResource SheetText}" FontSize="15" Margin="0,6,0,14" TextWrapping="Wrap" />
                             </StackPanel>
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsRemoteReady, Converter={StaticResource BoolToVisibility}}">
-                                <views:MiniSheetView DataContext="{Binding Preview}" MaxWidth="420" HorizontalAlignment="Left" />
-                            </ScrollViewer>
+                            <!-- The whole sheet the player sent, at the window's width (zoom and the story tab as in play) -->
+                            <views:SheetPagesView Sheet="{Binding Preview}" Zoom="{Binding DataContext.SheetZoom, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                  Visibility="{Binding IsRemoteReady, Converter={StaticResource BoolToVisibility}}" />
                         </DockPanel>
                     </Border>
                 </Grid>

@@ -227,6 +227,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     public ObservableCollection<CharacterEditorViewModel> Party { get; } = [];
 
+    /// <summary>The zoom of the full sheet a player sent from their app, shown whole while the campaign is made.</summary>
+    public SheetZoomViewModel SheetZoom { get; } = new();
+
     /// <summary>The character being edited; the others wait in the tabs above.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNextMember))]

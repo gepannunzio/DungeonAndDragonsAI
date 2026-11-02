@@ -65,12 +65,18 @@ public sealed record LobbyToken(string Id, string Name, TokenSide Side, string S
 public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
     string? Turn, bool AwaitingRoll)
 {
-    public static LobbyBoard? From(BoardState? state) => state is null ? null : new(
+    /// <param name="hideOthers">
+    /// At a table a person runs: the hit points and armor of everything that is not a character stay with the DM (a creature
+    /// at 0 still shows as down).
+    /// </param>
+    public static LobbyBoard? From(BoardState? state, bool hideOthers = false) => state is null ? null : new(
         state.Width, state.Height,
         state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
             .Select(t => new LobbyTerrain(t.Key.ToString(), t.Value)).ToList(),
-        state.Tokens.Select(t => new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
-            t.Initiative, t.Speed, t.Conditions, t.Moved)).ToList(),
+        state.Tokens.Select(t => hideOthers && t.Side != TokenSide.Party
+            ? new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints is <= 0 ? 0 : null, null, null, t.Initiative, t.Speed, t.Conditions, t.Moved)
+            : new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
+                t.Initiative, t.Speed, t.Conditions, t.Moved)).ToList(),
         state.Round, state.Turn, state.AwaitingRoll);
 
     /// <summary>The board for a joined player's app; squares that do not parse are left out.</summary>

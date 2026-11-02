@@ -37,14 +37,74 @@ public sealed record SheetChange(string Name)
 
     public IReadOnlyList<string> RemoveItems { get; init; } = [];
 
+    // The rest of the sheet, changed by hand at a table a person runs (the DM's sheet block never sends these).
+
+    public const int MaxText = 4000;
+    public const int MaxShortText = 80;
+
+    public int? Level { get; init; }
+
+    /// <summary>A race or species id the app knows; another is ignored.</summary>
+    public string? Race { get; init; }
+
+    /// <summary>A class id the app knows; another is ignored.</summary>
+    public string? Class { get; init; }
+
+    public string? Subclass { get; init; }
+
+    public string? Background { get; init; }
+
+    public string? Alignment { get; init; }
+
+    public AbilityScores? Abilities { get; init; }
+
+    public int? MaxHitPoints { get; init; }
+
+    public int? ArmorClass { get; init; }
+
+    public int? Speed { get; init; }
+
+    /// <summary>The whole list of skill ids the character is proficient in.</summary>
+    public IReadOnlyList<string>? SkillProficiencies { get; init; }
+
+    /// <summary>The whole list of spells (SRD English names, or the name as written).</summary>
+    public IReadOnlyList<string>? Spells { get; init; }
+
+    /// <summary>The whole equipment text; items to add or take out apply after it.</summary>
+    public string? Equipment { get; init; }
+
+    public string? Features { get; init; }
+
+    public string? PersonalityTraits { get; init; }
+
+    public string? Ideals { get; init; }
+
+    public string? Bonds { get; init; }
+
+    public string? Flaws { get; init; }
+
+    public string? Backstory { get; init; }
+
+    /// <summary>Every text this change carries, for the input guard.</summary>
+    public IEnumerable<string> Texts() =>
+        new[] { Race, Class, Subclass, Background, Alignment, Equipment, Features, PersonalityTraits, Ideals, Bonds, Flaws, Backstory }
+            .OfType<string>().Concat(SkillProficiencies ?? []).Concat(Spells ?? []).Concat(AddItems).Concat(RemoveItems);
+
+    private static string Cut(string text, int max)
+    {
+        var t = text.Replace("\r\n", "\n").Trim();
+        return t.Length > max ? t[..max] : t;
+    }
+
     /// <summary>The character after this change, kept inside what the rules allow (no more hit points than the maximum, three death saves...).</summary>
     public Character ApplyTo(Character character)
     {
+        character = ApplyFields(character);
         var hp = HitPoints is { } h ? Math.Clamp(h, 0, character.MaxHitPoints) : character.HitPoints;
         // Death saves only count at 0 hit points; regaining any brings a dying character back and they start over.
         var revived = hp > 0;
         var coins = character.Coins;
-        var equipment = character.Equipment;
+        var equipment = Equipment is { } all ? Cut(all, MaxText) : character.Equipment;
         foreach (var item in RemoveItems)
             equipment = Items.Remove(equipment, item);
         foreach (var item in AddItems)
@@ -68,15 +128,85 @@ public sealed record SheetChange(string Name)
         };
     }
 
+    /// <summary>The rest of the sheet: what the app knows stays inside the rules' ranges; unknown races or classes are ignored.</summary>
+    private Character ApplyFields(Character c)
+    {
+        static int Clamp(int? value, int was, int min, int max) => value is { } v ? Math.Clamp(v, min, max) : was;
+        var maxHp = Clamp(MaxHitPoints, c.MaxHitPoints, 1, 999);
+        // A character at full health stays at full health with a new maximum.
+        int? current = c.CurrentHitPoints is { } now ? Math.Min(now, maxHp) : null;
+        var abilities = Abilities is { } a
+            ? new AbilityScores(Math.Clamp(a.Strength, 1, 30), Math.Clamp(a.Dexterity, 1, 30), Math.Clamp(a.Constitution, 1, 30),
+                Math.Clamp(a.Intelligence, 1, 30), Math.Clamp(a.Wisdom, 1, 30), Math.Clamp(a.Charisma, 1, 30))
+            : c.Abilities;
+        return c with
+        {
+            Level = Clamp(Level, c.Level, 1, 20),
+            Race = Race is { } race && Srd5e.RaceById(race) is not null ? race : c.Race,
+            Class = Class is { } cls && Srd5e.ClassById(cls) is not null ? cls : c.Class,
+            Subclass = Subclass is { } sub ? Cut(sub, MaxShortText) : c.Subclass,
+            Background = Background is { } bg ? Cut(bg, MaxShortText) : c.Background,
+            Alignment = Alignment is { } al ? Cut(al, MaxShortText) : c.Alignment,
+            Abilities = abilities,
+            MaxHitPoints = maxHp,
+            CurrentHitPoints = current,
+            ArmorClass = Clamp(ArmorClass, c.ArmorClass, 0, 40),
+            Speed = Clamp(Speed, c.Speed, 0, 200),
+            SkillProficiencies = SkillProficiencies is { } skills
+                ? skills.Where(id => Srd5e.SkillById(id) is not null).Distinct().ToList()
+                : c.SkillProficiencies,
+            Spells = Spells is { } spells
+                ? spells.Select(n => Cut(n, MaxShortText)).Where(n => n.Length > 0).Select(n => SrdSpells.Find(n)?.Name ?? n)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList()
+                : c.Spells,
+            Features = Features is { } f ? Cut(f, MaxText) : c.Features,
+            PersonalityTraits = PersonalityTraits is { } p ? Cut(p, MaxText) : c.PersonalityTraits,
+            Ideals = Ideals is { } i ? Cut(i, MaxText) : c.Ideals,
+            Bonds = Bonds is { } b ? Cut(b, MaxText) : c.Bonds,
+            Flaws = Flaws is { } fl ? Cut(fl, MaxText) : c.Flaws,
+            Backstory = Backstory is { } story ? Cut(story, MaxText) : c.Backstory,
+        };
+    }
+
     /// <summary>What changed, for the table's log: "PV 12 → 8 · PX 300 → 450 · + Cuerda · − Antorcha". Empty when nothing did.</summary>
     public static string Describe(Character before, Character after)
     {
+        static string Quoted(string text) => text.Trim().Length == 0 ? "—" : $"«{text.Trim()}»";
         var parts = new List<string>();
         void Compare<T>(string label, T a, T b)
         {
             if (!EqualityComparer<T>.Default.Equals(a, b))
                 parts.Add($"{label} {a} → {b}");
         }
+        Compare("nivel", before.Level, after.Level);
+        if (before.Race != after.Race)
+            parts.Add($"raza {Srd5e.RaceName(before.Race)} → {Srd5e.RaceName(after.Race)}");
+        if (before.Class != after.Class)
+            parts.Add($"clase {Srd5e.ClassName(before.Class)} → {Srd5e.ClassName(after.Class)}");
+        Compare("subclase", Quoted(before.Subclass), Quoted(after.Subclass));
+        Compare("trasfondo", Quoted(before.Background), Quoted(after.Background));
+        Compare("alineamiento", Quoted(before.Alignment), Quoted(after.Alignment));
+        string[] shorts = ["FUE", "DES", "CON", "INT", "SAB", "CAR"];
+        for (var i = 0; i < 6; i++)
+            Compare(shorts[i], before.Abilities[(Ability)i], after.Abilities[(Ability)i]);
+        Compare("PV máximos", before.MaxHitPoints, after.MaxHitPoints);
+        Compare("CA", before.ArmorClass, after.ArmorClass);
+        Compare("velocidad", before.Speed, after.Speed);
+        parts.AddRange(after.SkillProficiencies.Except(before.SkillProficiencies).Select(id => "+ competencia en " + (Srd5e.SkillById(id)?.Name ?? id)));
+        parts.AddRange(before.SkillProficiencies.Except(after.SkillProficiencies).Select(id => "− competencia en " + (Srd5e.SkillById(id)?.Name ?? id)));
+        parts.AddRange(after.Spells.Except(before.Spells, StringComparer.OrdinalIgnoreCase).Select(n => "+ conjuro " + SrdSpells.Display(n)));
+        parts.AddRange(before.Spells.Except(after.Spells, StringComparer.OrdinalIgnoreCase).Select(n => "− conjuro " + SrdSpells.Display(n)));
+        void Text(string label, string a, string b)
+        {
+            if (a.Trim() != b.Trim())
+                parts.Add($"{label} reescrito");
+        }
+        Text("rasgos y atributos", before.Features, after.Features);
+        Text("personalidad", before.PersonalityTraits, after.PersonalityTraits);
+        Text("ideales", before.Ideals, after.Ideals);
+        Text("vínculos", before.Bonds, after.Bonds);
+        Text("defectos", before.Flaws, after.Flaws);
+        Text("historia", before.Backstory, after.Backstory);
         Compare("PV", before.HitPoints, after.HitPoints);
         Compare("PV temporales", before.TemporaryHitPoints, after.TemporaryHitPoints);
         Compare("dados de golpe usados", before.HitDiceUsed, after.HitDiceUsed);
