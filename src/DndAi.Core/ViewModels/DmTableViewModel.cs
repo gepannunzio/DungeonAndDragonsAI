@@ -81,7 +81,8 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// <param name="save">Saves the campaign after every line, and when a player joins with a new character.</param>
     public DmTableViewModel(Campaign campaign, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null, LobbyViewModel? room = null,
         IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null, Notes.NotesStore? notes = null,
-        SheetZoomViewModel? sheetZoom = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null, ImageStudio? images = null)
+        SheetZoomViewModel? sheetZoom = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null, ImageStudio? images = null,
+        Combat.CreatureTranslationStore? creatureTranslations = null)
     {
         Campaign = campaign;
         _save = save;
@@ -106,7 +107,7 @@ public sealed partial class DmTableViewModel : ObservableObject
         SheetEditor.Load(_selectedMember?.Character);
         BoardEditor = new DmBoardViewModel(campaign.Settings.Edition, campaign.Board, roller, () => Party.Select(p => p.Character).ToList(),
             OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker), campaign.BoardShown, RollForCreatureAsync, assistant,
-            campaign.Creatures, () => _ = SaveAsync());
+            campaign.Creatures, () => _ = SaveAsync(), campaign.Maps, creatureTranslations);
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -607,10 +608,14 @@ public sealed partial class DmTableViewModel : ObservableObject
     private string _question = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAnswer))]
+    [NotifyPropertyChangedFor(nameof(HasAnswer), nameof(IsImageAnswer))]
     private string? _answer;
 
     public bool HasAnswer => !string.IsNullOrWhiteSpace(Answer);
+
+    /// <summary>Claude answered: the answer box shows (the DM may empty it to write their own).</summary>
+    [ObservableProperty]
+    private bool _isAnswered;
 
     /// <summary>What the last answer was for, so "Repartir" titles it right.</summary>
     private AssistantTopic _answered;
@@ -664,8 +669,11 @@ public sealed partial class DmTableViewModel : ObservableObject
         try
         {
             AssistantPrompt.EnsureAllowed(request);
-            Answer = await _assistant(request, CancellationToken.None);
+            var answer = await _assistant(request, CancellationToken.None);
             _answered = topic;
+            Answer = answer;
+            OnPropertyChanged(nameof(IsImageAnswer));
+            IsAnswered = true;
             AssistantStatus = null;
             HandoutTitle = topic == AssistantTopic.Summary ? $"Resumen de la sesión del {DateTime.Now:d/M}" : "Del DM";
             if (topic == AssistantTopic.Image)
@@ -699,13 +707,25 @@ public sealed partial class DmTableViewModel : ObservableObject
             _ = Image.GenerateCommand.ExecuteAsync(null);
     }
 
+    public bool IsImageAnswer => _answered == AssistantTopic.Image && HasAnswer;
+
+    /// <summary>Draws the picture again from the prompt as the DM left it (they can change it first).</summary>
+    [RelayCommand]
+    private void Redraw()
+    {
+        if (!IsImageAnswer || IsAsking)
+            return;
+        AssistantStatus = null;
+        Draw(Answer!.Trim());
+    }
+
     /// <summary>The answer goes in the DM's message box, to change it and send it where the DM wants.</summary>
     [RelayCommand]
     private void UseAnswer()
     {
         if (!HasAnswer)
             return;
-        // A picture goes with the message as the picture, with what the DM asked for as its text.
+        // A picture goes with the message alone: the prompt (and what the DM asked for) stays with the DM, who writes the words.
         if (_answered == AssistantTopic.Image)
         {
             if (Image is not { HasImage: true } drawn)
@@ -714,8 +734,6 @@ public sealed partial class DmTableViewModel : ObservableObject
                 return;
             }
             AttachedImage = drawn;
-            if (string.IsNullOrWhiteSpace(Input))
-                Input = Question.Trim();
             IsAssistantOpen = false;
             return;
         }
@@ -742,9 +760,9 @@ public sealed partial class DmTableViewModel : ObservableObject
                 AssistantStatus = "La imagen todavía no está: esperá a que termine de dibujarse.";
                 return;
             }
-            // The picture is what is handed out; the DM's words describe it.
+            // The picture is what is handed out, with its title: the prompt stays with the DM.
             image = System.IO.Path.GetFileName(path);
-            text = Question.Trim();
+            text = "";
         }
         var to = HandoutTarget is { } target && target != Everyone && SheetOf(target) is { } chosen ? chosen : null;
         var handout = new Handout(title.Length > Handout.MaxTitle ? title[..Handout.MaxTitle] : title,

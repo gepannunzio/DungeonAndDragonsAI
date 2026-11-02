@@ -13,13 +13,13 @@ namespace DndAi.Core.Combat;
 /// </summary>
 public sealed record Monster(string Name, string Kind, int ArmorClass, int HitPoints, string HitDice, int Speed, int Initiative, string Challenge, int Experience)
 {
-    /// <summary>"Goblin Warrior · VD 1/4 · 50 PX", with a star for the DM's own creatures.</summary>
+    /// <summary>"Guerrero goblin · VD 1/4 · 50 PX", with a star for the DM's own creatures.</summary>
     [JsonIgnore]
-    public string Label => $"{(IsCustom ? "★ " : "")}{Name} · VD {Challenge} · {Experience:N0} PX";
+    public string Label => $"{(IsCustom ? "★ " : "")}{SpanishName} · VD {Challenge} · {Experience:N0} PX";
 
-    /// <summary>"Small Fey (Goblinoid) · CA 15 · 10 PV · 30 pies".</summary>
+    /// <summary>"Feérico pequeño (goblinoide) · CA 15 · 10 PV · 30 pies".</summary>
     [JsonIgnore]
-    public string Details => $"{Kind} · CA {ArmorClass} · {HitPoints} PV · {Speed} pies";
+    public string Details => $"{CreatureSpanish.Kind(Kind)} · CA {ArmorClass} · {HitPoints} PV · {Speed} pies";
 
     /// <summary>The SRD's stat block as plain text, for the DM to read.</summary>
     public string Block { get; init; } = "";
@@ -46,6 +46,13 @@ public sealed record Monster(string Name, string Kind, int ArmorClass, int HitPo
 
     /// <summary>The SRD creature a DM's version started from.</summary>
     public string? Base { get; init; }
+
+    /// <summary>A DM's version kept as the DM read it, already in Spanish: Claude is not asked to translate it.</summary>
+    public bool Translated { get; init; }
+
+    /// <summary>The name in Spanish when the app knows it ("Guerrero goblin"), else the name.</summary>
+    [JsonIgnore]
+    public string SpanishName => CreatureSpanish.Name(Name);
 
     public override string ToString() => Label;
 }
@@ -85,7 +92,7 @@ public sealed record EncounterGroup(Monster Monster, int Count)
 {
     public int Experience => Monster.Experience * Count;
 
-    public override string ToString() => $"{Count} × {Monster.Name}";
+    public override string ToString() => $"{Count} × {Monster.SpanishName}";
 }
 
 public enum EncounterDifficulty
@@ -302,6 +309,11 @@ public static partial class Bestiary
     [GeneratedRegex(@"^\*{2,3}(?<name>[^*\n]+?)\.?\*{2,3}\.?\s*(?<text>.*)$")]
     private static partial Regex EntryLine();
 
+    private static readonly HashSet<string> StatLines = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Armor Class", "Hit Points", "Speed", "Saving Throws", "Skills", "Challenge", "Proficiency Bonus",
+    };
+
     /// <summary>
     /// The traits and actions of a block, by section, as plain text: the entries are the "***Name.***" lines and what follows
     /// them up to the next one. 2014 blocks start with traits and no heading.
@@ -333,9 +345,15 @@ public static partial class Bestiary
             {
                 Flush();
                 name = entry.Groups["name"].Value.Trim().TrimEnd('.');
+                // 2014 blocks write armor, hit points, speed, saves, skills and challenge the same way: the sheet shows those already.
+                if (StatLines.Contains(name))
+                {
+                    name = null;
+                    continue;
+                }
                 text.Add(entry.Groups["text"].Value);
             }
-            else if (name is not null && line.Length > 0 && !line.StartsWith('#'))
+            else if (name is not null && line.Length > 0 && !line.StartsWith('#') && !line.StartsWith('|'))
                 text.Add(line);
         }
         Flush();

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Combat;
 using DndAi.Core.Dice;
+using DndAi.Core.Dm;
 
 namespace DndAi.Core.ViewModels;
 
@@ -55,6 +56,18 @@ public sealed partial class EditableAttack : ObservableObject
     };
 }
 
+/// <summary>A trait or action the DM can reword while changing the creature.</summary>
+public sealed partial class EditableTrait(string section, string name, string text) : ObservableObject
+{
+    public string Section { get; } = section;
+
+    [ObservableProperty]
+    private string _name = name;
+
+    [ObservableProperty]
+    private string _text = text;
+}
+
 /// <summary>
 /// A creature's stat block as the DM reads and uses it on the board: armor, hit points, speed, the six abilities with their
 /// check and save, the skills and the attacks, each one a click to roll with the DM's dice, and the traits and actions as text.
@@ -71,31 +84,101 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
     private readonly Func<string> _who;
     private readonly Func<string?> _target;
     private readonly Func<Monster, string?>? _save;
+    private readonly CreatureTranslator? _translator;
+    private readonly bool _autoTranslate;
 
     /// <param name="roll">Rolls with the DM's dice: a label and the dice.</param>
     /// <param name="who">Who rolls: the token's name ("Goblin 2"), or the creature's.</param>
     /// <param name="target">Whom an attack goes at ("Lira (CA 15)"), or null.</param>
     /// <param name="save">Keeps the DM's version of the creature; returns why not, or null.</param>
+    /// <param name="translator">Claude's Spanish for the traits and actions, asked once per creature; null shows them as they are.</param>
+    /// <param name="autoTranslate">Asks Claude right away (the DM picked this creature); otherwise «Traducir» asks.</param>
     public CreatureSheetViewModel(Monster monster, Func<string, DiceExpression, Task>? roll = null, Func<string>? who = null,
-        Func<string?>? target = null, Func<Monster, string?>? save = null)
+        Func<string?>? target = null, Func<Monster, string?>? save = null, CreatureTranslator? translator = null, bool autoTranslate = true)
     {
-        _monster = monster;
+        _autoTranslate = autoTranslate;
         _roll = roll;
-        _who = who ?? (() => Monster.Name);
+        _who = who ?? (() => Shown.Name);
         _target = target ?? (() => null);
         _save = save;
+        _translator = translator;
+        _monster = monster;
+        Refresh();
     }
 
+    /// <summary>The creature as the campaign keeps it (the SRD's English block, or the DM's version).</summary>
+    [ObservableProperty]
+    private Monster _monster;
+
+    partial void OnMonsterChanged(Monster value) => Refresh();
+
+    /// <summary>The creature as the DM reads it: in Spanish as far as the app (and Claude, once) can.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Name), nameof(Subtitle), nameof(ArmorClassText), nameof(HitPointsText), nameof(SpeedText), nameof(InitiativeText),
         nameof(Abilities), nameof(HasAbilities), nameof(Skills), nameof(HasSkills), nameof(Attacks), nameof(HasAttacks), nameof(TraitGroups),
-        nameof(HasTraits), nameof(Notes), nameof(HasNotes), nameof(IsCustom))]
-    private Monster _monster;
+        nameof(HasTraits), nameof(Notes), nameof(HasNotes), nameof(IsCustom), nameof(ShowsAbilities), nameof(ShowsNotes))]
+    private Monster _shown = null!;
 
-    public string Name => Monster.Name;
+    /// <summary>The traits on show are Claude's Spanish (or the DM's own, already in Spanish).</summary>
+    private bool _translated;
 
-    /// <summary>"Small Fey (Goblinoid) · VD 1/4 · 50 PX".</summary>
-    public string Subtitle => $"{Monster.Kind} · VD {Monster.Challenge} · {Monster.Experience:N0} PX" + (Monster.IsCustom ? " · versión tuya" : "");
+    /// <summary>"Traduciendo la ficha con Claude…", or why it could not.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTranslationStatus))]
+    private string? _translationStatus;
+
+    public bool HasTranslationStatus => TranslationStatus is not null;
+
+    /// <summary>The traits are still in English and Claude can translate them: «Traducir con Claude» asks.</summary>
+    [ObservableProperty]
+    private bool _canTranslate;
+
+    private void Refresh()
+    {
+        var monster = Monster;
+        var known = monster.Translated ? null : _translator?.Known(monster);
+        _translated = monster.Translated || known is not null;
+        Shown = CreatureSpanish.Show(monster, known);
+        TranslationStatus = null;
+        CanTranslate = !_translated && _translator is not null && CreatureSpanish.NeedsClaude(monster);
+        if (CanTranslate && _autoTranslate)
+            _ = TranslateAsync();
+    }
+
+    /// <summary>Asks Claude for the rest of the block in Spanish; the sheet changes when it arrives (if it still shows that creature).</summary>
+    [RelayCommand]
+    private async Task TranslateAsync()
+    {
+        if (_translator is null)
+            return;
+        var monster = Monster;
+        TranslationStatus = "Traduciendo la ficha con Claude… (una sola vez por criatura)";
+        CanTranslate = false;
+        try
+        {
+            var translation = await _translator.TranslateAsync(monster);
+            if (Monster != monster)
+                return;
+            if (translation is not null && !IsEditing)
+            {
+                Shown = CreatureSpanish.Show(monster, translation);
+                _translated = true;
+            }
+            TranslationStatus = null;
+        }
+        catch (Exception ex) when (ex is DmModelException or InvalidOperationException or IOException or TimeoutException)
+        {
+            if (Monster != monster)
+                return;
+            TranslationStatus = $"No pude traducir los rasgos: {ex.Message}";
+            CanTranslate = true;
+        }
+    }
+
+    public string Name => Shown.Name;
+
+    /// <summary>"Feérico pequeño (goblinoide) · VD 1/4 · 50 PX".</summary>
+    public string Subtitle => $"{Shown.Kind} · VD {Monster.Challenge} · {Monster.Experience:N0} PX" + (Monster.IsCustom ? " · versión tuya" : "");
 
     public string ArmorClassText => $"{Monster.ArmorClass}";
 
@@ -118,14 +201,14 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
 
     public bool HasSkills => Skills.Count > 0;
 
-    public IReadOnlyList<MonsterAttack> Attacks => Monster.Attacks;
+    public IReadOnlyList<MonsterAttack> Attacks => Shown.Attacks;
 
     public bool HasAttacks => Attacks.Count > 0;
 
-    public IReadOnlyList<CreatureTraitGroup> TraitGroups => Monster.Traits.GroupBy(t => t.Section)
+    public IReadOnlyList<CreatureTraitGroup> TraitGroups => Shown.Traits.GroupBy(t => t.Section)
         .Select(g => new CreatureTraitGroup(g.Key, g.ToList())).ToList();
 
-    public bool HasTraits => Monster.Traits.Count > 0;
+    public bool HasTraits => Shown.Traits.Count > 0;
 
     public string Notes => Monster.Notes;
 
@@ -178,7 +261,25 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
     public bool CanCustomize => _save is not null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartEditing), nameof(ShowsAbilities), nameof(ShowsNotes))]
     private bool _isEditing;
+
+    public bool CanStartEditing => CanCustomize && !IsEditing;
+
+    public bool ShowsAbilities => HasAbilities && !IsEditing;
+
+    public bool ShowsNotes => HasNotes && !IsEditing;
+
+    // A translation that arrived while the DM was typing shows once they are done.
+    partial void OnIsEditingChanged(bool value)
+    {
+        if (!value && !_translated && _translator?.Known(Monster) is { } translation)
+        {
+            Shown = CreatureSpanish.Show(Monster, translation);
+            _translated = true;
+            TranslationStatus = null;
+        }
+    }
 
     [ObservableProperty]
     private string _editName = "";
@@ -214,14 +315,19 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
 
     public ObservableCollection<EditableAttack> EditAttacks { get; } = [];
 
+    public ObservableCollection<EditableTrait> EditTraits { get; } = [];
+
+    /// <summary>The traits and actions, by section, with boxes while the DM changes the creature.</summary>
+    public IReadOnlyList<IGrouping<string, EditableTrait>> EditTraitGroups => EditTraits.GroupBy(t => t.Section).ToList();
+
     [RelayCommand]
     private void StartEditing()
     {
         if (_save is null)
             return;
         var m = Monster;
-        EditName = m.Name;
-        EditKind = m.Kind;
+        EditName = Shown.Name;
+        EditKind = Shown.Kind;
         EditArmorClass = m.ArmorClass;
         EditHitPoints = m.HitPoints;
         EditHitDice = m.HitDice;
@@ -235,8 +341,12 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
         for (var i = 0; i < 6; i++)
             EditScores.Add(new EditableScore(Shorts[i], scores[i]));
         EditAttacks.Clear();
-        foreach (var attack in m.Attacks)
+        foreach (var attack in Shown.Attacks)
             EditAttacks.Add(EditableAttack.From(attack));
+        EditTraits.Clear();
+        foreach (var trait in Shown.Traits)
+            EditTraits.Add(new EditableTrait(trait.Section, trait.Name, trait.Text));
+        OnPropertyChanged(nameof(EditTraitGroups));
         Status = null;
         IsEditing = true;
     }
@@ -262,6 +372,9 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
     public (Monster? Monster, string? Problem) Build()
     {
         var name = EditName.Trim();
+        // The name the sheet shows in Spanish is still that creature: it keeps its own (so it replaces it in this campaign).
+        if (string.Equals(name, Shown.Name, StringComparison.OrdinalIgnoreCase))
+            name = Monster.Name;
         if (name.Length == 0 || name.Length > MaxName || name.Contains('`'))
             return (null, $"El nombre tiene que tener entre 1 y {MaxName} caracteres.");
         var attacks = new List<MonsterAttack>();
@@ -288,10 +401,13 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
         var hitPoints = Math.Clamp(EditHitPoints, 1, 9999);
         var hitDice = EditHitDice.Trim();
         var notes = EditNotes.Trim();
+        var kind = EditKind.Trim();
+        var traits = EditTraits.Select(t => new MonsterTrait(t.Section, Cut(t.Name.Trim(), 120), Cut(t.Text.Replace("\r\n", "\n").Trim(), 6000)))
+            .Where(t => t.Name.Length > 0 || t.Text.Length > 0).ToList();
         var monster = old with
         {
             Name = name,
-            Kind = EditKind.Trim().Length > 0 ? EditKind.Trim() : old.Kind,
+            Kind = kind.Length == 0 || string.Equals(kind, Shown.Kind, StringComparison.Ordinal) ? old.Kind : Cut(kind, 120),
             ArmorClass = Math.Clamp(EditArmorClass, 0, 40),
             HitPoints = hitPoints,
             HitDice = hitDice.Length > 30 ? hitDice[..30] : hitDice,
@@ -303,11 +419,16 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
             Saves = saves,
             Attacks = attacks,
             Notes = notes.Length > MaxNotes ? notes[..MaxNotes] : notes,
+            Traits = traits,
+            // What the DM saw is what is kept: Claude's Spanish (or the DM's words) needs no new translation.
+            Translated = _translated,
             IsCustom = true,
             Base = old.Base ?? (old.IsCustom ? null : old.Name),
         };
         return (monster, null);
     }
+
+    private static string Cut(string text, int max) => text.Length > max ? text[..max] : text;
 
     /// <summary>Keeps the DM's version in the campaign; a token that showed this creature now shows the new one.</summary>
     [RelayCommand]
@@ -326,8 +447,8 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
             Status = refused;
             return;
         }
-        Monster = monster;
-        Status = $"Guardada en la campaña como «{monster.Name}».";
         IsEditing = false;
+        Monster = monster;
+        Status = $"Guardada en la campaña como «{Shown.Name}».";
     }
 }

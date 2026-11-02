@@ -18,9 +18,8 @@ public sealed partial class SkillToggle(string id, string name, bool isChecked) 
 }
 
 /// <summary>
-/// Every field of a sheet, changed by hand at a table a person runs: the numbers that change in play (hit points, death saves,
-/// inspiration, experience, coins and items) typed straight on the sheet once «Editar» is on, and the rest (level, class,
-/// abilities, armor, skills, spells, features, story...) in the panel over it. The DM's changes apply at once; a player's go
+/// Every field of a sheet, changed by hand at a table a person runs: once «Editar» is on, every number and text of the sheet itself
+/// becomes a box to type in (the story on its Historia tab), with no second form. The DM's changes apply at once; a player's go
 /// to the DM, who approves them. Each change goes to the character's channel.
 /// </summary>
 public sealed partial class SheetEditorViewModel : ObservableObject

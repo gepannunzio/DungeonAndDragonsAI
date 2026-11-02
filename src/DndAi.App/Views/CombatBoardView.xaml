@@ -171,7 +171,8 @@
                                     <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Margin="0,0,0,4" />
                                     <Rectangle VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,1" Height="3"
-                                               Width="{Binding HitPointsBarWidth}" Fill="{DynamicResource HitPointsBrush}" />
+                                               Width="{Binding HitPointsBarWidth}" Fill="{DynamicResource HitPointsBrush}"
+                                               Visibility="{Binding HasHitPointsBar, Converter={StaticResource BoolToVisibility}}" />
                                 </Grid>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding Side}" Value="Party">

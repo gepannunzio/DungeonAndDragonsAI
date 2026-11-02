@@ -58,6 +58,9 @@ public sealed class Campaign
     /// </summary>
     public List<Combat.Monster> Creatures { get; init; } = [];
 
+    /// <summary>At a table a person runs, the maps the DM painted and kept to use again.</summary>
+    public List<Combat.SavedMap> Maps { get; init; } = [];
+
     [JsonIgnore]
     public bool HasStarted => Transcript.Count > 0;
 

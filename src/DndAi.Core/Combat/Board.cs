@@ -129,3 +129,24 @@ public sealed record BoardState
     public IReadOnlyList<BoardToken> InitiativeOrder =>
         Tokens.Select((t, i) => (t, i)).OrderByDescending(x => x.t.Initiative ?? int.MinValue).ThenBy(x => x.i).Select(x => x.t).ToList();
 }
+
+/// <summary>
+/// A map the DM painted and kept to use again (<see cref="Campaigns.Campaign.Maps"/>): its name and its size and terrain, written
+/// like a board block without tokens.
+/// </summary>
+public sealed record SavedMap(string Name, string Board)
+{
+    public const int MaxName = 40;
+
+    public static SavedMap From(string name, BoardState state) =>
+        new(name, BoardBlock.Write(state with { Tokens = [], Round = 1, Turn = null, AwaitingRoll = false }) ?? "");
+
+    /// <summary>The map as a board with no tokens; null when it does not read.</summary>
+    public BoardState? ToState() => BoardBlock.Parse(Board, null) is { State: { } state } ? state with { Tokens = [] } : null;
+
+    /// <summary>"Cripta (12×10)".</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Label => ToState() is { } s ? $"{Name} ({s.Width}×{s.Height})" : Name;
+
+    public override string ToString() => Label;
+}

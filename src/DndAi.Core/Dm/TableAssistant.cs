@@ -26,6 +26,9 @@ public enum AssistantTopic
 
     /// <summary>For the DM: the creatures for a fight the DM describes, picked from the SRD creatures within the XP budget.</summary>
     Encounter,
+
+    /// <summary>For the DM: a creature's stat block in Spanish, as JSON in the same shape it came (<see cref="Combat.CreatureTranslator"/>).</summary>
+    Translate,
 }
 
 /// <param name="Scene">The latest lines of the table the asker can see, oldest first.</param>
@@ -80,6 +83,11 @@ public static class AssistantPrompt
             "The DM describes the situation of a fight. Pick the creatures for it only from the list you are given, by their exact name, " +
             "spending the XP budget without going over it and never more than 8 creatures. Reply with one line per group as \"count × name\", " +
             "then one line starting \"Nota:\" with one sentence in Spanish on how they fight in this situation.",
+        AssistantTopic.Translate =>
+            "Translate the creature's stat block in the reference into Spanish (Rioplatense register is not needed: neutral game Spanish, " +
+            "with the terms of the official Spanish 5e books: tirada de salvación, CD, ventaja, acción adicional, reacción, alcance, " +
+            "impacto, daño cortante...). Keep every number, die and the order of everything. Reply with ONLY one JSON object with the same " +
+            "keys, the same number of attacks and traits in the same order: {\"name\":...,\"kind\":...,\"attacks\":[...],\"traits\":[{\"name\":...,\"text\":...}]}.",
         _ => "",
     };
 
