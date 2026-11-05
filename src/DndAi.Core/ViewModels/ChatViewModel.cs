@@ -67,8 +67,10 @@ public sealed partial class ChatViewModel : ObservableObject
         NarratorViewModel? narrator = null, ImageStudio? images = null,
         LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
         LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null,
-        AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null)
+        AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null, Notebook.NotebookStore? notebook = null)
     {
+        _notebookStore = notebook;
+        Notebook = new NotebookViewModel(notebook, campaign);
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         _save = save;
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
@@ -329,6 +331,24 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
+    private readonly Notebook.NotebookStore? _notebookStore;
+
+    /// <summary>The campaign's notebook and the DM's skills, shown over the chat.</summary>
+    public NotebookViewModel Notebook { get; }
+
+    [ObservableProperty]
+    private bool _isNotebookOpen;
+
+    [RelayCommand]
+    private void OpenNotebook()
+    {
+        Notebook.Refresh();
+        IsNotebookOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseNotebook() => IsNotebookOpen = false;
+
     /// <summary>How big the full sheet is drawn.</summary>
     public SheetZoomViewModel SheetZoom { get; }
 
@@ -360,7 +380,22 @@ public sealed partial class ChatViewModel : ObservableObject
         var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
         var (withoutMusic, mood) = AmbienceBlock.Extract(withoutPictures);
-        var (narration, handouts) = HandoutBlock.Extract(withoutMusic);
+        var (withoutHandouts, handouts) = HandoutBlock.Extract(withoutMusic);
+        var (narration, notes) = Core.Notebook.NotebookBlock.Extract(withoutHandouts);
+        // Replayed replies only hide their notebook blocks: the files already hold them.
+        if (live && notes.Count > 0 && _notebookStore is { } store)
+        {
+            try
+            {
+                foreach (var note in notes)
+                    store.Apply(Campaign.Id, note);
+                Notebook.Refresh();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Entries.Add(new ChatEntry(ChatAuthor.System, $"No pude guardar el cuaderno de la campaña: {e.Message}"));
+            }
+        }
         if (mood is not null)
         {
             _mood = mood;

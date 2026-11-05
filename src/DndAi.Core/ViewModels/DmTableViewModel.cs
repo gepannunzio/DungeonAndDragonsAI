@@ -82,9 +82,11 @@ public sealed partial class DmTableViewModel : ObservableObject
     public DmTableViewModel(Campaign campaign, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null, LobbyViewModel? room = null,
         IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null, Notes.NotesStore? notes = null,
         SheetZoomViewModel? sheetZoom = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null, ImageStudio? images = null,
-        Combat.CreatureTranslationStore? creatureTranslations = null)
+        Combat.CreatureTranslationStore? creatureTranslations = null, Notebook.NotebookStore? notebook = null)
     {
         Campaign = campaign;
+        Notebook = new NotebookViewModel(notebook, campaign);
+        _notebookStore = notebook;
         _save = save;
         _assistant = assistant;
         _images = images ?? ImageStudio.None;
@@ -124,6 +126,28 @@ public sealed partial class DmTableViewModel : ObservableObject
     }
 
     public Campaign Campaign { get; }
+
+    private readonly Notebook.NotebookStore? _notebookStore;
+
+    /// <summary>The DM's notebook for this campaign (plan, world, NPCs, sessions), which they write here and Claude reads when it helps.</summary>
+    public NotebookViewModel Notebook { get; }
+
+    [ObservableProperty]
+    private bool _isNotebookOpen;
+
+    [RelayCommand]
+    private void OpenNotebook()
+    {
+        Notebook.Refresh();
+        IsNotebookOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseNotebook()
+    {
+        Notebook.Save();
+        IsNotebookOpen = false;
+    }
 
     public string Title => Campaign.Settings.Name;
 
@@ -662,8 +686,10 @@ public sealed partial class DmTableViewModel : ObservableObject
         var lines = Campaign.Table.Where(m => !m.DmOnly)
             .Where(m => m.Channel is null || (topic != AssistantTopic.Summary && SelectedChannel.Shows(m)))
             .Select(m => (m.IsNote ? "" : m.Speaker, m.Text));
+        Notebook.Save();
         var request = new AssistantRequest(topic, Question.Trim(), Campaign.Settings.Edition,
-            AssistantPrompt.Scene(lines, topic == AssistantTopic.Summary ? 300 : 60), ForDm: true);
+            AssistantPrompt.Scene(lines, topic == AssistantTopic.Summary ? 300 : 60), ForDm: true,
+            Notebook: topic is AssistantTopic.Image ? "" : _notebookStore?.Describe(Campaign.Id) ?? "");
         IsAsking = true;
         AssistantStatus = "Claude está pensando...";
         try
@@ -987,6 +1013,7 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// <summary>Leaving the campaign: the notes are saved, and the room waits for the next campaign.</summary>
     public async Task LeaveAsync()
     {
+        Notebook.Save();
         Notes.Flush();
         if (Lobby is not null)
         {

@@ -7,6 +7,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
 using DndAi.Core.Lobby;
+using DndAi.Core.Notebook;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
@@ -27,7 +28,10 @@ public partial class App : Application
         ThemeManager.Apply(Appearance.From(settings.Load()));
         var keys = new ApiKeyProvider(settings, new DpapiSecretProtector());
         var rules = RulesFolders.Default.EnsureWritten(content);
-        var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), rules, ClaudeCodeDungeonMaster.DefaultWorkRoot);
+        // Each campaign's notebook (its context folder), which the DM reads and keeps.
+        var notebooks = new NotebookStore(NotebookStore.DefaultRoot);
+        var dmFactory = new DungeonMasterFactory(keys, settings, store, content, new ClaudeCliRunner(), rules, ClaudeCodeDungeonMaster.DefaultWorkRoot,
+            notebooks: notebooks);
         var campaigns = new CampaignFactory(content, settings, rules);
 
         // The DM's voice: natural voices (Supertonic) first, then the basic ones (Piper). Each engine's files are downloaded
@@ -51,7 +55,7 @@ public partial class App : Application
         // or one deployed by hand, set in Configuración.
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
             images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null,
-            manuals: new ManualLibrary(rules.Manuals), ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
+            manuals: new ManualLibrary(rules.Manuals, WindowsScannedPdfReader.TryCreate()), notebooks: notebooks, ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();

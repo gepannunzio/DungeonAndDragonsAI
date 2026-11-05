@@ -80,6 +80,74 @@
                     </StackPanel>
                 </UniformGrid>
 
+                <!-- What the players want: optional, all of it goes to the DM and to the campaign's notebook -->
+                <CheckBox Content="Ajustar preferencias: ambientación, pilares, límites, inspiraciones…" IsChecked="{Binding ShowPreferences}"
+                          FontSize="14" Margin="0,16,0,0" />
+                <StackPanel Visibility="{Binding ShowPreferences, Converter={StaticResource BoolToVisibility}}" Margin="0,4,0,0">
+                    <Label Content="Ambientación (vacía: un mundo propio del DM)" />
+                    <TextBox Text="{Binding Setting, UpdateSourceTrigger=PropertyChanged}" ToolTip="Por ejemplo: Reinos Olvidados, Eberron, un archipiélago pirata" />
+
+                    <UniformGrid Columns="3">
+                        <StackPanel Margin="0,0,10,0">
+                            <Label Content="Combate" />
+                            <ComboBox ItemsSource="{Binding PillarOptions}" SelectedItem="{Binding Combat}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                        <StackPanel Margin="5,0">
+                            <Label Content="Exploración" />
+                            <ComboBox ItemsSource="{Binding PillarOptions}" SelectedItem="{Binding Exploration}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                        <StackPanel Margin="10,0,0,0">
+                            <Label Content="Interacción social" />
+                            <ComboBox ItemsSource="{Binding PillarOptions}" SelectedItem="{Binding Social}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <UniformGrid Columns="2">
+                        <StackPanel Margin="0,0,8,0">
+                            <Label Content="Estructura" />
+                            <ComboBox ItemsSource="{Binding StructureOptions}" SelectedItem="{Binding Structure}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                        <StackPanel Margin="8,0,0,0">
+                            <Label Content="Nivel de magia" />
+                            <ComboBox ItemsSource="{Binding MagicOptions}" SelectedItem="{Binding Magic}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                    </UniformGrid>
+                    <UniformGrid Columns="2">
+                        <StackPanel Margin="0,0,8,0">
+                            <Label Content="Muerte de personajes" />
+                            <ComboBox ItemsSource="{Binding DeathOptions}" SelectedItem="{Binding Death}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                        <StackPanel Margin="8,0,0,0">
+                            <Label Content="Respuestas del DM" />
+                            <ComboBox ItemsSource="{Binding ReplyOptions}" SelectedItem="{Binding Replies}" DisplayMemberPath="Label" />
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <Label Content="Temas o cosas que quieren ver" />
+                    <TextBox Text="{Binding Wanted, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44"
+                             ToolTip="Por ejemplo: dragones, un misterio, viajes por mar, un villano que parece aliado" />
+                    <UniformGrid Columns="2">
+                        <StackPanel Margin="0,0,8,0">
+                            <Label Content="Líneas (nunca aparece)" />
+                            <TextBox Text="{Binding Lines, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" />
+                        </StackPanel>
+                        <StackPanel Margin="8,0,0,0">
+                            <Label Content="Velos (pasa fuera de escena)" />
+                            <TextBox Text="{Binding Veils, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" />
+                        </StackPanel>
+                    </UniformGrid>
+                    <Label Content="Inspiraciones (libros, películas, juegos)" />
+                    <TextBox Text="{Binding Inspirations, UpdateSourceTrigger=PropertyChanged}" />
+                    <Label Content="Lo que el DM tiene que saber de ustedes o sus personajes" />
+                    <TextBox Text="{Binding AboutPlayers, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44"
+                             ToolTip="Un miedo, una meta, un vínculo: el DM lo usa como gancho" />
+                </StackPanel>
+
+                <CheckBox IsChecked="{Binding PlanWithClaude}" FontSize="14" Margin="0,16,0,0"
+                          Visibility="{Binding CanPlan, Converter={StaticResource BoolToVisibility}}"
+                          Content="Que Claude arme el plan de la campaña antes de empezar (con ideas de tus libros)"
+                          ToolTip="Arco, mundo, facciones y PNJs en el Cuaderno de la campaña. Tarda uno o dos minutos al crearla." />
+
                 <TextBlock Text="{Binding RoomHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,12,0,0"
                            Visibility="{Binding RoomHint, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
 
@@ -127,6 +195,9 @@
                     <Border />
                 </DockPanel>
 
+                <TextBlock DockPanel.Dock="Top" Text="Claude está armando el plan de la campaña con tus preferencias y tus libros. Tarda uno o dos minutos…"
+                           TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,10"
+                           Visibility="{Binding IsPlanning, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock DockPanel.Dock="Top" Text="{Binding RoomHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,10"
                            Visibility="{Binding RoomHint, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
 

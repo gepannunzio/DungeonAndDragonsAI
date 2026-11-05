@@ -177,16 +177,21 @@ public sealed class RulesEditionTests : IDisposable
         var factory = new DungeonMasterFactory(new ApiKeyProvider(settings, new ReverseProtector(), () => null), settings,
             new InMemoryCampaignStore(), TestData.Content, new FakeCliRunner(), folders, "work");
 
-        Assert.DoesNotContain("Divine Fury", Lookup(factory.ToolsFor(RulesEdition.Revised2024), "Path of the Zealot"));
+        Assert.DoesNotContain("Divine Fury", Lookup(factory.ToolsFor(Of(RulesEdition.Revised2024)), "Path of the Zealot"));
 
         Directory.CreateDirectory(folders.Manuals);
-        File.WriteAllText(Path.Combine(folders.Manuals, "Player's Handbook.md"), "# Player's Handbook\n\n[p. 40]\n\n" + Zealot);
+        File.WriteAllText(Path.Combine(folders.Manuals, "Player's Handbook 2024.md"), "# Player's Handbook\n\n[p. 40]\n\n" + Zealot);
 
-        var found = Lookup(factory.ToolsFor(RulesEdition.Revised2024), "Path of the Zealot");
+        var found = Lookup(factory.ToolsFor(Of(RulesEdition.Revised2024)), "Path of the Zealot");
         Assert.Contains("Divine Fury", found);
-        Assert.Contains("Player's Handbook.md", found);
-        Assert.DoesNotContain("Divine Fury", Lookup(factory.ToolsFor(RulesEdition.Classic2014), "Path of the Zealot"));
+        Assert.Contains("Player's Handbook 2024.md", found);
+        // A 2024 rulebook stays out of 2014 campaigns; a book for any edition reaches both.
+        Assert.DoesNotContain("Divine Fury", Lookup(factory.ToolsFor(Of(RulesEdition.Classic2014)), "Path of the Zealot"));
+        new ManualLibrary(folders.Manuals).Classify("Player's Handbook 2024.md", BookKind.Rules, BookEdition.Any);
+        Assert.Contains("Divine Fury", Lookup(factory.ToolsFor(Of(RulesEdition.Classic2014)), "Path of the Zealot"));
     }
+
+    private static Campaign Of(RulesEdition edition) => new() { Settings = new CampaignSettings { Name = "x", Edition = edition }, SystemPrompt = "" };
 
     private static string Lookup(DmTools tools, string query) =>
         tools.Execute(DmTools.LookupSrd, JsonDocument.Parse(JsonSerializer.Serialize(new { query })).RootElement).Content;

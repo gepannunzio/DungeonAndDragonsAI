@@ -22,9 +22,12 @@ public sealed class DungeonMaster : IDungeonMaster
     private readonly IDmModelClient _client;
     private readonly DmTools _tools;
     private readonly ICampaignStore _store;
+    private readonly DmReference _reference;
 
-    public DungeonMaster(IDmModelClient client, DmTools tools, ICampaignStore store)
+    /// <param name="reference">Tells the DM about this campaign's notebook and the player's books, which <paramref name="tools"/> search.</param>
+    public DungeonMaster(IDmModelClient client, DmTools tools, ICampaignStore store, DmReference? reference = null)
     {
+        _reference = reference ?? DmReference.None;
         _client = client;
         _tools = tools;
         _store = store;
@@ -55,9 +58,10 @@ public sealed class DungeonMaster : IDungeonMaster
         var usage = new DmUsage(0, 0, 0, 0);
         var narration = new List<string>();
 
+        var systemPrompt = DmGuardrails.Apply(campaign.SystemPrompt, _reference.Describe(campaign, DmEngine.Api));
         for (var call = 0; call < MaxModelCallsPerTurn; call++)
         {
-            var response = await _client.SendAsync(new DmModelRequest(DmGuardrails.Apply(campaign.SystemPrompt), working, DmTools.Specs), cancellationToken);
+            var response = await _client.SendAsync(new DmModelRequest(systemPrompt, working, DmTools.Specs), cancellationToken);
             usage = Add(usage, response.Usage);
 
             if (response.StopReason == DmStopReason.Refusal)

@@ -66,6 +66,9 @@
                     <Button DockPanel.Dock="Right" Content="🤖 Claude" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                             VerticalAlignment="Center" Command="{Binding ToggleAssistantCommand}"
                             ToolTip="Pedile ayuda a Claude: reglas, narración y PNJ, el resumen de la sesión o una imagen. Solo lo ves vos hasta que lo uses." />
+                    <Button DockPanel.Dock="Right" Content="📓 Cuaderno" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding OpenNotebookCommand}"
+                            ToolTip="Tu cuaderno de DM: estado, plan, mundo, PNJs y sesiones. Solo lo ves vos; Claude lo lee cuando le pedís ayuda." />
                     <Button DockPanel.Dock="Right" Content="🗺 Tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="16,0,0,0"
                             VerticalAlignment="Center" Command="{Binding ToggleBoardCommand}"
                             ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha." />
@@ -604,6 +607,17 @@
             </DockPanel>
             <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding SelectedMember}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
                                   RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- The DM's notebook, over the table -->
+    <Grid Grid.ColumnSpan="2" Panel.ZIndex="10" Background="{DynamicResource DeskBrush}"
+          Visibility="{Binding IsNotebookOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="24,16,24,20">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="← Volver a la mesa" Command="{Binding CloseNotebookCommand}" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Padding="20,16">
+                <views:NotebookView DataContext="{Binding Notebook}" />
+            </Border>
         </DockPanel>
     </Grid>
     </Grid>

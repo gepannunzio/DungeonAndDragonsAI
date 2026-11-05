@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ManualLibrary? _manuals;
     private readonly ITableAssistantFactory? _assistants;
     private readonly Combat.CreatureTranslationStore _creatureTranslations;
+    private readonly Notebook.NotebookStore? _notebooks;
 
     public MainViewModel(
         ICampaignStore store,
@@ -56,8 +57,10 @@ public sealed partial class MainViewModel : ObservableObject
         Ambience.IMusicPlayer? music = null,
         Lobby.IRelayDeployer? relayDeployer = null,
         ITableAssistantFactory? assistants = null,
-        Combat.CreatureTranslationStore? creatureTranslations = null)
+        Combat.CreatureTranslationStore? creatureTranslations = null,
+        Notebook.NotebookStore? notebooks = null)
     {
+        _notebooks = notebooks;
         _creatureTranslations = creatureTranslations ?? new Combat.CreatureTranslationStore(Combat.CreatureTranslationStore.DefaultFolder);
         _relayDeployer = relayDeployer;
         _assistants = assistants ?? generators as ITableAssistantFactory;
@@ -260,7 +263,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         NewCampaignViewModel? form = null;
         form = new NewCampaignViewModel(_store, _campaignFactory, _generators, _roller,
-            campaign => OpenNewCampaignAsync(campaign, form!.RoomSeats), GoHome, Room);
+            campaign => OpenNewCampaignAsync(campaign, form!.RoomSeats), GoHome, Room,
+            planners: _generators as ICampaignPlannerFactory, notebooks: _notebooks);
         CurrentPage = form;
     }
 
@@ -360,7 +364,7 @@ public sealed partial class MainViewModel : ObservableObject
             // A person runs it: their table follows the online room, open now or later.
             CurrentPage = new DmTableViewModel(campaign, _roller, room: Room, roomSeats: roomSeats, save: c => _store.SaveAsync(c), notes: _notes,
                 sheetZoom: new SheetZoomViewModel(_settings), assistant: AskClaudeAsync,
-                images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)), creatureTranslations: _creatureTranslations) { Input = input };
+                images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)), creatureTranslations: _creatureTranslations, notebook: _notebooks) { Input = input };
             await RefreshAsync();
             return;
         }
@@ -369,7 +373,7 @@ public sealed partial class MainViewModel : ObservableObject
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
             lobbyRelays: _lobbyRelays, notes: _notes,
             room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c),
-            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings), sheetZoom: new SheetZoomViewModel(_settings)) { Input = input };
+            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings), sheetZoom: new SheetZoomViewModel(_settings), notebook: _notebooks) { Input = input };
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

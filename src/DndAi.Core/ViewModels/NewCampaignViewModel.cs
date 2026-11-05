@@ -27,11 +27,25 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     private LobbyViewModel? _room;
     private LobbyHost? _roomHost;
+    private readonly ICampaignPlannerFactory? _planners;
+    private readonly Notebook.NotebookStore? _notebooks;
 
     /// <param name="room">The online room, when it is open: its participants make their characters for this campaign.</param>
+    /// <param name="planners">Drafts the campaign's notebook with Claude before it starts.</param>
+    /// <param name="notebooks">Where the campaign's notebook is written.</param>
     public NewCampaignViewModel(ICampaignStore store, CampaignFactory factory, ICharacterGeneratorFactory generators, DiceRoller roller,
-        Func<Campaign, Task> onCreated, Action onCancel, LobbyViewModel? room = null)
+        Func<Campaign, Task> onCreated, Action onCancel, LobbyViewModel? room = null, ICampaignPlannerFactory? planners = null,
+        Notebook.NotebookStore? notebooks = null)
     {
+        _planners = planners;
+        _notebooks = notebooks;
+        _combat = PillarOptions[0];
+        _exploration = PillarOptions[0];
+        _social = PillarOptions[0];
+        _structure = StructureOptions[0];
+        _magic = MagicOptions[0];
+        _death = DeathOptions[0];
+        _replies = ReplyOptions[0];
         _store = store;
         _factory = factory;
         _generators = generators;
@@ -263,8 +277,119 @@ public sealed partial class NewCampaignViewModel : ObservableObject
             member.OnEditionChanged();
     }
 
+    public IReadOnlyList<Option<PillarWeight>> PillarOptions { get; } =
+    [
+        new(PillarWeight.Normal, "Normal"),
+        new(PillarWeight.Low, "Poco"),
+        new(PillarWeight.High, "Mucho"),
+    ];
+
+    public IReadOnlyList<Option<CampaignStructure>> StructureOptions { get; } =
+    [
+        new(CampaignStructure.Any, "La que pida la historia"),
+        new(CampaignStructure.Linear, "Lineal (capítulo tras capítulo)"),
+        new(CampaignStructure.Sandbox, "Mundo abierto (sandbox)"),
+        new(CampaignStructure.Episodic, "Episodios sueltos"),
+        new(CampaignStructure.Intrigue, "Intriga de facciones"),
+    ];
+
+    public IReadOnlyList<Option<MagicLevel>> MagicOptions { get; } =
+    [
+        new(MagicLevel.Normal, "Normal"),
+        new(MagicLevel.Low, "Baja (rara y temida)"),
+        new(MagicLevel.High, "Alta (común y maravillosa)"),
+    ];
+
+    public IReadOnlyList<Option<CharacterDeath>> DeathOptions { get; } =
+    [
+        new(CharacterDeath.ByDifficulty, "Según la dificultad"),
+        new(CharacterDeath.Never, "Nunca"),
+        new(CharacterDeath.Rare, "Rara"),
+        new(CharacterDeath.Possible, "Posible"),
+        new(CharacterDeath.Frequent, "Frecuente"),
+    ];
+
+    public IReadOnlyList<Option<ReplyLength>> ReplyOptions { get; } =
+    [
+        new(ReplyLength.Normal, "Normales"),
+        new(ReplyLength.Short, "Breves"),
+        new(ReplyLength.Long, "Descriptivas"),
+    ];
+
+    [ObservableProperty]
+    private string _setting = "";
+
+    [ObservableProperty]
+    private Option<PillarWeight> _combat;
+
+    [ObservableProperty]
+    private Option<PillarWeight> _exploration;
+
+    [ObservableProperty]
+    private Option<PillarWeight> _social;
+
+    [ObservableProperty]
+    private Option<CampaignStructure> _structure;
+
+    [ObservableProperty]
+    private Option<MagicLevel> _magic;
+
+    [ObservableProperty]
+    private Option<CharacterDeath> _death;
+
+    [ObservableProperty]
+    private Option<ReplyLength> _replies;
+
+    [ObservableProperty]
+    private string _wanted = "";
+
+    [ObservableProperty]
+    private string _lines = "";
+
+    [ObservableProperty]
+    private string _veils = "";
+
+    [ObservableProperty]
+    private string _inspirations = "";
+
+    [ObservableProperty]
+    private string _aboutPlayers = "";
+
+    /// <summary>The preferences panel is open on the settings step.</summary>
+    [ObservableProperty]
+    private bool _showPreferences;
+
+    /// <summary>Claude drafts the campaign's notebook (plan, world, NPCs) before it starts, with ideas from the player's books.</summary>
+    [ObservableProperty]
+    private bool _planWithClaude = true;
+
+    public bool CanPlan => _planners is not null && _notebooks is not null;
+
+    /// <summary>Claude is drafting the plan.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
+    private bool _isPlanning;
+
+    public CampaignPreferences ToPreferences() => new()
+    {
+        Setting = Setting.Trim(),
+        Combat = Combat.Value,
+        Exploration = Exploration.Value,
+        Social = Social.Value,
+        Structure = Structure.Value,
+        Magic = Magic.Value,
+        Death = Death.Value,
+        Replies = Replies.Value,
+        Wanted = Wanted.Trim(),
+        Lines = Lines.Trim(),
+        Veils = Veils.Trim(),
+        Inspirations = Inspirations.Trim(),
+        AboutPlayers = AboutPlayers.Trim(),
+    };
+
     public CampaignSettings ToSettings() => new()
     {
+        Preferences = ToPreferences(),
         Name = Name.Trim(),
         Premise = Premise.Trim(),
         Length = Length.Value,
@@ -335,7 +460,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         return errors;
     }
 
-    [RelayCommand]
+    private bool CanCreate() => !IsPlanning;
+
+    [RelayCommand(CanExecute = nameof(CanCreate))]
     private async Task CreateAsync()
     {
         // The room's characters count too.
@@ -343,11 +470,58 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         Errors.Clear();
         foreach (var error in settings.Validate().Concat(ValidateParty()))
             Errors.Add(error);
+        try
+        {
+            PlannerPrompt.EnsureAllowed(settings);
+        }
+        catch (DmModelException e)
+        {
+            Errors.Add("Las preferencias: " + e.Message);
+        }
         if (Errors.Count > 0 || Party.Any(p => p.IsBusy))
             return;
 
-        var campaign = _factory.Create(settings, Party.Select(p => p.ToCharacter()).ToList());
+        var party = Party.Select(p => p.ToCharacter()).ToList();
+        IReadOnlyDictionary<Notebook.NotebookSection, string>? plan = null;
+        if (PlanWithClaude && CanPlan)
+        {
+            var availability = _planners!.CreatePlanner();
+            if (availability.Planner is null)
+            {
+                Errors.Add($"No puedo armar el plan: {availability.Problem} Destildá «Que Claude arme el plan» para crear la campaña sin él.");
+                return;
+            }
+            IsPlanning = true;
+            try
+            {
+                plan = await availability.Planner.PlanAsync(settings, party);
+            }
+            catch (DmModelException e)
+            {
+                Errors.Add($"No pude armar el plan: {e.Message} Reintentá, o destildá «Que Claude arme el plan» para crear la campaña sin él.");
+                return;
+            }
+            finally
+            {
+                IsPlanning = false;
+            }
+        }
+
+        var campaign = _factory.Create(settings, party);
         await _store.SaveAsync(campaign);
+        if (_notebooks is not null)
+        {
+            try
+            {
+                _notebooks.Write(campaign.Id, Notebook.NotebookSection.Preferences, settings.Preferences.DescribeForNotebook(settings));
+                if (plan is not null)
+                    _notebooks.WriteDraft(campaign.Id, plan);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The DM writes the notebook from its first reply on; losing the draft only costs the plan.
+            }
+        }
         await _onCreated(campaign);
     }
 

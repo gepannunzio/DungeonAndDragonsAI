@@ -28,12 +28,25 @@ public static class DmGuardrails
     /// <summary>How the DM gives a character something written to keep (see <see cref="Characters.HandoutBlock"/>).</summary>
     public static string HandoutRules => GameContent.Load().DmHandoutRules;
 
+    /// <summary>How the DM keeps the campaign's notebook (see <see cref="Notebook.NotebookBlock"/>).</summary>
+    public static string NotebookRules => GameContent.Load().DmNotebookRules;
+
+    /// <summary>The app's own advice for running the campaign and using the player's books.</summary>
+    public static string Craft => GameContent.Load().DmCraft;
+
     /// <summary>
-    /// The system prompt actually sent: the campaign's own prompt, the language, sheet, picture, music and handout rules, then the guardrails last so they weigh most.
-    /// None of it is stored, so a change here reaches every campaign.
+    /// The system prompt actually sent: the campaign's own prompt, the language, sheet, picture, music, handout and notebook rules,
+    /// the craft advice, where this campaign's notebook and the player's books are (<paramref name="reference"/>, from
+    /// <see cref="DmReference"/>), then the guardrails last so they weigh most. None of it is stored, so a change here reaches every campaign.
     /// </summary>
-    public static string Apply(string campaignPrompt) =>
-        campaignPrompt.TrimEnd() + "\n\n" + StyleRules.Trim() + "\n\n" + SheetRules.Trim() + "\n\n" + ImageRules.Trim() + "\n\n" + AmbienceRules.Trim() + "\n\n" + HandoutRules.Trim() + "\n\n" + Text.Trim() + "\n";
+    public static string Apply(string campaignPrompt, string? reference = null)
+    {
+        var parts = new List<string> { campaignPrompt.TrimEnd(), StyleRules.Trim(), SheetRules.Trim(), ImageRules.Trim(), AmbienceRules.Trim(), HandoutRules.Trim(), NotebookRules.Trim(), Craft.Trim() };
+        if (!string.IsNullOrWhiteSpace(reference))
+            parts.Add(reference.Trim());
+        parts.Add(Text.Trim());
+        return string.Join("\n\n", parts) + "\n";
+    }
 }
 
 public enum PlayerInputIssue

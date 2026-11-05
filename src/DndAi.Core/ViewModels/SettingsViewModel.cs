@@ -74,7 +74,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(SettingsPage.Sound, "Voz y música", "La voz del DM y la música de la escena"),
         new(SettingsPage.Images, "Imágenes", "Los dibujos del DM"),
         new(SettingsPage.DungeonMaster, "Dungeon Master", "Claude Code o API, y el modelo"),
-        new(SettingsPage.Rules, "Reglas", "Tus manuales de 5.5e para el DM"),
+        new(SettingsPage.Rules, "Biblioteca", "Tus libros: reglas, guías del DM, monstruos, aventuras"),
         new(SettingsPage.Online, "Jugar online", "El servidor de salas para tus amigos"),
     ];
 

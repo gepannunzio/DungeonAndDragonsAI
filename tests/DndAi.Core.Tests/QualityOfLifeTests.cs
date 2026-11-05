@@ -97,7 +97,7 @@ public class QualityOfLifeTests
         var store = new InMemorySettingsStore();
         var vm = new SettingsViewModel(store, new ApiKeyProvider(store, new ReverseProtector(), () => null), () => { }, _ => null);
 
-        Assert.Equal(["Apariencia", "Voz y música", "Imágenes", "Dungeon Master", "Reglas", "Jugar online"], vm.Sections.Select(s => s.Name));
+        Assert.Equal(["Apariencia", "Voz y música", "Imágenes", "Dungeon Master", "Biblioteca", "Jugar online"], vm.Sections.Select(s => s.Name));
         Assert.True(vm.ShowLook);
         Assert.False(vm.ShowOnline);
 
