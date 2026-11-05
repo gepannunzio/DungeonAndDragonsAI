@@ -1,5 +1,6 @@
 # Notes for Claude
 
+- Two docs in Spanish must stay true to the code, updated in the same commit as any feature change: `docs/manual-de-usuario.md` (every feature and how to use it, for players and DMs) and `docs/claude-en-la-app.md` (what the in-app Claude knows and can do: prompts and guides, every Claude call and its flags, tools and folders it reads, data sources, fenced blocks, guardrails and limits, what it never sees). A change to a prompt, a Claude call, a tool, a permission, a data source or a block updates the second one.
 - Windows desktop app (WPF, .NET 8) for playing D&D 5e with Claude as DM. UI text and docs are in Spanish; code and comments in English.
 - Keep all logic in `src/DndAi.Core` (net8.0, testable on Linux). `src/DndAi.App` is a thin WPF layer: XAML, code-behind for view-only behavior, DPAPI.
 - The Ubuntu-packaged .NET SDK lacks the WindowsDesktop SDK, so `src/DndAi.App` only builds with Microsoft's SDK build (it ships `Sdks/Microsoft.NET.Sdk.WindowsDesktop`). The app cannot run on Linux; CI on `windows-latest` is the check.

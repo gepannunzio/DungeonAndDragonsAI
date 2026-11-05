@@ -21,6 +21,11 @@ Además, **mesa con DM humano**: al crear una campaña elegís **¿Quién dirige
 
 Y **comodidades**: menú en cada campaña de la lista para renombrarla o borrarla, notas en su propia pestaña de la hoja, zoom de la hoja, la configuración ordenada por secciones y el servidor para jugar online publicado por la app la primera vez que la abrís.
 
+## Documentación
+
+- [Manual de usuario](docs/manual-de-usuario.md): todo lo que tiene la app y cómo usarlo.
+- [Claude en la app](docs/claude-en-la-app.md): qué sabe Claude, sus instrucciones, a qué accede y de dónde saca la información.
+
 ## Cómo probarla
 
 1. Bajá el ejecutable desde la pestaña **Actions** del repo: abrí la última corrida verde del workflow **CI** y descargá el artifact `DndAi-win-x64`. Adentro está `DndAi.exe`, que no necesita instalar .NET.
