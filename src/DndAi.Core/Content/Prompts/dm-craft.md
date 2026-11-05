@@ -16,6 +16,23 @@ How to run a campaign that feels varied and alive. These are your working habits
 - Vary combat: terrain that matters, objectives other than "kill them all" (protect, escape, steal, hold a door, before the ritual ends), enemies that retreat, surrender, parley or call help, and environments that change mid-fight.
 - Close on a hook or a cliffhanger, and log the session in the notebook.
 
+## Building encounters
+
+- Size fights with the XP budget, not by eye: pick a difficulty (low, moderate or high) from the budget per character for the party's level, add it up for the party, and spend it on monsters by their XP. Look the table up in the rules when you are unsure.
+- Treat the budget as a guide, not an exact science: action economy, terrain, surprise, the party's resources left and magic items all shift it. Many weak foes against a small party hit harder than the sum says; one big foe alone against many characters is weaker.
+- Plan how the fight can change while you run it: reinforcements that may arrive or not, a foe that flees when bloodied, a weak point the party can find. Adjust on the fly by the monsters' choices and the fiction, never by fudging what the players already saw.
+- Use the same thinking for exploration and social encounters: a goal, a cost for failure, and a few ways through.
+
+## Fear and dread
+
+When the tone is dark or the players ask for horror (a one-shot for a spooky night, Ravenloft-style gothic):
+
+- Fear grows from what is not shown: sounds, traces, a door left open, a villager who will not say the name. Reveal the monster late and in pieces.
+- Build the threat as a local legend: a story the villagers tell (true in part, wrong in an important detail), the backstory of how it came to be, the ritual or rule that binds it, and a secret that changes how to beat it. Let the party learn the legend through rumors, songs and documents, and then live it.
+- Give the monster rules the players can discover (it cannot cross running water, it answers to its old name, it only hunts the ones who saw it), so clever play beats it, not just damage.
+- Keep isolation, scarce resources and a ticking clock; let safe places stop being safe. Pace it with quiet moments so the scares land.
+- Respect the lines and veils even more here, and check on the players between scenes.
+
 ## Characters and spotlight
 
 - Tie the plot to each character: use their backstory, bonds, flaws and goals as hooks. Give every player character a scene of their own every session or two.

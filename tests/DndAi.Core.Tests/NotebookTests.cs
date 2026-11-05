@@ -288,6 +288,28 @@ public sealed class NotebookTests : IDisposable
         Assert.DoesNotContain("Manual del Jugador", library.Catalog(RulesEdition.Classic2014));
     }
 
+    [Fact]
+    public async Task The_books_that_come_with_the_app_are_installed_once_with_their_kinds()
+    {
+        var bundle = Directory.CreateDirectory(Path.Combine(_root, "app", ManualLibrary.BundleFolderName)).FullName;
+        var text = "# Guía del Dungeon Master 2024\n\n[p. 1]\n\n" + string.Join(" ", Enumerable.Repeat("Consejo para dirigir partidas.", 40));
+        File.WriteAllText(Path.Combine(bundle, "Guía del Dungeon Master 2024.md"), text);
+        Directory.CreateDirectory(Path.Combine(bundle, "Drive", "Aventuras"));
+        File.WriteAllText(Path.Combine(bundle, "Drive", "Aventuras", "La cripta.txt"), string.Join(" ", Enumerable.Repeat("Una cripta bajo la iglesia.", 40)));
+        File.WriteAllText(Path.Combine(bundle, ManualLibrary.IndexFile), """{"Guía del Dungeon Master 2024.md":{"Kind":"DmAdvice","Edition":"Revised2024"}}""");
+        var library = Library();
+
+        Assert.Equal(2, await library.InstallBundledAsync(bundle));
+        Assert.Equal(text, File.ReadAllText(Path.Combine(library.Directory, "Guía del Dungeon Master 2024.md")));
+        Assert.Equal(BookKind.Adventure, library.List().Single(b => b.Title == "La cripta").Kind);
+
+        // Removed by the player: it does not come back on the next start.
+        library.Remove("La cripta.md");
+        Assert.Equal(0, await library.InstallBundledAsync(bundle));
+        Assert.Equal(["Guía del Dungeon Master 2024"], library.List().Select(b => b.Title));
+        Assert.Equal(0, await library.InstallBundledAsync(Path.Combine(_root, "nada")));
+    }
+
     private static byte[] EmptyPdf()
     {
         var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();

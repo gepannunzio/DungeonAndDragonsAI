@@ -179,6 +179,80 @@ public sealed class ManualLibrary
         return List().First(m => m.FileName == fileName);
     }
 
+    /// <summary>The folder next to the app's executable whose books are installed on start.</summary>
+    public const string BundleFolderName = "biblioteca";
+
+    /// <summary>The bundled books already installed once (a book the player removes later does not come back).</summary>
+    public const string InstalledFile = "instalados.txt";
+
+    /// <summary>
+    /// Installs the books that came with the app: every PDF, .md and .txt in <paramref name="bundleFolder"/> and its subfolders
+    /// (already converted books, or a downloaded Drive folder dropped there) that was not installed before. A
+    /// <c>biblioteca.json</c> in the bundle gives the kind and edition of its books. Runs on start; a book that fails is
+    /// skipped and not tried again. Returns how many books were added.
+    /// </summary>
+    public async Task<int> InstallBundledAsync(string bundleFolder, CancellationToken cancellationToken = default)
+    {
+        var files = FilesIn(bundleFolder);
+        if (files.Count == 0)
+            return 0;
+        var installed = LoadInstalled();
+        var bundleIndex = LoadIndexAt(bundleFolder);
+        var added = 0;
+        foreach (var file in files)
+        {
+            var key = Path.GetRelativePath(bundleFolder, file).Replace('\\', '/');
+            if (installed.Contains(key))
+                continue;
+            try
+            {
+                if (!Has(file))
+                {
+                    var folder = Path.GetRelativePath(bundleFolder, Path.GetDirectoryName(file) ?? bundleFolder);
+                    var book = await ImportAsync(file, null, cancellationToken, folder == "." ? null : folder);
+                    if (bundleIndex.TryGetValue(book.FileName, out var entry))
+                        SetEntry(book.FileName, entry);
+                    added++;
+                }
+            }
+            catch (ManualImportException)
+            {
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                continue;
+            }
+            installed.Add(key);
+            SaveInstalled(installed);
+        }
+        return added;
+    }
+
+    private HashSet<string> LoadInstalled()
+    {
+        var path = Path.Combine(Directory, InstalledFile);
+        try
+        {
+            return File.Exists(path)
+                ? File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private void SaveInstalled(HashSet<string> installed)
+    {
+        System.IO.Directory.CreateDirectory(Directory);
+        File.WriteAllLines(Path.Combine(Directory, InstalledFile), installed.Order(StringComparer.OrdinalIgnoreCase));
+    }
+
     /// <summary>The books in a folder and its subfolders (a downloaded Drive folder, say), in a stable order.</summary>
     public static IReadOnlyList<string> FilesIn(string folder) =>
         System.IO.Directory.Exists(folder)
@@ -249,11 +323,13 @@ public sealed class ManualLibrary
 
     private sealed record BookEntry(BookKind Kind, BookEdition Edition);
 
-    private Dictionary<string, BookEntry> LoadIndex()
+    private Dictionary<string, BookEntry> LoadIndex() => LoadIndexAt(Directory);
+
+    private static Dictionary<string, BookEntry> LoadIndexAt(string directory)
     {
         try
         {
-            var path = Path.Combine(Directory, IndexFile);
+            var path = Path.Combine(directory, IndexFile);
             return File.Exists(path)
                 ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, BookEntry>>(File.ReadAllText(path), IndexJson) ?? []
                 : [];

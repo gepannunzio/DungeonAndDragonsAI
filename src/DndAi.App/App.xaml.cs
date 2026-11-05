@@ -53,12 +53,29 @@ public partial class App : Application
 
         // Playing from afar: the room server (relay/) the app publishes to the host's Cloudflare account on the first start,
         // or one deployed by hand, set in Configuración.
+        // The books that came with the app (a "biblioteca" folder next to DndAi.exe) are installed in the library once.
+        var manuals = new ManualLibrary(rules.Manuals, WindowsScannedPdfReader.TryCreate());
+        _ = InstallBundledBooksAsync(manuals);
+
         var viewModel = new MainViewModel(store, campaigns, settings, keys, dmFactory, dmFactory, applyAppearance: ThemeManager.Apply, speaker: speaker,
             images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null,
-            manuals: new ManualLibrary(rules.Manuals, WindowsScannedPdfReader.TryCreate()), notebooks: notebooks, ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
+            manuals: manuals, notebooks: notebooks, ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         await viewModel.InitializeAsync();
+    }
+
+    private static async Task InstallBundledBooksAsync(ManualLibrary manuals)
+    {
+        try
+        {
+            var bundle = Path.Combine(AppContext.BaseDirectory, ManualLibrary.BundleFolderName);
+            await Task.Run(() => manuals.InstallBundledAsync(bundle));
+        }
+        catch (Exception)
+        {
+            // A book that cannot be installed now is not worth stopping the app; Configuración → Biblioteca imports it by hand.
+        }
     }
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
