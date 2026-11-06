@@ -29,6 +29,15 @@ public sealed record SheetAttack(string Name, string Notes, SheetRoll Hit, Sheet
 
 public sealed record SheetValue(string Label, string Value);
 
+/// <summary>A magic item as the sheet shows it: name, "Objeto maravilloso · Raro · sintonizado", and what it does.</summary>
+public sealed record SheetMagicItem(string Name, string Detail, string Description)
+{
+    public bool HasDescription => Description.Length > 0;
+
+    /// <summary>Name, detail and description in one text, for the lobby page.</summary>
+    public string Text => string.Join("\n", new[] { Name, Detail, Description }.Where(t => t.Length > 0));
+}
+
 /// <summary>
 /// A party member's sheet, laid out like the paper one, with a roll on every number. Players only read and roll from it;
 /// what changes in play (hit points, coins, items...) comes from the DM through <see cref="Update"/>.
@@ -196,6 +205,16 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
     public IReadOnlyList<string> Spells => SrdSpells.SheetLines(Character);
 
     public bool HasSpells => Character.Spells.Count > 0;
+
+    public IReadOnlyList<SheetMagicItem> MagicItems => Character.MagicItems
+        .Select(i => new SheetMagicItem(i.Name, i.Detail(), i.Description.Trim())).ToList();
+
+    public bool HasMagicItems => Character.MagicItems.Count > 0;
+
+    /// <summary>"Sintonizados: 2 de 3", when an item needs attunement.</summary>
+    public string? AttunementText => Character.MagicItems.Any(i => i.RequiresAttunement)
+        ? $"Sintonizados: {Character.MagicItems.Count(i => i.Attuned)} de {MagicItem.MaxAttuned}"
+        : null;
 
     public IReadOnlyList<SheetValue> Coins =>
     [

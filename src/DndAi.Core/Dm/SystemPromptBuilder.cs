@@ -215,6 +215,10 @@ public static class SystemPromptBuilder
             sb.AppendLine($"- Equipment: {c.Equipment.Trim()}");
         if (c.Spells.Count > 0)
             sb.AppendLine($"- Spells: {SrdSpells.DmText(c.Spells)}");
+        if (c.MagicItems.Count > 0)
+            sb.AppendLine($"- Magic items: {string.Join("; ", c.MagicItems.Select(i => i.DmText()))}");
+        if (c.AttackEdits.Count > 0)
+            sb.AppendLine($"- Attacks: {Weapons.DmText(c)}");
         if (!string.IsNullOrWhiteSpace(c.Alignment))
             sb.AppendLine($"- Alignment: {c.Alignment}");
         if (!string.IsNullOrWhiteSpace(c.Features))

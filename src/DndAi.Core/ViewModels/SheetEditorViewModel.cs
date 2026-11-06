@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
+using DndAi.Core.Dice;
 
 namespace DndAi.Core.ViewModels;
 
@@ -15,6 +16,92 @@ public sealed partial class SkillToggle(string id, string name, bool isChecked) 
 
     [ObservableProperty]
     private bool _isChecked = isChecked;
+}
+
+/// <summary>A magic item being typed on the sheet.</summary>
+public sealed partial class MagicItemRow : ObservableObject
+{
+    public IReadOnlyList<MagicItems.RarityInfo> RarityOptions => MagicItems.Rarities;
+
+    [ObservableProperty]
+    private string _name = "";
+
+    [ObservableProperty]
+    private string _kind = "";
+
+    [ObservableProperty]
+    private MagicItems.RarityInfo _rarity = MagicItems.Rarities[0];
+
+    [ObservableProperty]
+    private bool _requiresAttunement;
+
+    [ObservableProperty]
+    private bool _attuned;
+
+    [ObservableProperty]
+    private string _description = "";
+
+    partial void OnRequiresAttunementChanged(bool value)
+    {
+        if (!value)
+            Attuned = false;
+    }
+
+    partial void OnAttunedChanged(bool value)
+    {
+        if (value)
+            RequiresAttunement = true;
+    }
+
+    public static MagicItemRow From(MagicItem item) => new()
+    {
+        Name = item.Name,
+        Kind = item.Kind,
+        Rarity = MagicItems.Rarities.FirstOrDefault(r => r.Id == item.Rarity) ?? MagicItems.Rarities[0],
+        RequiresAttunement = item.RequiresAttunement,
+        Attuned = item.Attuned,
+        Description = item.Description,
+    };
+
+    public MagicItem ToItem() => new()
+    {
+        Name = Name.Trim(),
+        Kind = Kind.Trim(),
+        Rarity = Rarity.Id,
+        RequiresAttunement = RequiresAttunement,
+        Attuned = RequiresAttunement && Attuned,
+        Description = Description.Replace("\r\n", "\n").Trim(),
+    };
+}
+
+/// <summary>
+/// A row of the attacks table being typed: a weapon from the equipment (<see cref="Of"/> names it) or one added by hand. The
+/// attack and damage are before the magic bonus, which the sheet adds to both.
+/// </summary>
+public sealed partial class AttackRow : ObservableObject
+{
+    /// <summary>The equipment's weapon this row is; null for a row added by hand.</summary>
+    public string? Of { get; init; }
+
+    public bool IsFromEquipment => Of is not null;
+
+    [ObservableProperty]
+    private string _name = "";
+
+    [ObservableProperty]
+    private int _magicBonus;
+
+    [ObservableProperty]
+    private int _attackBonus;
+
+    [ObservableProperty]
+    private string _damage = "";
+
+    [ObservableProperty]
+    private string _damageType = "";
+
+    [ObservableProperty]
+    private string _notes = "";
 }
 
 /// <summary>
@@ -49,6 +136,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             _edition = value;
             OnPropertyChanged(nameof(RaceOptions));
             SelectedRace = RaceOptions.FirstOrDefault(r => r.Id == _character?.Race);
+            OnPropertyChanged(nameof(SrdMagicItems));
         }
     }
 
@@ -178,6 +266,66 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [ObservableProperty]
     private string _backstory = "";
 
+    /// <summary>The magic items as typed; the whole list goes in the change when it differs.</summary>
+    public ObservableCollection<MagicItemRow> MagicItemRows { get; } = [];
+
+    /// <summary>The attacks table as typed: the equipment's weapons (taking one out hides it) and rows added by hand.</summary>
+    public ObservableCollection<AttackRow> AttackRows { get; } = [];
+
+    /// <summary>What is typed to look for a magic item in the SRD (Spanish or English).</summary>
+    [ObservableProperty]
+    private string _magicItemSearch = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddSrdMagicItemCommand))]
+    private MagicItems.SrdItem? _selectedSrdMagicItem;
+
+    /// <summary>The SRD items of the campaign's edition that match the search.</summary>
+    public IReadOnlyList<MagicItems.SrdItem> SrdMagicItems => MagicItems.Search(Edition, MagicItemSearch, string.IsNullOrWhiteSpace(MagicItemSearch) ? 1000 : 60);
+
+    partial void OnMagicItemSearchChanged(string value)
+    {
+        OnPropertyChanged(nameof(SrdMagicItems));
+        SelectedSrdMagicItem = SrdMagicItems.FirstOrDefault();
+    }
+
+    private bool CanAddSrdMagicItem() => SelectedSrdMagicItem is not null;
+
+    [RelayCommand(CanExecute = nameof(CanAddSrdMagicItem))]
+    private void AddSrdMagicItem()
+    {
+        if (SelectedSrdMagicItem is { } item)
+            MagicItemRows.Add(MagicItemRow.From(item.ToItem()));
+    }
+
+    [RelayCommand]
+    private void AddMagicItem() => MagicItemRows.Add(new MagicItemRow());
+
+    [RelayCommand]
+    private void RemoveMagicItem(MagicItemRow? row)
+    {
+        if (row is not null)
+            MagicItemRows.Remove(row);
+    }
+
+    [RelayCommand]
+    private void AddAttack() => AttackRows.Add(new AttackRow { Damage = "1d4" });
+
+    [RelayCommand]
+    private void RemoveAttack(AttackRow? row)
+    {
+        if (row is not null)
+            AttackRows.Remove(row);
+    }
+
+    /// <summary>Back to the attacks the equipment gives, with no changes by hand.</summary>
+    [RelayCommand]
+    private void ResetAttacks()
+    {
+        if (_character is { } c)
+            FillAttacks(c with { AttackEdits = [] });
+    }
+
     [ObservableProperty]
     private string _addItem = "";
 
@@ -273,12 +421,110 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         Bonds = c?.Bonds ?? "";
         Flaws = c?.Flaws ?? "";
         Backstory = c?.Backstory ?? "";
+        MagicItemRows.Clear();
+        foreach (var item in c?.MagicItems ?? [])
+            MagicItemRows.Add(MagicItemRow.From(item));
+        MagicItemSearch = "";
+        if (c is not null)
+            FillAttacks(c);
+        else
+            AttackRows.Clear();
         AddItem = "";
         RemoveItem = null;
         OnPropertyChanged(nameof(HasCharacter));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(MaxHitPointsText));
         OnPropertyChanged(nameof(Items));
+    }
+
+    /// <summary>The attack rows as the sheet has them now: each weapon's numbers before its magic bonus, then the rows added by hand.</summary>
+    private void FillAttacks(Character c)
+    {
+        AttackRows.Clear();
+        foreach (var weapon in Weapons.WeaponAttacks(c))
+        {
+            var edit = c.AttackEdits.FirstOrDefault(e => string.Equals(e.Of, weapon.Name, StringComparison.OrdinalIgnoreCase));
+            if (edit?.Hidden == true)
+                continue;
+            AttackRows.Add(Row(weapon, edit, weapon.Name));
+        }
+        foreach (var edit in c.AttackEdits.Where(e => e.Of is null && !e.Hidden))
+            AttackRows.Add(Row(Weapons.BaseFor(c, edit.Name), edit, null));
+
+        static AttackRow Row(Attack basis, AttackEdit? edit, string? of) => new()
+        {
+            Of = of,
+            Name = edit?.Name is { Length: > 0 } n ? n : basis.Name,
+            MagicBonus = edit?.MagicBonus ?? 0,
+            AttackBonus = edit?.AttackBonus ?? basis.AttackBonus,
+            Damage = edit?.Damage ?? CharacterSheetViewModel.Written(basis.Damage),
+            DamageType = edit?.DamageType ?? basis.DamageType,
+            Notes = edit?.Notes ?? basis.Notes,
+        };
+    }
+
+    /// <summary>
+    /// The hand-made changes the attack rows mean: a weapon row only keeps what differs from what the sheet works out (so the
+    /// rest still follows the character), a weapon taken out is hidden, and a row added by hand keeps everything.
+    /// </summary>
+    private List<AttackEdit> BuildAttackEdits(Character c)
+    {
+        var edits = new List<AttackEdit>();
+        foreach (var weapon in Weapons.WeaponAttacks(c))
+        {
+            var row = AttackRows.FirstOrDefault(r => string.Equals(r.Of, weapon.Name, StringComparison.OrdinalIgnoreCase));
+            if (row is null)
+            {
+                edits.Add(new AttackEdit { Of = weapon.Name, Name = weapon.Name, Hidden = true });
+                continue;
+            }
+            var damage = DiceExpression.TryParse(row.Damage, out var dice) ? dice : null;
+            var edit = new AttackEdit
+            {
+                Of = weapon.Name,
+                Name = row.Name.Trim() is { Length: > 0 } name && name != weapon.Name ? name : weapon.Name,
+                MagicBonus = row.MagicBonus,
+                AttackBonus = row.AttackBonus == weapon.AttackBonus ? null : row.AttackBonus,
+                Damage = damage is null || damage == weapon.Damage ? null : CharacterSheetViewModel.Written(damage),
+                DamageType = row.DamageType.Trim() == weapon.DamageType ? null : row.DamageType.Trim(),
+                Notes = row.Notes.Trim() == weapon.Notes ? null : row.Notes.Trim(),
+            };
+            if (edit != new AttackEdit { Of = weapon.Name, Name = weapon.Name })
+                edits.Add(edit);
+        }
+        foreach (var row in AttackRows.Where(r => r.Of is null && r.Name.Trim().Length > 0))
+        {
+            edits.Add(new AttackEdit
+            {
+                Name = row.Name.Trim(),
+                MagicBonus = row.MagicBonus,
+                AttackBonus = row.AttackBonus,
+                Damage = DiceExpression.TryParse(row.Damage, out var dice) ? CharacterSheetViewModel.Written(dice) : null,
+                DamageType = row.DamageType.Trim(),
+                Notes = row.Notes.Trim(),
+            });
+        }
+        return edits;
+    }
+
+    /// <summary>Why the magic items or attacks typed cannot go as they are; null when they can.</summary>
+    private string? CheckRows()
+    {
+        if (MagicItemRows.Any(r => r.Name.Trim().Length == 0))
+            return "Hay un objeto mágico sin nombre.";
+        if (MagicItemRows.FirstOrDefault(r => r.Name.Trim().Length > MagicItem.MaxName) is { } longName)
+            return $"El nombre de «{longName.Name.Trim()[..20]}…» es demasiado largo (máximo {MagicItem.MaxName} caracteres).";
+        if (MagicItemRows.FirstOrDefault(r => r.Description.Trim().Length > MagicItem.MaxDescription) is { } longText)
+            return $"La descripción de «{longText.Name.Trim()}» es demasiado larga (máximo {MagicItem.MaxDescription} caracteres).";
+        if (MagicItemRows.Count(r => r.RequiresAttunement && r.Attuned) > MagicItem.MaxAttuned)
+            return $"Un personaje se sintoniza con {MagicItem.MaxAttuned} objetos como mucho.";
+        if (AttackRows.Any(r => r.Name.Trim().Length == 0))
+            return "Hay un ataque sin nombre.";
+        if (AttackRows.FirstOrDefault(r => !DiceExpression.TryParse(r.Damage, out var d) || d.KeepHighest is not null) is { } badDamage)
+            return $"No entiendo el daño de «{badDamage.Name.Trim()}»: escribilo como 1d8+3.";
+        if (AttackRows.Count(r => r.Of is null) > AttackEdit.MaxEdits)
+            return $"Podés agregar hasta {AttackEdit.MaxEdits} ataques a mano.";
+        return null;
     }
 
     /// <summary>The change typed so far, with only what differs from the sheet; null when nothing does.</summary>
@@ -292,6 +538,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         var abilities = new AbilityScores(Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma);
         var skills = Skills.Where(s => s.IsChecked).Select(s => s.Id).ToList();
         var spells = SpellsText.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var magicItems = MagicItemRows.Where(r => r.Name.Trim().Length > 0).Select(r => r.ToItem()).ToList();
+        var attackEdits = BuildAttackEdits(c);
         var spellsChanged = !spells.Select(n => SrdSpells.Find(n)?.Name ?? n).SequenceEqual(c.Spells.Select(n => SrdSpells.Find(n)?.Name ?? n), StringComparer.OrdinalIgnoreCase);
         var change = new SheetChange(c.Name)
         {
@@ -328,6 +576,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             Bonds = Text(Bonds, c.Bonds),
             Flaws = Text(Flaws, c.Flaws),
             Backstory = Text(Backstory, c.Backstory),
+            MagicItems = magicItems.SequenceEqual(c.MagicItems) ? null : magicItems,
+            AttackEdits = attackEdits.SequenceEqual(c.AttackEdits) ? null : attackEdits,
         };
         return SheetChange.Describe(c, change.ApplyTo(c)).Length == 0 ? null : change;
     }
@@ -340,6 +590,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         if (AddItem.Trim().Length > MaxItemLength)
         {
             Status = $"El objeto es demasiado largo (máximo {MaxItemLength} caracteres).";
+            return;
+        }
+        if (CheckRows() is { } problem)
+        {
+            Status = problem;
             return;
         }
         if (Build() is not { } change)

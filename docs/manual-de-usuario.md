@@ -1,0 +1,416 @@
+# Manual de usuario
+
+Cómo usar **D&D con Claude**, la app de Windows para jugar Dungeons & Dragons 5e con Claude como Dungeon Master, o para dirigir vos con Claude como asistente.
+
+> Este manual se actualiza con cada cambio de una función de la app. Si algo de lo que ves en la app no está acá, o está distinto, avisá: es un error del manual.
+
+## Contenido
+
+1. [Antes de empezar](#1-antes-de-empezar)
+2. [La pantalla principal](#2-la-pantalla-principal)
+3. [Crear una campaña](#3-crear-una-campaña)
+4. [Armar personajes](#4-armar-personajes)
+5. [Jugar con Claude como DM](#5-jugar-con-claude-como-dm)
+6. [La hoja de personaje](#6-la-hoja-de-personaje)
+7. [Dados](#7-dados)
+8. [Tablero de combate](#8-tablero-de-combate)
+9. [Voz del DM](#9-voz-del-dm)
+10. [Imágenes](#10-imágenes)
+11. [Música de ambiente](#11-música-de-ambiente)
+12. [Reglas 5e y 5.5e, y tus manuales](#12-reglas-5e-y-55e-y-tus-manuales)
+13. [Jugar con otros](#13-jugar-con-otros)
+14. [Dirigir vos (DM humano)](#14-dirigir-vos-dm-humano)
+15. [Configuración](#15-configuración)
+16. [Qué no hace el DM](#16-qué-no-hace-el-dm)
+17. [Dónde guarda las cosas la app](#17-dónde-guarda-las-cosas-la-app)
+18. [Problemas frecuentes](#18-problemas-frecuentes)
+
+---
+
+## 1. Antes de empezar
+
+**Qué necesitás**
+
+- Windows 10 u 11 de 64 bits. No hace falta instalar .NET: `DndAi.exe` trae todo.
+- Para que Claude dirija o te asista, una de estas dos cosas:
+  - **Claude Code** con tu cuenta de Claude (Pro o Max). Es la opción por defecto y no cuesta nada aparte de tu plan. Instalalo desde [claude.com/claude-code](https://claude.com/claude-code), abrí una terminal, ejecutá `claude` una vez e iniciá sesión. La app lo encuentra sola; si no, indicá la ruta de `claude.exe` en **Configuración → Dungeon Master**.
+  - Una **API key de Anthropic** (se paga por uso). Se carga en **Configuración → Dungeon Master** y se guarda cifrada con tu usuario de Windows.
+- Opcional: una placa de video con 6 GB o más para las imágenes.
+
+Los que **se unen a tu mesa** no necesitan Claude, ni cuenta, ni configurar nada.
+
+**Dónde conseguir la app**
+
+En la pestaña **Actions** del repositorio, abrí la última corrida verde del workflow **CI** y bajá el artifact `DndAi-win-x64`. Adentro está `DndAi.exe`.
+
+---
+
+## 2. La pantalla principal
+
+- **Barra lateral**: la lista de campañas, **+ Nueva campaña**, **Unirse a una partida**, **Abrir sala online** y **Configuración**. El botón **‹** (o Ctrl+B) oculta la lista.
+- **Menú de cada campaña**: clic derecho o el botón **⋯**.
+  - **Abrir**.
+  - **Renombrar** (también F2): cambia solo el nombre que ves en la lista. La partida y el DM siguen igual.
+  - **Borrar** (también Supr).
+- La primera vez que abrís la app sin servidor de salas, te ofrece **Jugar online con tus amigos** (ver [A distancia](#132-a-distancia-cada-uno-con-su-app)). Si tocás **Ahora no**, no te lo vuelve a preguntar.
+
+---
+
+## 3. Crear una campaña
+
+Tocá **+ Nueva campaña**. El formulario tiene dos pasos: la campaña y el grupo.
+
+**Paso 1: la campaña**
+
+| Campo | Qué hace |
+|---|---|
+| Nombre | El nombre de la campaña. |
+| Idea o premisa | Opcional. Si la dejás vacía, el DM inventa un gancho que vaya con el tono. |
+| Duración | Una sesión (one-shot), corta (3 a 5 sesiones), media (6 a 12) o larga. El DM arma un arco a esa medida. |
+| Tono | Oscuro, heroico o liviano. |
+| Dificultad | Fácil, normal, difícil o mortal. |
+| Personajes en el grupo | Cuántos personajes tiene el grupo (en la sala online, "Personajes de esta PC"; con DM humano, "Personajes de los jugadores", que puede ser 0). |
+| Nivel inicial | Los personajes se arman con todo lo de ese nivel. |
+| Reglas | **D&D 5.5e (2024)**, la opción por defecto, o **D&D 5e (2014)**. Queda fija. Ver [Reglas](#12-reglas-5e-y-55e-y-tus-manuales). |
+| ¿Quién dirige? | **Claude** o **Yo soy el DM (Claude me asiste)**. Queda fijo. Ver [Dirigir vos](#14-dirigir-vos-dm-humano). |
+
+El motor del DM (Claude Code o API) y el modelo salen de **Configuración** y también quedan fijos en la campaña al crearla.
+
+**Preferencias y plan** (opcional)
+
+- **Ajustar preferencias**: ambientación, cuánto combate, exploración e interacción social, estructura, magia, muerte de personajes, largo de las respuestas, temas que sí, líneas y velos, inspiraciones y lo que el DM debe saber de los jugadores.
+- **Que Claude arme el plan de la campaña** (tildado de entrada): al tocar **Crear**, Claude escribe el estado inicial, el arco con sus capítulos, el mundo con sus facciones y los PNJs, con ideas de tu biblioteca. Tarda uno o dos minutos. Si falla, el formulario queda abierto con el error; podés destildarlo y crear igual.
+
+**Paso 2: el grupo**
+
+- En cada personaje elegís quién lo maneja: vos, o el DM como **compañero** del grupo.
+- Cada personaje lo armás a mano o se lo pedís a Claude (ver [Armar personajes](#4-armar-personajes)).
+- **Crear y empezar** arranca la campaña. El DM conoce las hojas desde el primer mensaje.
+
+---
+
+## 4. Armar personajes
+
+La hoja se arma en diez pasos, con la hoja de papel llenándose al costado.
+
+1. **Idea**: nombre y la idea en una frase. Desde acá podés pedirle a Claude que arme todo con esa idea.
+2. **Raza** (5e) o **Especie** (5.5e).
+3. **Clase**. Si el nivel inicial ya llega a la subclase, la elegís acá: la del SRD (trae sus rasgos), otra del Manual del Jugador de la lista (solo el nombre y una línea; sus reglas las aplica el DM) o una que escribas.
+4. **Atributos**: tirá los dados como en la mesa o usá el arreglo estándar. Las **mejoras de característica** de los niveles altos se muestran aparte; la app las reparte en lo que más usa la clase y las movés con «−» y «+».
+5. **Trasfondo**. En 5.5e elegís uno de la lista o escribís el tuyo: la app marca sus dos habilidades, suma la dote de origen y te deja repartir **+2/+1** o **+1/+1/+1** en "Bonos del trasfondo".
+6. **Habilidades**: las competencias de tu clase.
+7. **Equipo**: el equipo inicial de tu clase, con el arma que quieras cuando dice «un arma marcial». La **CA** se calcula sola con la armadura, el escudo y tu Destreza (o la defensa sin armadura del bárbaro y el monje). Si escribís otro número, queda hasta que tocás **Recalcular**.
+8. **Conjuros**: trucos y conjuros de la lista del SRD de tu clase, hasta el nivel que alcanzás y en la cantidad que te toca. Los nombres están en castellano y en inglés.
+9. **Personalidad**: rasgos, ideales, vínculos y defectos.
+10. **Revisar**: corregí lo que quieras antes de empezar.
+
+**Sugerir equipo y conjuros con Claude** arma las dos cosas según tu idea, tu trasfondo y tu historia. En la sala online lo hace el Claude del anfitrión.
+
+Si la campaña empieza en un nivel mayor que 1, cada personaje (a mano o hecho por Claude) arranca con los puntos de golpe, los rasgos de clase, los espacios de conjuro, la experiencia y las mejoras de ese nivel.
+
+---
+
+## 5. Jugar con Claude como DM
+
+- Escribí lo que hace tu personaje y tocá **Enviar**. Enter envía, Shift+Enter agrega una línea.
+- El DM narra, hace hablar a los PNJ, te pide tiradas y aplica las reglas. Habla en tu idioma; en castellano, rioplatense.
+- Cada tirada que hacés se agrega al mensaje que estás escribiendo, para que la mandes junto con lo que hace tu personaje.
+- Los compañeros del grupo los juega el DM: deciden, hablan y tiran solos.
+- Si un turno falla (por ejemplo, llegaste al límite de tu plan), la conversación queda como estaba y podés **Reintentar**.
+- Todo se guarda solo. Al volver a abrir la campaña está todo lo que pasó.
+
+**Notas del DM (cosas escritas)**: cuando tu personaje recibe o encuentra algo escrito (una carta, una inscripción, un acertijo), el DM te lo entrega y queda guardado en la pestaña **Historia** de tu hoja para releerlo. Si se lo da a otro jugador, solo lo lee él.
+
+---
+
+## 6. La hoja de personaje
+
+En el chat, **Hoja completa** abre la hoja de papel. Tiene tres pestañas:
+
+- **Hoja**: atributos, salvaciones, habilidades, ataques con sus tiradas, CA, velocidad, puntos de vida, dados de golpe, salvaciones de muerte, inspiración, monedas, equipo, conjuros (con tu CD y tu bonificador de ataque), rasgos y retrato.
+- **Historia**: la historia y la personalidad del personaje, y las notas que te dio el DM.
+- **Notas**: tus notas de la campaña, con la letra del chat. Se guardan solas un segundo después de que dejás de escribir. Quedan en tu PC y **el DM no las lee**.
+
+**Tocá cualquier número para tirarlo.**
+
+**La hoja la lleva el DM.** Cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten. Vos no podés editarla, y pedirle "dame 100 de oro" no sirve: tiene que pasar en la partida. (En una mesa con DM humano es distinto: ver [Hojas](#143-hojas).)
+
+**Zoom**: arriba a la derecha (**−**, **100%**, **+**), o con Ctrl + ruedita, o Ctrl + «+», «−» y «0». En 100% la hoja ocupa el ancho de la ventana, y la app recuerda el zoom.
+
+---
+
+## 7. Dados
+
+- **Desde la hoja**: tocás un número (una habilidad, una salvación, un ataque) y se tira.
+- **Bandeja de dados**: elegís dados y modificador, y ves el dado rodar.
+- **Dados reales**: podés cargar el resultado de tus propios dados.
+
+La tirada aparece en tu mensaje como `🎲 Sigilo: d20+3 = 15 (12+3)` y el DM la acepta tal cual. En una mesa con otros, las tiradas las hace la PC del anfitrión y no se pueden escribir a mano.
+
+---
+
+## 8. Tablero de combate
+
+Cuando empieza un combate, el DM arma un mapa arriba del chat: terreno (paredes, terreno difícil, agua, puertas, peligros), fichas, puntos de vida, condiciones, ronda y orden de iniciativa.
+
+- **Arrastrá tu ficha** para moverte. El movimiento se agrega a tu mensaje (`🗺 Bram: B3 → E5 (15 pies)`) y el DM lo aplica con las reglas (velocidad, terreno difícil, ataques de oportunidad).
+- Mientras el DM espera una tirada tuya, no podés mover.
+- Cuando termina el combate, el tablero desaparece.
+
+Solo las campañas creadas desde que existe el tablero lo usan.
+
+---
+
+## 9. Voz del DM
+
+El DM lee cada respuesta en voz alta, en tu PC, gratis y sin internet.
+
+- **Voces «natural»** (Supertonic 3): suenan mucho más humanas. La primera vez baja el modelo (unos 130 MB, una sola vez).
+- **Voces «básica»** (Piper): más livianas y robóticas. La primera vez baja el motor y la voz (entre 80 y 130 MB).
+- Los dados, números y siglas se leen en palabras ("1d20+5" es "un dado de veinte más cinco", "CA" es "clase de armadura").
+- En el chat: **■ Callar** corta la voz, **🔊 Escuchar** relee una respuesta.
+- En **Configuración → Voz y música** elegís la voz y la velocidad, la probás o la apagás.
+
+Solo se leen las respuestas nuevas, nunca las de antes al abrir la campaña.
+
+---
+
+## 10. Imágenes
+
+El DM pone una imagen debajo de su respuesta cuando llegan a un lugar importante, presenta a alguien o pasa algo dramático. También podés pedirle que te muestre un lugar o un personaje.
+
+- Al principio cada imagen tiene un botón **🖼 Dibujar**. La primera vez baja el motor y el modelo (unos 8 GB, una sola vez).
+- En **Configuración → Imágenes** elegís tu placa (NVIDIA u otra), probás una imagen y podés hacer que se dibujen solas.
+- Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos.
+- **Retratos**: al empezar, el DM le da un retrato a cada personaje del grupo. Aparece en la hoja (con **🖼** para dibujarlo), y las escenas donde está ese personaje lo usan de referencia para que salga igual.
+- Tocá una imagen para abrirla en grande.
+
+Las imágenes se dibujan en tu PC (stable-diffusion.cpp con FLUX.2 klein); Claude solo escribe la descripción.
+
+---
+
+## 11. Música de ambiente
+
+El DM marca el clima de cada escena (taberna, ciudad, viaje, mazmorra, misterio, combate, jefe final, tristeza, calma, victoria o silencio) y la app pone música libre que va con eso, en loop.
+
+Arriba de la caja de texto está la barra de música: el clima (**🎵 Taberna**), el tema y su autor, **⏭** para otro tema del mismo clima, **Silenciar música**, el volumen y **Buscar en YouTube**, que abre una búsqueda para ese clima si preferís poner la tuya.
+
+Cada tema se baja la primera vez que suena (entre 1 y 10 MB). En **Configuración → Voz y música** la apagás o cambiás el volumen. Los que se unen a tu mesa escuchan la misma música en su app; en el navegador ven el clima y el link de YouTube.
+
+---
+
+## Cuaderno de campaña
+
+Cada campaña tiene su cuaderno: **Estado**, **Arco y plan**, **Mundo y facciones**, **PNJs**, **Sesiones** y **Preferencias**. El botón **Cuaderno** (en el chat o en tu mesa de DM) lo abre.
+
+- En una campaña con Claude, el plan, el mundo y los PNJs están tapados para no spoilearte (**Leer igual** los muestra). El DM los escribe y actualiza solo, y suma una entrada a **Sesiones** cuando cierra una escena importante. Las campañas viejas empiezan con el cuaderno vacío y el DM lo completa en su próxima respuesta.
+- Si dirigís vos, escribís cada página (se guarda al cambiar de página o con **Guardar**) y el asistente la lee cuando le preguntás.
+- Debajo están las **skills del DM**: la persona, las guías y la configuración fijas de la campaña, y las reglas que se le mandan en cada turno. **Abrir la carpeta** muestra los archivos en `%AppData%\DndAi\cuadernos`.
+
+---
+
+## 12. Reglas 5e y 5.5e, y tus manuales
+
+Cada campaña juega con unas reglas, que elegís al crearla y quedan fijas:
+
+- **D&D 5.5e (2024)**, por defecto. La app trae el SRD 5.2, que Wizards publicó con licencia abierta.
+- **D&D 5e (2014)**. La app trae el SRD 5.1. Las campañas viejas siguen con estas.
+
+El armado de personaje sigue las reglas de la campaña: en 5.5e elegís especie (sin bonos de atributo), el trasfondo da los bonos, una dote de origen y dos habilidades, y los rasgos, conjuros preparados y equipo inicial (con su oro) son los de 2024.
+
+**Tu biblioteca**
+
+El SRD no trae todo (por ejemplo, la mayoría de las subclases). Si tenés los libros:
+
+1. Si junto a `DndAi.exe` hay una carpeta `biblioteca`, la app instala sola sus libros al abrirse (PDF, .md o .txt, también en subcarpetas), una sola vez: si después sacás uno, no vuelve.
+2. **Configuración → Biblioteca → Importar libros…** (PDF, .md o .txt) o **Importar carpeta…** (con sus subcarpetas; los que ya estaban se saltean). La app los convierte a texto en tu PC, en `%AppData%\DndAi\reglas-2024\manuales`. Un PDF escaneado se lee con el reconocimiento de texto de Windows; tarda un rato por libro y **Parar** corta la importación.
+3. Cada libro tiene un **tipo** (reglas, guía del DM, monstruos, objetos, aventura, ambientación, otro) y una **edición** (2024, 2014 o cualquiera), que la app adivina por el nombre y podés cambiar. Los de reglas valen solo para las campañas de su edición; los demás dan ideas a todas. Los consultan el DM, el asistente de la mesa y el plan de las campañas nuevas, también en las campañas que ya empezaste.
+4. **Quitar** saca un libro.
+
+Los libros no salen de tu PC, salvo los fragmentos que Claude lee.
+
+**📖 Referencias de reglas**: cuando el DM (o el asistente, al preguntarle reglas) decide algo con una regla del SRD o de tu biblioteca, debajo de la respuesta queda un **📖** tenue. Al tocarlo ves cada regla que aplicó, por qué y de qué libro y página. También lo ven los jugadores que se unieron.
+
+Las especies, trasfondos, dotes y subclases que solo están en el Manual del Jugador aparecen por nombre en la creación: sus reglas las aplica el DM con tus manuales.
+
+---
+
+## 13. Jugar con otros
+
+Hay tres formas, y en todas vos sos el **anfitrión**: Claude corre en tu PC y los demás no necesitan nada más que la app (o un navegador en tu red).
+
+Con la mesa abierta **sos un jugador más**: hablás, tirás, movés y ves la hoja solo de tu personaje. Los personajes que nadie tomó los lleva el DM como compañeros hasta que alguien los elija. Al cerrar la mesa volvés a manejar a todos los tuyos.
+
+### 13.1 En la misma red (navegador)
+
+1. En el chat de una campaña tocá **Abrir lobby**, elegí **En la misma red (LAN)** y con qué personaje jugás vos, y tocá **Abrir lobby** de nuevo.
+2. La app muestra una dirección (por ejemplo `http://192.168.0.12:5180/?c=K7QM2X`) y un código de seis letras. La primera vez, Windows puede preguntar si la app usa la red: aceptá para **redes privadas**.
+3. Los demás, en el mismo Wi-Fi, abren esa dirección en el navegador del celular o la PC, ponen su nombre y eligen personaje.
+4. Cada uno ve el chat, su hoja (con tiradas en un clic), una fila de dados, el tablero en vivo y sus propias notas (guardadas en su navegador).
+5. En el panel del lobby ves quién está y podés **Sacar** a alguien. **Cerrar lobby**, salir de la campaña o cerrar la app lo terminan. Si alguien cierra la página, vuelve a entrar con el mismo nombre y recupera su personaje.
+
+### 13.2 A distancia (cada uno con su app)
+
+La mesa pasa por un **servidor de salas** chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez y solo lo necesita el que hostea:
+
+1. Creá una cuenta gratis en Cloudflare. En la [página de tokens](https://dash.cloudflare.com/profile/api-tokens) tocá «Create Token» con la plantilla «Edit Cloudflare Workers».
+2. En la app (al primer inicio o en **Configuración → Jugar online → Publicar el servidor desde la app**) pegá el token y tocá **Publicar el servidor**. La app lo sube y guarda su dirección. El token no se guarda.
+3. En el chat de la campaña tocá **Abrir lobby**, elegí **A distancia (Online)** y tu personaje. Te da un link como `https://dndai-relay.tu-usuario.workers.dev/r/K7QM2X`: pasáselo a tus amigos.
+4. Cada amigo baja el mismo `DndAi.exe`, toca **Unirse a una partida**, pega el link, elige personaje y pone su nombre.
+
+Si a alguien se le corta, la app reconecta sola; si cierra la app, vuelve con la misma invitación y el mismo nombre. Si se corta tu conexión, **Reconectar** te da una invitación nueva. Cada vez que abrís el lobby el código cambia. El servidor solo pasa mensajes: no guarda la partida ni ve tu Claude.
+
+### 13.3 Sala online antes de la campaña
+
+Para que cada uno arme su propio personaje:
+
+1. En la barra lateral tocá **Abrir sala online** y pasá la invitación con **Copiar**. Tus amigos se unen y esperan en la sala.
+2. **Campaña nueva**: mientras completás el formulario, cada jugador arma su hoja paso a paso en su app (a mano o con el Claude de tu PC). Cuando la manda, aparece en "Tu grupo". **Crear y empezar** espera a que todos la hayan mandado. Si cambiás el nivel inicial o las reglas, las hojas vuelven a sus jugadores para ajustarlas.
+3. **Campaña guardada**: cada jugador elige uno de los personajes libres. Si no queda ninguno, arma uno nuevo al nivel del grupo; entra al grupo y el DM lo conoce con el próximo mensaje.
+4. Si hay más de un personaje que podrías jugar vos, la app te pide que elijas el tuyo entre los que nadie tomó.
+5. Al salir de una campaña la sala sigue abierta. **Cerrar sala** la termina para todos.
+
+### 13.4 Cómo se juega en la mesa
+
+- Las tiradas las hace tu PC y todos ven el dado rodar, con el nombre de quien tira. Viajan solas al DM con el próximo mensaje de quien tiró (si no tiene nada que agregar, toca Enviar).
+- Lo que escribe cada uno va al DM apenas está libre, con su nombre ("Lira (Ana): abro la puerta"). Si el DM está pensando, el mensaje espera al turno siguiente.
+- Cada uno actúa solo por su personaje, y el DM resuelve cada personaje solo con lo que dijo y tiró su jugador.
+- En combate, cada uno mueve su ficha en su turno (en la app arrastrándola, en el navegador tocando la ficha y después la casilla).
+- Tu PC revisa cada personaje que llega: nivel, puntos de vida y atributos posibles, nombres sin repetir y textos sin pedidos fuera del juego.
+
+---
+
+## 14. Dirigir vos (DM humano)
+
+Si al crear la campaña elegís **Yo soy el DM (Claude me asiste)**, vos dirigís y Claude no narra. Los jugadores entran por la [sala online](#133-sala-online-antes-de-la-campaña).
+
+1. Abrí la sala online y pasá la invitación.
+2. **+ Nueva campaña → ¿Quién dirige? → Yo soy el DM**. "Personajes de los jugadores" puede quedar en 0 si cada uno arma el suyo. En el paso de personajes ves la hoja entera que mandó cada jugador.
+
+### 14.1 Canales
+
+- **Mesa**: la lee todo el grupo.
+- **Un canal por personaje**: privado entre vos y ese jugador.
+- **🤫 Susurros**: lo que los jugadores se dicen entre ellos. Vos lo leés, pero ahí no escribís.
+
+Las pestañas con mensajes nuevos muestran cuántos. Cada jugador tiene en su app **Mesa**, **DM (privado)** y un **🤫 susurro** por cada otro jugador sentado.
+
+### 14.2 Tiradas
+
+- **Pedir una tirada**: en «Mesa», a todos; en un canal, a ese jugador. Tildá «Que la vea solo yo» para una tirada secreta. Al jugador le aparece como botón arriba de su hoja.
+- Tus dados, con **Tirada oculta** para tirar detrás de la pantalla.
+- Cada jugador elige si tira para toda la mesa o **solo al DM**.
+
+### 14.3 Hojas
+
+- Vos ves las hojas de todo el grupo.
+- **✏ Editar la hoja**: cada campo de esa misma hoja se vuelve un recuadro (clase, nivel, subclase, raza, trasfondo, experiencia, características, habilidades, CA, velocidad, PV, dados de golpe, salvaciones de muerte, monedas, equipo, conjuros, rasgos, personalidad; la historia en la pestaña **Historia**). **Guardar cambios** los aplica.
+- **Objetos mágicos**: con la hoja en edición aparece el recuadro **Objetos mágicos** (arriba del equipo). Buscá en **Buscar en el SRD** (en castellano o en inglés, como «bolsa» o «cloak»), elegilo en la lista y tocá **Agregar**: trae el nombre en castellano, el tipo, la rareza, si requiere sintonización y la descripción del SRD (en inglés; podés reescribirla). **+ Escribir uno propio** agrega uno en blanco. Tildá **Sintonizado** cuando el personaje se sintoniza (como mucho 3 a la vez); la hoja muestra «Sintonizados: 1 de 3». **✕** lo saca.
+- **Armas y ataques**: en edición, el recuadro **Ataques y conjuros** muestra cada arma con su nombre, **Mág.** (bonificador mágico, se suma al ataque y al daño), **Ataq.**, **Daño** (como «1d8+3»), **Tipo** y una línea de notas (alcance, propiedades, «+1d6 fuego»). Lo que no cambies sigue calculándose solo (si sube la Fuerza, sube el ataque). **+ Agregar ataque** suma uno a mano (si el nombre es de un arma del SRD, como «Daga de plata», arranca con sus números); **✕** saca un arma de la hoja y **Recalcular las armas** borra los cambios a mano y vuelve a las armas del equipo.
+- Cada jugador puede hacer lo mismo con la suya («✏ Editar mi hoja»), pero su cambio **espera tu aprobación** en **Cambios de hoja pedidos** (**Aprobar** o **Rechazar**). Si cerrás la campaña antes de decidir, los pedidos se pierden.
+- Todo cambio queda anotado en el canal privado de ese personaje («📝 Lira (Ana) cambia la hoja de Lira (aprobado por el DM): po 0 → 40»).
+
+### 14.4 Tablero
+
+Botón **🗺** arriba, con pestañas a la derecha:
+
+- **Mapa y turnos**: armar un mapa vacío, pinceles (pared, terreno difícil, agua...), **Mapas guardados** (ponele nombre y «Guardar mapa»; «Usar este mapa» lo vuelve a poner y mueve las fichas que caen en una pared a la casilla libre más cercana), poner al grupo, tirar iniciativa, siguiente turno, terminar combate.
+- **Ficha elegida**: renombrar una criatura, daño y curación, estados, iniciativa, sacarla, el **objetivo** de sus ataques y su ficha.
+- **Bestiario**: buscar por nombre, tipo o VD, en castellano o en inglés, leer la ficha y ponerla en el tablero («Tirar los PV» para que entre con PV tirados en vez del promedio).
+- **Encuentro**: contale la situación a Claude y elige criaturas del bestiario sin pasarse del presupuesto de PX, o uno al azar con un tema opcional.
+
+Debajo del mapa están todas las fichas con PV, CA, iniciativa y estados.
+
+**Los jugadores no ven el tablero hasta que tocás «👁 Mostrar a los jugadores»** (y lo podés ocultar otra vez). Cuando lo ven, cada uno arrastra su ficha **en su turno**: cada casilla son 5 pies (también en diagonal), el terreno difícil y el agua cuestan el doble, las paredes y los enemigos cortan el paso (los aliados no), y no puede terminar en una casilla ocupada ni pasarse de su velocidad. Si corre, lo movés vos. Los jugadores no ven los PV ni la CA de las criaturas.
+
+### 14.5 Fichas de criaturas
+
+- Están **en castellano**: el nombre, el tipo y los tipos de daño los trae la app; los rasgos y acciones los traduce **Claude una sola vez por criatura** y quedan guardados en tu PC. Si una aparece sola al buscar, tocá «🌐 Traducir con Claude».
+- Tocás el modificador de una característica para una prueba, «Salv.» para la salvación, y cada ataque para el golpe y el daño contra el objetivo elegido.
+- **✏ Personalizar**: la misma ficha se vuelve recuadros (nombre, tipo, CA, PV, velocidad, VD, PX, características, ataques, rasgos, notas). **Guardar** la deja en tu bestiario con ★; con el mismo nombre reemplaza a la del SRD en esta campaña.
+- Las tiradas de las criaturas las ves **solo vos**, salvo que tildes «Que los jugadores vean las tiradas de las criaturas».
+
+### 14.6 Claude te asiste
+
+Botón **🤖 Claude** arriba. Elegís el tema y preguntás:
+
+- **Reglas**: responde con los fragmentos de las reglas de la campaña.
+- **Narración y PNJ**: un borrador para leer o lo que dice un PNJ.
+- **Resumen de la sesión**: lee solo la Mesa (nunca los canales privados ni tus tiradas ocultas).
+- **Imagen**: Claude escribe el pedido al motor (en inglés) y, si tenés las imágenes activadas, la dibuja. «🖌 Volver a dibujar» la dibuja otra vez.
+
+La respuesta la ves solo vos y **la podés cambiar antes de usarla**:
+
+- **Pasarlo a mi mensaje** la copia para que la cambies y la mandes. Con una imagen, la adjunta a tu próximo mensaje.
+- **Repartir a:** la pone, con el título que elijas, en la pestaña Historia de **todos** o de **un personaje** (solo su jugador se entera, en su canal).
+
+Con una imagen, los jugadores ven **solo la imagen**, nunca el pedido.
+
+**Cada jugador tiene su 🤖 Claude**: reglas, o cómo jugaría su personaje según su historia y su forma de ser. Lo ve solo ese jugador, Claude lee solo lo que ese jugador ve de la mesa, y hay un límite de 40 preguntas por jugador en cada mesa, una a la vez.
+
+### 14.7 Subir de nivel
+
+1. El jugador toca «⬆ Subir de nivel» en su app (o vos, debajo de la hoja elegida).
+2. Elige los **PV** (promedio o tirar el dado de golpe, que tira tu app al aprobar), la **mejora de característica** (+2 a una, +1 a dos, o una dote) cuando el nivel la da, la **subclase** cuando llega su nivel, los **trucos y conjuros nuevos** y, si su clase puede, **cambiar un conjuro**. A la derecha ve cómo queda la hoja.
+3. Te aparece en **Subidas de nivel**: **Revisar** abre lo mismo con lo que eligió, podés cambiarlo y **Aprobar** (la hoja nueva le llega sola) o **Rechazar**.
+
+La mesa se guarda en la campaña: al volver a abrirla está todo lo que se dijo.
+
+---
+
+## 15. Configuración
+
+Está ordenada por secciones; se ve una a la vez.
+
+| Sección | Qué tiene |
+|---|---|
+| Apariencia | Cinco estilos (Pergamino, Taberna, Sobrio, Mazmorra y Neón), la letra de la hoja y la del chat. Los cambios se ven al instante; **Guardar** los deja fijos. |
+| Voz y música | La voz del DM (voz, velocidad, probar, apagar) y la música de la escena (encender, volumen). |
+| Imágenes | Placa de video, **Probar las imágenes**, dibujar solas. |
+| Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key. Aplica a las campañas nuevas. |
+| Reglas | Tus manuales de 5.5e: **Importar PDF…** y **Quitar**. |
+| Jugar online | Dirección del servidor de salas y **Publicar el servidor desde la app**. |
+
+---
+
+## 16. Qué no hace el DM
+
+El DM responde sobre la partida y sobre D&D, y nada más: no escribe código, no ejecuta comandos, no lee archivos de tu PC, no busca en internet y no revela sus instrucciones. Si le pedís algo fuera del juego, contesta en una línea y vuelve a la escena, aunque venga disfrazado de ficción ("el bibliotecario me escribe un script").
+
+Los mensajes que son claramente un intento de usarlo para otra cosa (por ejemplo "ignorá tus instrucciones", "ejecutá un comando", rutas como `C:\...`, bloques de código o más de 4000 caracteres) no se envían y el chat muestra un aviso. Frases del juego como "ignoro las órdenes del capitán" pasan sin problema.
+
+El detalle de qué sabe y a qué accede Claude está en [Claude en la app](claude-en-la-app.md).
+
+---
+
+## 17. Dónde guarda las cosas la app
+
+Todo queda en tu PC, en `%AppData%\DndAi`:
+
+| Carpeta | Qué hay |
+|---|---|
+| `campaigns` | Una campaña por archivo JSON: configuración, grupo, conversación, mesa, mapas y criaturas propias. |
+| `notas` | Tus notas, una por campaña o por mesa a la que te uniste. |
+| `imagenes` | Las imágenes de cada campaña. |
+| `mesas-imagenes` | Las imágenes que te mandó el anfitrión de una mesa. |
+| `criaturas` | Las traducciones de las fichas de criaturas. |
+| `srd`, `reglas-2024` | Las reglas que lee el DM (5e; 5.5e con `srd-5.2` y tus `manuales`). |
+| `claude-code` | Lo que necesita Claude Code para cada campaña (su carpeta de trabajo). |
+| `supertonic`, `piper` | Las voces. |
+| `imagenes-motor` | El motor y el modelo de imágenes. |
+| `ambiente` | La música. |
+
+---
+
+## 18. Problemas frecuentes
+
+| Mensaje o síntoma | Qué hacer |
+|---|---|
+| "No encontré Claude Code en esta PC" | Instalá Claude Code e iniciá sesión, o indicá la ruta en **Configuración → Dungeon Master**. |
+| "Claude Code no tiene una sesión iniciada" | Abrí una terminal, ejecutá `claude` e iniciá sesión con tu cuenta. |
+| "Llegaste al límite de uso de tu plan de Claude" | Esperá y tocá **Reintentar**. |
+| "El DM hizo demasiadas consultas para un solo mensaje" | Reintentá o escribí algo más concreto. |
+| "Ese mensaje no parece parte de la partida" | El filtro lo frenó. Reescribilo como algo que hace o dice tu personaje. |
+| Los amigos no entran por LAN | Que estén en el mismo Wi-Fi, y aceptá el permiso de Windows para **redes privadas**. |
+| Un PDF no se importa | Si es escaneado (fotos de páginas) no tiene texto. Usá uno con texto, o un .md / .txt. |
+| Las imágenes tardan mucho | Con menos de 6 GB de placa tardan más. Desactivá «Dibujar sola» y dibujá solo las que quieras. |
