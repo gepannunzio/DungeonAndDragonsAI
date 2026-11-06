@@ -158,6 +158,7 @@
                                              IsDocumentEnabled="False" Background="Transparent" BorderThickness="0" Padding="0"
                                              FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
                                              SelectionBrush="{DynamicResource AccentBrush}" />
+                                <views:RuleReferencesButton References="{Binding Rules}" Margin="0,2,0,0" />
                                 <!-- A picture the DM shared -->
                                 <StackPanel DataContext="{Binding Image}" Margin="0,8,0,0" HorizontalAlignment="Left"
                                             Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
@@ -363,8 +364,11 @@
                            Visibility="{Binding ClaudeStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             </StackPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="{Binding HasPlayerAnswer, Converter={StaticResource BoolToVisibility}}">
-                <Button Content="Pasarlo a mi mensaje" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left" Command="{Binding UsePlayerAnswerCommand}"
-                        ToolTip="Lo copia en tu mensaje, para cambiarlo y mandarlo al canal que quieras" />
+                <DockPanel>
+                    <views:RuleReferencesButton DockPanel.Dock="Right" References="{Binding PlayerAnswerRules}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    <Button Content="Pasarlo a mi mensaje" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left" Command="{Binding UsePlayerAnswerCommand}"
+                            ToolTip="Lo copia en tu mensaje, para cambiarlo y mandarlo al canal que quieras" />
+                </DockPanel>
             </StackPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
                 <TextBox Text="{Binding PlayerAnswer, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"

@@ -142,6 +142,27 @@ public class HumanDmAssistantTests
     }
 
     [Fact]
+    public async Task The_rules_claude_cites_stay_behind_the_button_and_never_reach_the_message()
+    {
+        var (table, _, _, _, _, claude) = await Seated();
+        claude.Reply = "Tiene media cobertura.\n```rules\n[{\"rule\": \"Media cobertura\", \"why\": \"La carreta.\", \"source\": \"SRD 5.2\", \"page\": \"p. 25\"}]\n```";
+        table.SelectedTopic = table.AssistantTopics.Single(t => t.Topic == AssistantTopic.Rules);
+        table.Question = "¿La carreta le da cobertura?";
+        await table.AskCommand.ExecuteAsync(null);
+
+        Assert.Equal("Tiene media cobertura.", table.Answer);
+        Assert.True(table.HasAnswerRules);
+        Assert.Equal("SRD 5.2, p. 25", Assert.Single(table.AnswerRules).Where);
+        table.UseAnswerCommand.Execute(null);
+        Assert.Equal("Tiene media cobertura.", table.Input);
+
+        // The next answer brings its own references, or none.
+        claude.Reply = "Sí.";
+        await table.AskCommand.ExecuteAsync(null);
+        Assert.False(table.HasAnswerRules);
+    }
+
+    [Fact]
     public async Task The_sessions_summary_goes_to_every_sheet_and_stays()
     {
         var (table, host, ana, _, campaign, claude) = await Seated();

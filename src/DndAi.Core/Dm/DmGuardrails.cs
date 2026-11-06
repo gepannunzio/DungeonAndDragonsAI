@@ -34,14 +34,17 @@ public static class DmGuardrails
     /// <summary>The app's own advice for running the campaign and using the player's books.</summary>
     public static string Craft => GameContent.Load().DmCraft;
 
+    /// <summary>How the DM tells the app which rules it applied, so the chat can show the references (see <see cref="RulesBlock"/>).</summary>
+    public static string RulesRules => GameContent.Load().DmRules;
+
     /// <summary>
     /// The system prompt actually sent: the campaign's own prompt, the language, sheet, picture, music, handout and notebook rules,
-    /// the craft advice, where this campaign's notebook and the player's books are (<paramref name="reference"/>, from
+    /// the craft advice, how to cite the rules applied, where this campaign's notebook and the player's books are (<paramref name="reference"/>, from
     /// <see cref="DmReference"/>), then the guardrails last so they weigh most. None of it is stored, so a change here reaches every campaign.
     /// </summary>
     public static string Apply(string campaignPrompt, string? reference = null)
     {
-        var parts = new List<string> { campaignPrompt.TrimEnd(), StyleRules.Trim(), SheetRules.Trim(), ImageRules.Trim(), AmbienceRules.Trim(), HandoutRules.Trim(), NotebookRules.Trim(), Craft.Trim() };
+        var parts = new List<string> { campaignPrompt.TrimEnd(), StyleRules.Trim(), SheetRules.Trim(), ImageRules.Trim(), AmbienceRules.Trim(), HandoutRules.Trim(), NotebookRules.Trim(), Craft.Trim(), RulesRules.Trim() };
         if (!string.IsNullOrWhiteSpace(reference))
             parts.Add(reference.Trim());
         parts.Add(Text.Trim());

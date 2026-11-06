@@ -1,5 +1,6 @@
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
+using DndAi.Core.Rules;
 using DndAi.Core.ViewModels;
 
 namespace DndAi.Core.Lobby;
@@ -7,10 +8,10 @@ namespace DndAi.Core.Lobby;
 /// <summary>
 /// A chat line as the participants' page shows it. <see cref="Author"/> is "player", "dm" or "system". At a table a person runs,
 /// <see cref="Speaker"/> says who wrote it and <see cref="Channel"/> names the character whose private channel with the DM it
-/// is in (null for everyone).
+/// is in (null for everyone). <see cref="Rules"/> are the rules a DM reply cites, for its references button.
 /// </summary>
 public sealed record LobbyEntry(string Author, string Text, string? Speaker = null, string? Channel = null, string? WhisperFrom = null,
-    string? WhisperTo = null, string? Image = null)
+    string? WhisperTo = null, string? Image = null, IReadOnlyList<RuleReference>? Rules = null)
 {
     /// <summary>Whether the player with <paramref name="seat"/> reads it at a table a person runs: the open channel, their own private one, their whispers.</summary>
     public bool IsSeenBy(string? seat) => WhisperTo is not null
@@ -41,7 +42,7 @@ public sealed record LobbySnapshot(
             ChatAuthor.Player => "player",
             ChatAuthor.DungeonMaster => "dm",
             _ => "system",
-        }, e.Text)).ToList();
+        }, e.Text, Rules: e.HasRules ? e.Rules : null)).ToList();
         var sheets = new Dictionary<string, LobbySheet>(StringComparer.OrdinalIgnoreCase);
         var characters = new Dictionary<string, Character>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in chat.Party.Where(p => !p.IsCompanion))

@@ -222,6 +222,8 @@ public static partial class DmSkills
         }
         pages.Add(Skill("Cómo dirigir la campaña", DmGuardrails.Craft, EveryTurn));
         if (prompt.Length > 0)
+            pages.Add(Skill("Referencias de reglas", DmGuardrails.RulesRules, EveryTurn));
+        if (prompt.Length > 0)
             pages.Add(Skill("Límites del DM", DmGuardrails.Text, EveryTurn));
         else
             pages.Add(Skill("Asistente de la mesa", AssistantPrompt.Describe(), "En cada consulta al asistente"));

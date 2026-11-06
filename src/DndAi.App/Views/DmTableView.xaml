@@ -433,6 +433,7 @@
                 <StackPanel>
                     <StackPanel Visibility="{Binding IsAnswered, Converter={StaticResource BoolToVisibility}}">
                         <DockPanel Margin="0,0,0,6">
+                            <views:RuleReferencesButton DockPanel.Dock="Right" References="{Binding AnswerRules}" VerticalAlignment="Center" Margin="8,0,0,0" />
                             <Button DockPanel.Dock="Right" Content="🖌 Volver a dibujar" Style="{StaticResource SecondaryButton}" Padding="12,5" Command="{Binding RedrawCommand}"
                                     Visibility="{Binding IsImageAnswer, Converter={StaticResource BoolToVisibility}}"
                                     ToolTip="Dibuja otra vez con el pedido como lo dejaste" />

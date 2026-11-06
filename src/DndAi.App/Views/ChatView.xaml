@@ -202,6 +202,7 @@
                                              FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
                                              SelectionBrush="{DynamicResource AccentBrush}"
                                              Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}" />
+                                <views:RuleReferencesButton References="{Binding Rules}" Margin="0,2,0,0" />
                                 <!-- The picture the DM asked for: drawn, being drawn, or a button to draw it -->
                                 <StackPanel DataContext="{Binding Image}" Margin="0,8,0,0" HorizontalAlignment="Left"
                                             Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">

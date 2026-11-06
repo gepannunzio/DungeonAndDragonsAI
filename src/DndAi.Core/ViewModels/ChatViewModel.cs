@@ -10,6 +10,7 @@ using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
 using DndAi.Core.Images;
+using DndAi.Core.Rules;
 
 namespace DndAi.Core.ViewModels;
 
@@ -26,6 +27,11 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
     public ChatImageViewModel? Image { get; init; }
 
     public bool HasText => Text.Length > 0;
+
+    /// <summary>The rules Claude says it applied in this reply, behind a small button.</summary>
+    public IReadOnlyList<RuleReference> Rules { get; init; } = [];
+
+    public bool HasRules => Rules.Count > 0;
 
     /// <summary>Who wrote it, at a table a person runs ("DM", "Lira (Ana)"); null shows the usual label.</summary>
     public string? Speaker { get; init; }
@@ -381,7 +387,8 @@ public sealed partial class ChatViewModel : ObservableObject
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
         var (withoutMusic, mood) = AmbienceBlock.Extract(withoutPictures);
         var (withoutHandouts, handouts) = HandoutBlock.Extract(withoutMusic);
-        var (narration, notes) = Core.Notebook.NotebookBlock.Extract(withoutHandouts);
+        var (withoutNotes, notes) = Core.Notebook.NotebookBlock.Extract(withoutHandouts);
+        var (narration, rules) = RulesBlock.Extract(withoutNotes);
         // Replayed replies only hide their notebook blocks: the files already hold them.
         if (live && notes.Count > 0 && _notebookStore is { } store)
         {
@@ -418,7 +425,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 sheet.Portrait = portrait;
         }
         if (narration.Length > 0 || images.Count > 0)
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault() });
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
         foreach (var extra in images.Skip(1))
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });

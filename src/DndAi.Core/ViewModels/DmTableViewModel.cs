@@ -7,6 +7,7 @@ using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Images;
 using DndAi.Core.Lobby;
+using DndAi.Core.Rules;
 
 namespace DndAi.Core.ViewModels;
 
@@ -637,6 +638,13 @@ public sealed partial class DmTableViewModel : ObservableObject
 
     public bool HasAnswer => !string.IsNullOrWhiteSpace(Answer);
 
+    /// <summary>The rules Claude cites for the last answer, behind a small button; they never go with the answer to the table.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnswerRules))]
+    private IReadOnlyList<RuleReference> _answerRules = [];
+
+    public bool HasAnswerRules => AnswerRules.Count > 0;
+
     /// <summary>Claude answered: the answer box shows (the DM may empty it to write their own).</summary>
     [ObservableProperty]
     private bool _isAnswered;
@@ -696,8 +704,10 @@ public sealed partial class DmTableViewModel : ObservableObject
         {
             AssistantPrompt.EnsureAllowed(request);
             var answer = await _assistant(request, CancellationToken.None);
+            var (text, rules) = topic == AssistantTopic.Image ? (answer, []) : RulesBlock.Extract(answer);
             _answered = topic;
-            Answer = answer;
+            AnswerRules = rules;
+            Answer = text;
             OnPropertyChanged(nameof(IsImageAnswer));
             IsAnswered = true;
             AssistantStatus = null;
