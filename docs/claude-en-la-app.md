@@ -259,6 +259,7 @@ Límites de la sala (`LobbyHost`): 8 participantes, mensajes de hasta 1000 carac
 - **Internet**.
 - En una mesa con DM humano: el **resumen** no lee canales privados ni tiradas ocultas, y el asistente de un jugador lee **solo lo que ese jugador ve**.
 - Los **manuales** en campañas 5e (2014): ahí solo lee el SRD 5.1.
+- **Las imágenes que trae una persona** (📎 en el chat de una mesa con DM humano, «📷 Imagen propia» de un retrato): Claude no las mira. Un retrato propio cuenta como retrato (la nota de la hoja no dice «portrait: none», así que el DM no pide otro) y el motor de imágenes lo usa de referencia (`--ref-image`) en las escenas de ese personaje.
 - **El cuaderno** lo ve y lo escribe solo quien dirige: el anfitrión o, si le dio el rol, el DM a distancia, que lo trae a una carpeta temporal de su PC mientras lo tiene abierto (se borra al salir) y manda cada página cambiada en partes de 4000 caracteres; la página entera pasa por `PlayerInputGuard`, línea por línea, antes de guardarse en la PC del anfitrión, porque el asistente la lee. Los jugadores nunca lo reciben.
 
 ---

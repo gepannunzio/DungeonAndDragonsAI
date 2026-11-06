@@ -183,6 +183,7 @@ El DM pone una imagen debajo de su respuesta cuando llegan a un lugar importante
 - En **Configuración → Imágenes** elegís tu placa (NVIDIA u otra), probás una imagen y podés hacer que se dibujen solas.
 - Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos.
 - **Retratos**: al empezar, el DM le da un retrato a cada personaje del grupo. Aparece en la hoja (con **🖼** para dibujarlo), y las escenas donde está ese personaje lo usan de referencia para que salga igual.
+- **Retrato propio**: en la hoja, **📷 Imagen propia** pone una imagen de tu PC (PNG o JPG, hasta 3 MB) como retrato de ese personaje. Gana sobre el de Claude y las escenas la usan de referencia. **✕ Sacar la imagen** vuelve al anterior. Un jugador unido lo hace solo con su propio personaje, desde su app; al anfitrión le llega y la mesa ve la nota.
 - Tocá una imagen para abrirla en grande.
 
 Las imágenes se dibujan en tu PC (stable-diffusion.cpp con FLUX.2 klein); Claude solo escribe la descripción.
@@ -254,8 +255,8 @@ Con la mesa abierta **sos un jugador más**: hablás, tirás, movés y ves la ho
 
 La mesa pasa por un **servidor de salas** chico y gratis en tu cuenta de Cloudflare. Se arma una sola vez y solo lo necesita el que hostea:
 
-1. Creá una cuenta gratis en Cloudflare. En la [página de tokens](https://dash.cloudflare.com/profile/api-tokens) tocá «Create Token» con la plantilla «Edit Cloudflare Workers».
-2. En la app (al primer inicio o en **Configuración → Jugar online → Publicar el servidor desde la app**) pegá el token y tocá **Publicar el servidor**. La app lo sube y guarda su dirección. El token no se guarda.
+1. Creá una cuenta gratis en Cloudflare. En la [página de tokens](https://dash.cloudflare.com/profile/api-tokens) tocá «Create Token» con la plantilla «Edit Cloudflare Workers». En «Account Resources» elegí tu cuenta y en «Zone Resources» «All zones» (aunque no tengas ninguna).
+2. En la app (al primer inicio o en **Configuración → Jugar online → Publicar el servidor desde la app**) pegá el token y tocá **Publicar el servidor**. La app lo sube y guarda su dirección. El token no se guarda. Si Cloudflare lo rechaza, la app dice en qué paso falló, qué permiso le falta y lo que contestó Cloudflare.
 3. En el chat de la campaña tocá **Abrir lobby**, elegí **A distancia (Online)** y tu personaje. Te da un link como `https://dndai-relay.tu-usuario.workers.dev/r/K7QM2X`: pasáselo a tus amigos.
 4. Cada amigo baja el mismo `DndAi.exe`, toca **Unirse a una partida**, pega el link, elige personaje y pone su nombre.
 
@@ -294,11 +295,11 @@ Si al crear la campaña elegís **Yo soy el DM (Claude me asiste)**, vos dirigí
 - **Un canal por personaje**: privado entre vos y ese jugador.
 - **🤫 Susurros**: lo que los jugadores se dicen entre ellos. Vos lo leés, pero ahí no escribís.
 
-Las pestañas con mensajes nuevos muestran cuántos. Cada jugador tiene en su app **Mesa**, **DM (privado)** y un **🤫 susurro** por cada otro jugador sentado.
+Con **📎** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próximo mensaje, en Mesa o en el canal de un personaje; los jugadores también, en Mesa o en su canal con vos (en los susurros no). Las pestañas con mensajes nuevos muestran cuántos. Cada jugador tiene en su app **Mesa**, **DM (privado)** y un **🤫 susurro** por cada otro jugador sentado.
 
 ### 14.2 Tiradas
 
-- **Pedir una tirada**: en «Mesa», a todos; en un canal, a ese jugador. Tildá «Que la vea solo yo» para una tirada secreta. Al jugador le aparece como botón arriba de su hoja.
+- **Pedir una tirada**: en «Mesa», a todos; en un canal, a ese jugador. Tildá «Que la vea solo yo» para una tirada secreta: el pedido no sale en Mesa, solo en el canal privado de cada jugador al que se lo pediste. Al jugador le aparece como botón arriba de su hoja.
 - Tus dados, con **Tirada oculta** para tirar detrás de la pantalla.
 - Cada jugador elige si tira para toda la mesa o **solo al DM**.
 
@@ -315,7 +316,7 @@ Las pestañas con mensajes nuevos muestran cuántos. Cada jugador tiene en su ap
 
 Botón **🗺** arriba, con pestañas a la derecha:
 
-- **Mapa y turnos**: armar un mapa vacío, pinceles (pared, terreno difícil, agua...), **Mapas guardados** (ponele nombre y «Guardar mapa»; «Usar este mapa» lo vuelve a poner y mueve las fichas que caen en una pared a la casilla libre más cercana), poner al grupo, tirar iniciativa, siguiente turno, terminar combate.
+- **Mapa y turnos**: armar un mapa vacío, pinceles (pared, terreno difícil, agua...; manteniendo el botón apretado pintás o borrás todas las casillas por las que pasás), **Mapas guardados** (ponele nombre y «Guardar mapa»; «Usar este mapa» lo vuelve a poner y mueve las fichas que caen en una pared a la casilla libre más cercana), poner al grupo, tirar iniciativa, siguiente turno, terminar combate.
 - **Ficha elegida**: renombrar una criatura, daño y curación, estados, iniciativa, sacarla, el **objetivo** de sus ataques y su ficha.
 - **Bestiario**: buscar por nombre, tipo o VD, en castellano o en inglés, leer la ficha y ponerla en el tablero («Tirar los PV» para que entre con PV tirados en vez del promedio).
 - **Encuentro**: contale la situación a Claude y elige criaturas del bestiario sin pasarse del presupuesto de PX, o uno al azar con un tema opcional.
@@ -327,8 +328,8 @@ Debajo del mapa están todas las fichas con PV, CA, iniciativa y estados.
 ### 14.5 Fichas de criaturas
 
 - Están **en castellano**: el nombre, el tipo y los tipos de daño los trae la app; los rasgos y acciones los traduce **Claude una sola vez por criatura** y quedan guardados en tu PC. Si una aparece sola al buscar, tocá «🌐 Traducir con Claude».
-- Tocás el modificador de una característica para una prueba, «Salv.» para la salvación, y cada ataque para el golpe y el daño contra el objetivo elegido.
-- **✏ Personalizar**: la misma ficha se vuelve recuadros (nombre, tipo, CA, PV, velocidad, VD, PX, características, ataques, rasgos, notas). **Guardar** la deja en tu bestiario con ★; con el mismo nombre reemplaza a la del SRD en esta campaña.
+- Tocás el modificador de una característica para una prueba, «Salv.» para la salvación, y cada ataque para el golpe y el daño contra el objetivo elegido. Cada ataque muestra su alcance o su distancia en pies; si el objetivo está más lejos, la app te avisa («a 20 pies: fuera de su alcance (5 pies)»).
+- **✏ Personalizar**: la misma ficha se vuelve recuadros (nombre, tipo, CA, PV, velocidad, VD, PX, características, ataques con su alcance y distancia, rasgos, notas). **Guardar** la deja en tu bestiario con ★; con el mismo nombre reemplaza a la del SRD en esta campaña.
 - Las tiradas de las criaturas las ves **solo vos**, salvo que tildes «Que los jugadores vean las tiradas de las criaturas».
 
 ### 14.6 Claude te asiste
