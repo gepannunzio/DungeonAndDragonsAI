@@ -330,6 +330,32 @@ public class ObservationsTests
         Directory.Delete(folder, true);
     }
 
+    // --- Private rolls --------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_private_roll_asked_in_the_table_channel_is_told_only_in_each_players_channel()
+    {
+        var (table, host, ana, leo, folder) = await Seated();
+        table.SelectedChannel = table.Channels.Single(c => c.IsPublic);
+        table.SelectedAsk = table.RollAsks.Single(a => a.Kind == RollAskKind.Skill && a.Name == "Percepción");
+        table.AskPrivately = true;
+        table.RequestRollCommand.Execute(null);
+
+        Assert.Equal(2, host.RollRequests.Count);
+        var notes = table.Campaign.Table.Where(m => m.Text.Contains("Percepción")).ToList();
+        Assert.Equal(["Lira", "Bram"], notes.Select(n => n.Channel));
+        Assert.DoesNotContain(table.Campaign.Table, m => m.Channel is null && m.Text.Contains("Percepción"));
+        // Each player reads only their own, in their channel with the DM.
+        Assert.Single(host.View(ana)!.Entries, e => e.Text.Contains("Percepción") && e.Channel == "Lira");
+        Assert.DoesNotContain(host.View(leo)!.Entries, e => e.Text.Contains("Percepción") && e.Channel != "Bram");
+
+        // An open roll asked of everyone is still said in «Mesa».
+        table.AskPrivately = false;
+        table.RequestRollCommand.Execute(null);
+        Assert.Contains(table.Campaign.Table, m => m.Channel is null && m.Text == "El DM pide a todos: Percepción.");
+        Directory.Delete(folder, true);
+    }
+
     // --- Pictures in the chat --------------------------------------------------------------------------------------------------
 
     [Fact]

@@ -15,7 +15,7 @@
                         <TextBlock Text="CÓMO SE HACE (DOS MINUTOS)" Style="{StaticResource CaptionText}" />
                         <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" LineHeight="22">
                             <Run Text="1. Creá una cuenta gratis en Cloudflare (no pide tarjeta) o entrá a la tuya." /><LineBreak />
-                            <Run Text="2. Abrí " /><Hyperlink NavigateUri="{Binding TokenPage, Mode=OneWay}" RequestNavigate="OnOpenLink"><Run Text="la página de tokens" /></Hyperlink><Run Text=", tocá «Create Token» y usá la plantilla «Edit Cloudflare Workers»." /><LineBreak />
+                            <Run Text="2. Abrí " /><Hyperlink NavigateUri="{Binding TokenPage, Mode=OneWay}" RequestNavigate="OnOpenLink"><Run Text="la página de tokens" /></Hyperlink><Run Text=", tocá «Create Token» y usá la plantilla «Edit Cloudflare Workers». En «Account Resources» elegí tu cuenta y en «Zone Resources» elegí «All zones» (aunque no tengas ninguna)." /><LineBreak />
                             <Run Text="3. Al final tocá «Create Token», copiá el token y pegalo acá abajo." />
                         </TextBlock>
                     </StackPanel>

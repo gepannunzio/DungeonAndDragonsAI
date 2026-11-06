@@ -362,11 +362,24 @@ public sealed partial class DmTableViewModel : ObservableObject
             return;
         }
         Status = null;
+        // A private roll is said only in each asked character's channel with the DM, never in «Mesa».
+        if (AskPrivately)
+        {
+            foreach (var seat in made.Select(r => r.Seat).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                Post(new TableMessage
+                {
+                    Speaker = "", Kind = TableMessageKind.Note, Channel = seat,
+                    Text = $"El DM te pide en privado: {ask.Text} (la ve solo el DM).",
+                });
+            }
+            return;
+        }
         var who = SelectedChannel.IsPublic ? "a todos" : $"a {SelectedChannel.Name}";
         Post(new TableMessage
         {
             Speaker = "", Kind = TableMessageKind.Note, Channel = SelectedChannel.Seat,
-            Text = $"El DM pide {who}: {ask.Text}" + (AskPrivately ? " (la ve solo el DM)." : "."),
+            Text = $"El DM pide {who}: {ask.Text}.",
         });
     }
 

@@ -19,6 +19,8 @@ public class RelaySetupTests
         public int Uploads { get; private set; }
         public string? Subdomain { get; set; } = "ana";
         public HttpStatusCode AccountsStatus { get; init; } = HttpStatusCode.OK;
+        /// <summary>The token may read its memberships but not list accounts.</summary>
+        public bool MembershipsOnly { get; init; }
         public List<string> Calls { get; } = [];
         public string? Metadata { get; private set; }
         public string? Script { get; private set; }
@@ -35,6 +37,10 @@ public class RelaySetupTests
                     return AccountsStatus == HttpStatusCode.OK
                         ? Ok(new JsonArray(new JsonObject { ["id"] = "acc1", ["name"] = "Ana" }))
                         : new HttpResponseMessage(AccountsStatus) { Content = new StringContent("""{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}""") };
+                case ("GET", "/memberships"):
+                    return MembershipsOnly
+                        ? Ok(new JsonArray(new JsonObject { ["id"] = "m1", ["account"] = new JsonObject { ["id"] = "acc1", ["name"] = "Ana" } }))
+                        : new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"success":false,"errors":[{"code":9109,"message":"Unauthorized to access requested resource"}]}""") };
                 case ("GET", "/accounts/acc1/workers/scripts"):
                     return Ok(MigrationTag is null ? new JsonArray() : new JsonArray(new JsonObject { ["id"] = "dndai-relay", ["migration_tag"] = MigrationTag }));
                 case ("PUT", "/accounts/acc1/workers/scripts/dndai-relay"):
@@ -129,6 +135,15 @@ public class RelaySetupTests
     }
 
     [Fact]
+    public async Task A_token_that_cannot_list_accounts_finds_its_account_in_its_memberships()
+    {
+        var cloudflare = new FakeCloudflare { AccountsStatus = HttpStatusCode.Forbidden, MembershipsOnly = true };
+
+        Assert.Equal("https://dndai-relay.ana.workers.dev", await new CloudflareRelayDeployer(new HttpClient(cloudflare)).DeployAsync(Token));
+        Assert.Contains("GET /memberships", cloudflare.Calls);
+    }
+
+    [Fact]
     public async Task A_new_account_without_a_workers_address_gets_one()
     {
         var cloudflare = new FakeCloudflare { Subdomain = null };
@@ -146,8 +161,14 @@ public class RelaySetupTests
 
         var refused = (await Assert.ThrowsAsync<RelaySetupException>(() => deployer.DeployAsync(Token))).Message;
         Assert.Contains("Edit Cloudflare Workers", refused);
-        // What Cloudflare said goes with it, to know which permission is missing.
-        Assert.Contains("Authentication error", refused);
+        // It says which step and which permission, and what Cloudflare said.
+        Assert.Contains("Al buscar tu cuenta", refused);
+        Assert.Contains("Memberships: Read", refused);
+        Assert.Contains("Unauthorized to access requested resource", refused);
+        Assert.Contains("All zones", refused);
+
+        var bad = new CloudflareRelayDeployer(new HttpClient(new FakeCloudflare { AccountsStatus = HttpStatusCode.Unauthorized }));
+        Assert.Contains("copialo entero", (await Assert.ThrowsAsync<RelaySetupException>(() => bad.DeployAsync(Token))).Message);
         Assert.Contains("no parece de Cloudflare", (await Assert.ThrowsAsync<RelaySetupException>(() => deployer.DeployAsync("corto"))).Message);
     }
 

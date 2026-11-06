@@ -43,9 +43,8 @@ public sealed class CloudflareRelayDeployer(HttpClient http, string apiBase = Cl
             throw new RelaySetupException("Ese token no parece de Cloudflare. Copialo entero desde la página de tokens.");
 
         progress?.Report("Buscando tu cuenta de Cloudflare...");
-        var accounts = await CallAsync(HttpMethod.Get, "/accounts", token, null, cancellationToken);
-        var account = (accounts as JsonArray)?.FirstOrDefault()?["id"]?.GetValue<string>()
-            ?? throw new RelaySetupException("El token no tiene acceso a ninguna cuenta. Crealo con la plantilla «Edit Cloudflare Workers».");
+        var account = await AccountAsync(token, cancellationToken)
+            ?? throw new RelaySetupException("El token no tiene acceso a ninguna cuenta. Crealo con la plantilla «Edit Cloudflare Workers» y en «Account Resources» elegí tu cuenta.");
 
         // A server already published (by this app or with wrangler) has its Durable Object made: it must not be made twice.
         var scripts = await CallAsync(HttpMethod.Get, $"/accounts/{account}/workers/scripts", token, null, cancellationToken);
@@ -72,6 +71,36 @@ public sealed class CloudflareRelayDeployer(HttpClient http, string apiBase = Cl
         progress?.Report("Listo.");
         return $"https://{ScriptName}.{subdomain}.workers.dev";
     }
+
+    /// <summary>
+    /// The account the token works on: from the account list, or from the user's memberships when the token may not list
+    /// accounts (the template gives "Memberships: Read").
+    /// </summary>
+    private async Task<string?> AccountAsync(string token, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var accounts = await CallAsync(HttpMethod.Get, "/accounts", token, null, cancellationToken);
+            if ((accounts as JsonArray)?.FirstOrDefault()?["id"]?.GetValue<string>() is { Length: > 0 } id)
+                return id;
+        }
+        catch (RelaySetupException ex) when (ex.InnerException is CloudflareError { Status: HttpStatusCode.Forbidden })
+        {
+        }
+        var memberships = await CallAsync(HttpMethod.Get, "/memberships", token, null, cancellationToken);
+        return (memberships as JsonArray)?.Select(m => m?["account"]?["id"]?.GetValue<string>()).FirstOrDefault(id => id is { Length: > 0 });
+    }
+
+    /// <summary>What the app was doing at that address, and the token permission it needs, to say which one is missing.</summary>
+    private static (string Step, string Permission) StepOf(HttpMethod method, string path) => path switch
+    {
+        "/accounts" => ("buscar tu cuenta", "Account Settings: Read"),
+        "/memberships" => ("buscar tu cuenta", "Memberships: Read"),
+        _ when path.EndsWith("/workers/scripts", StringComparison.Ordinal) => ("mirar tus servidores", "Workers Scripts: Edit"),
+        _ when path.EndsWith("/workers/subdomain", StringComparison.Ordinal) => ("leer tu dirección workers.dev", "Workers Scripts: Edit"),
+        _ when path.EndsWith("/subdomain", StringComparison.Ordinal) => ("activar la dirección del servidor", "Workers Scripts: Edit"),
+        _ => (method == HttpMethod.Put ? "subir el servidor" : "hablar con Cloudflare", "Workers Scripts: Edit"),
+    };
 
     /// <summary>The account's workers.dev name. A new account may not have one yet, so the app picks one.</summary>
     private async Task<string> AccountSubdomainAsync(string account, string token, CancellationToken cancellationToken)
@@ -152,8 +181,12 @@ public sealed class CloudflareRelayDeployer(HttpClient http, string apiBase = Cl
             var error = new CloudflareError(response.StatusCode, detail ?? response.ReasonPhrase ?? "");
             throw new RelaySetupException(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                    "Cloudflare no aceptó el token o le faltan permisos. Crealo con la plantilla «Edit Cloudflare Workers» y pegalo entero."
+                HttpStatusCode.Unauthorized =>
+                    "Cloudflare no aceptó el token: copialo entero, sin espacios, recién creado con la plantilla «Edit Cloudflare Workers»."
+                    + (error.Message.Length > 0 ? $" (Cloudflare dice: {error.Message})" : ""),
+                HttpStatusCode.Forbidden =>
+                    $"Al {StepOf(method, path).Step}, Cloudflare dijo que al token le faltan permisos: necesita «{StepOf(method, path).Permission}». "
+                    + "Crealo con la plantilla «Edit Cloudflare Workers», en «Account Resources» elegí tu cuenta y en «Zone Resources» «All zones»."
                     + (error.Message.Length > 0 ? $" (Cloudflare dice: {error.Message})" : ""),
                 _ => $"Cloudflare respondió con un error: {error.Message}",
             }, error);
