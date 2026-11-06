@@ -60,7 +60,7 @@ public sealed record LobbyTerrain(string Square, TerrainKind Kind);
 
 /// <summary>A token on the wire, with its square written like "C4".</summary>
 public sealed record LobbyToken(string Id, string Name, TokenSide Side, string Square, int? HitPoints = null, int? MaxHitPoints = null,
-    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null, int Moved = 0);
+    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null, int Moved = 0, int Size = 1);
 
 /// <summary>The combat board as the host's chat has it, for the players who joined. Null outside combat.</summary>
 public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
@@ -75,9 +75,9 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
         state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
             .Select(t => new LobbyTerrain(t.Key.ToString(), t.Value)).ToList(),
         state.Tokens.Select(t => hideOthers && t.Side != TokenSide.Party
-            ? new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints is <= 0 ? 0 : null, null, null, t.Initiative, t.Speed, t.Conditions, t.Moved)
+            ? new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints is <= 0 ? 0 : null, null, null, t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)
             : new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
-                t.Initiative, t.Speed, t.Conditions, t.Moved)).ToList(),
+                t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)).ToList(),
         state.Round, state.Turn, state.AwaitingRoll);
 
     /// <summary>The board for a joined player's app; squares that do not parse are left out.</summary>
@@ -96,6 +96,8 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
             {
                 Id = t.Id, Name = t.Name, Side = t.Side, Pos = pos, HitPoints = t.HitPoints, MaxHitPoints = t.MaxHitPoints,
                 ArmorClass = t.ArmorClass, Initiative = t.Initiative, Speed = t.Speed, Conditions = t.Conditions ?? [], Moved = t.Moved,
+                // Big creatures take their whole footprint on the players' boards too.
+                Size = Math.Clamp(t.Size, 1, BoardToken.MaxSize),
             };
         }).ToList();
         return new BoardState

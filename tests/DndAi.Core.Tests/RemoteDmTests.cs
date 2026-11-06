@@ -444,6 +444,8 @@ public class RemoteDmTests
         Assert.True(form.IsPartyStep);
         Assert.Equal(1, form.Party.Count(p => !p.IsRemote));
         Assert.False(form.CreateCommand.CanExecute(null));
+        // The DM plays no character: their slot leaves the party tabs.
+        Assert.Equal(["Leo"], form.Party.Where(p => p.IsRemote).Select(p => p.RemotePlayer));
         Assert.Equal("Ana", c.Host.Creator);
         Assert.Contains("Ana (DM)", c.Host.View(c.Leo)!.Players);
 
@@ -495,6 +497,23 @@ public class RemoteDmTests
         Assert.Equal(["Tor", "Bram"], created.Party.Select(p => p.Name));
         Assert.Equal(c.Host.Participants.Single(p => p.Name == "Ana").Id, form.DmParticipantId);
         Assert.False(form.RoomSeats.ContainsKey(form.DmParticipantId!));
+
+        // The campaign opens on the host's PC and Ana gets the role: the host sits with the character they made, and plays.
+        var anaId = form.DmParticipantId!;
+        var seats = form.RoomSeats;
+        var mine = form.HostCharacter;
+        Assert.Equal("Tor", mine);
+        var table = new DmTableViewModel(created, new DiceRoller(_ => 12), _ => Task.CompletedTask, c.Room, roomSeats: seats, save: _ => Task.CompletedTask,
+            images: new ImageStudio(null, () => new Settings.AppSettings(), Path.Combine(c.Folder, "dm")),
+            hostPlayer: (lobby, token, first, reconnect) => new RemoteTableViewModel(lobby, token, first, reconnect,
+                delay: (_, _) => Task.CompletedTask, trayDelay: _ => Task.CompletedTask, imageFolder: Path.Combine(c.Folder, "anfitrion")));
+        form.Leave();
+        Assert.True(c.Room.CanGiveDmRole);
+        Assert.Null(await table.GiveDmRoleToAsync(anaId, mine));
+        Assert.Equal("Tor", table.HostPlayer!.Seat);
+        Assert.False(table.HostPlayer.NeedsSeat);
+        Assert.False(table.HostPlayer.MustCreate);
+        Assert.Contains("Ana (DM)", c.Host.View(c.Leo)!.Players);
         await c.AnaApp.DisposeAsync();
     }
 
@@ -513,6 +532,8 @@ public class RemoteDmTests
         Assert.True(form.CanEditSettings);
         Assert.Null(c.Host.Creator);
         await WaitFor(() => c.AnaApp.CampaignForm is null && c.AnaApp.MustCreate);
+        await WaitFor(() => form.Party.Where(p => p.IsRemote).Select(p => p.RemotePlayer).Order().SequenceEqual(["Ana", "Leo"]),
+            () => string.Join(",", form.Party.Where(p => p.IsRemote).Select(p => p.RemotePlayer)));
 
         // The host takes it back from their form.
         form.DmRunner = "Ana";

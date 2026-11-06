@@ -97,11 +97,41 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     /// <summary>Advantage and disadvantage only apply to a single d20.</summary>
     public bool CanUseMode => Sides == 20 && Count == 1;
 
+    /// <summary>
+    /// What a click on a sheet or a creature set the tray up for (a request being answered, a creature's roll), read by
+    /// whoever handles <see cref="Rolled"/>; null for a roll set up by hand. It goes with the next roll and is cleared after it.
+    /// </summary>
+    public object? Context { get; private set; }
+
+    /// <summary>A click on a sheet or a creature set the tray up; the roll waits for «Tirar».</summary>
+    public event Action? Prepared;
+
     [RelayCommand]
     private void SelectDie(int sides)
     {
         Sides = sides;
         Face = sides.ToString(CultureInfo.InvariantCulture);
+        // Picking another die by hand starts a roll of the player's own.
+        Label = null;
+        Context = null;
+    }
+
+    /// <summary>
+    /// Sets up a roll from a character sheet (a skill, a save, an attack) or a creature, without rolling it: the player
+    /// checks it, adds advantage or a bonus if they want, and rolls with «Tirar» (German, 2026-11-06).
+    /// </summary>
+    public void Prepare(string label, DiceExpression expression, object? context = null)
+    {
+        if (IsRolling)
+            return;
+        Count = expression.Count;
+        Sides = expression.Sides;
+        Modifier = expression.Modifier;
+        Label = label;
+        Context = context;
+        Error = null;
+        Face = expression.Sides.ToString(CultureInfo.InvariantCulture);
+        Prepared?.Invoke();
     }
 
     [RelayCommand]
@@ -116,13 +146,10 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     [RelayCommand]
     private void DecreaseModifier() => Modifier = Math.Max(Modifier - 1, -20);
 
-    /// <summary>Sets up a roll from a character sheet (a skill, a save, an ability) and rolls it.</summary>
-    public Task RollForAsync(string label, DiceExpression expression)
+    /// <summary>Sets up a roll and rolls it at once, as «Tirar» would.</summary>
+    public Task RollForAsync(string label, DiceExpression expression, object? context = null)
     {
-        Count = expression.Count;
-        Sides = expression.Sides;
-        Modifier = expression.Modifier;
-        Label = label;
+        Prepare(label, expression, context);
         return RollAsync();
     }
 
@@ -192,6 +219,7 @@ public sealed partial class DiceTrayViewModel : ObservableObject
         LastResult = "🎲 " + roll.Describe(Label);
         Rolled?.Invoke(roll, Label);
         Label = null;
+        Context = null;
         Mode = ModeOptions[0];
         _onResult(LastResult);
     }

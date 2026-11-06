@@ -647,24 +647,16 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     public bool HasRollRequests => RollRequests.Count > 0;
 
-    /// <summary>The DM's request the roll being made answers, and whether it goes only to the DM.</summary>
-    private (long Id, bool Private)? _answering;
+    /// <summary>The DM's request a roll set up in the tray answers, and whether it goes only to the DM.</summary>
+    private sealed record Answering(long Id, bool Private);
 
-    /// <summary>Rolls what the DM asked for, from this player's sheet.</summary>
+    /// <summary>Sets the tray up for what the DM asked, from this player's sheet; the player rolls with «Tirar».</summary>
     [RelayCommand]
-    private async Task RollRequestedAsync(RequestedRoll? asked)
+    private Task RollRequestedAsync(RequestedRoll? asked)
     {
-        if (asked?.Roll is not { } roll || Dice.IsRolling || IsEnded)
-            return;
-        _answering = (asked.Request.Id, asked.Request.Private);
-        try
-        {
-            await Dice.RollForAsync(roll.Label, roll.Expression);
-        }
-        finally
-        {
-            _answering = null;
-        }
+        if (asked?.Roll is { } roll && !IsEnded)
+            Dice.Prepare(roll.Label, roll.Expression, new Answering(asked.Request.Id, asked.Request.Private));
+        return Task.CompletedTask;
     }
 
     private void UpdateRequests(IReadOnlyList<LobbyRollRequest>? requests)
@@ -871,8 +863,13 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Rolls a number from the sheet in the tray; the host makes the roll.</summary>
     [RelayCommand(CanExecute = nameof(CanRoll))]
-    private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
+    private Task RollFromSheetAsync(SheetRoll? roll)
+    {
+        // The click only sets the tray up; the player rolls with «Tirar».
+        if (roll is not null)
+            Dice.Prepare(roll.Label, roll.Expression);
+        return Task.CompletedTask;
+    }
 
     private async Task<Core.Dice.DiceRoll> RollOnHostAsync(Core.Dice.DiceExpression expression, Core.Dice.RollMode mode, string? label)
     {
@@ -881,8 +878,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            var toDm = IsHumanDm && (ToDm || _answering?.Private == true);
-            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, toDm, _answering?.Id, _stop.Token)).ToDiceRoll();
+            var answering = Dice.Context as Answering;
+            var toDm = IsHumanDm && (ToDm || answering?.Private == true);
+            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, toDm, answering?.Id, _stop.Token)).ToDiceRoll();
         }
         catch (OperationCanceledException ex)
         {

@@ -70,7 +70,8 @@ public sealed partial class DmTableViewModel
     public bool HasHostPlayer => HostPlayer is not null;
 
     /// <summary>Gives the DM's role to the chosen player (from the room's list): they run the game from their app and the host plays from theirs.</summary>
-    public async Task<string?> GiveDmRoleToAsync(string participantId)
+    /// <param name="hostSeat">The character the host made for themselves for this campaign: their player app sits with it at once.</param>
+    public async Task<string?> GiveDmRoleToAsync(string participantId, string? hostSeat = null)
     {
         if (Table is not { } table || _remote is not null)
             return "Abrí la sala online para darle el rol a otro jugador.";
@@ -98,7 +99,7 @@ public sealed partial class DmTableViewModel
         CloseLevelUp();
         _campaignCopy = null;
         Publish();
-        await StartHostPlayerAsync();
+        await StartHostPlayerAsync(hostSeat);
         FollowRemoteDm();
         return null;
     }
@@ -177,10 +178,12 @@ public sealed partial class DmTableViewModel
             HandleEvent(e.Message);
     }
 
-    private async Task StartHostPlayerAsync()
+    private async Task StartHostPlayerAsync(string? seat = null)
     {
         if (HostPlayer is not null || Table is not { } table || table.JoinAsHostPlayer() is not { } token)
             return;
+        if (seat is not null)
+            table.ChooseSeat(token, seat);
         var lobby = RelayRemoteLobby.Local(table);
         try
         {

@@ -239,6 +239,7 @@ public sealed class SheetTests
         reopened.OpenSheetCommand.Execute(null);
         Assert.True(reopened.IsSheetOpen);
         await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember!.Attacks.Single().Hit);
+        await chat.Dice.RollCommand.ExecuteAsync(null);
         Assert.Equal("🎲 Bram, ataque con espada larga: d20+6 = 16 (10+6)", chat.Input);
     }
 

@@ -226,4 +226,57 @@ public class ObservationsRound2Tests
         Assert.Empty(form.OwnPortraits);
         Directory.Delete(folder, true);
     }
+
+    [Fact]
+    public void Big_creatures_keep_their_size_on_the_players_boards()
+    {
+        // German, 2026-11-06: "Las fichas en los otros players que no son el DM no ven las fichas del mismo size que el DM".
+        var state = new BoardState { Width = 10, Height = 10, Tokens = [Ogre(new GridPos(2, 2)), Hero(new GridPos(0, 0))] };
+        foreach (var hide in new[] { true, false })
+        {
+            var board = LobbyBoard.From(state, hideOthers: hide)!;
+            var json = JsonSerializer.Serialize(board, LobbyRpc.Json);
+            var back = JsonSerializer.Deserialize<LobbyBoard>(json, LobbyRpc.Json)!.ToState();
+            Assert.Equal(2, back.Tokens.Single(t => t.Id == "ogro").Size);
+            Assert.Equal(1, back.Tokens.Single(t => t.Id == "bram").Size);
+            Assert.NotNull(back.TokenAt(new GridPos(3, 3)));
+        }
+    }
+
+    [Fact]
+    public async Task A_click_on_a_sheet_only_sets_the_dice_up_and_tirar_rolls_it()
+    {
+        // German, 2026-11-06: "solo deberia configurar los dados y la tirada solo se deberia de poder hacer con el boton Tirar".
+        var sent = new List<string>();
+        var tray = new DiceTrayViewModel(new DiceRoller(_ => 7), sent.Add, _ => Task.CompletedTask);
+        var prepared = 0;
+        tray.Prepared += () => prepared++;
+        object context = "pedido";
+        object? seen = null;
+        tray.Rolled += (_, _) => seen = tray.Context;
+
+        tray.Prepare("Bram, Sigilo", new DiceExpression(1, 20, 3), context);
+        Assert.Equal(1, prepared);
+        Assert.Empty(sent);
+        Assert.Null(tray.LastRoll);
+        Assert.Equal("d20+3", tray.Expression.ToString());
+        Assert.Equal("Bram, Sigilo", tray.Label);
+
+        // The player can still change it before rolling.
+        tray.Mode = tray.ModeOptions[1];
+        tray.IncreaseModifierCommand.Execute(null);
+        await tray.RollCommand.ExecuteAsync(null);
+        Assert.Single(sent);
+        Assert.Equal(4, tray.LastRoll!.Expression.Modifier);
+        Assert.Equal(RollMode.Advantage, tray.LastRoll.Mode);
+        Assert.Same(context, seen);
+        Assert.Null(tray.Context);
+        Assert.Null(tray.Label);
+
+        // Picking another die by hand drops what the sheet set up.
+        tray.Prepare("Bram, Atletismo", new DiceExpression(1, 20, 5), context);
+        tray.SelectDieCommand.Execute(6);
+        Assert.Null(tray.Label);
+        Assert.Null(tray.Context);
+    }
 }

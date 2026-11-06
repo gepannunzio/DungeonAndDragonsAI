@@ -651,6 +651,9 @@ public class LobbyChatTests
 
         chat.SelectedMember = chat.Party.Single(p => p.Name == "Bram");
         await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember.Skills[0]);
+        // The click only sets the tray up; «Tirar» rolls.
+        Assert.Empty(host.Rolls);
+        await chat.Dice.RollCommand.ExecuteAsync(null);
         var shown = Assert.Single(host.View(ana)!.Rolls!);
         Assert.Equal("Bram (anfitrión)", shown.Roller);
         Assert.StartsWith("🎲 ", chat.Input);

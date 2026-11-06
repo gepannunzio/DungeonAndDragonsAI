@@ -363,6 +363,7 @@ public sealed class CharacterTests
 
         chat.Input = "Salto el muro.";
         await chat.RollFromSheetCommand.ExecuteAsync(athletics);
+        await chat.Dice.RollCommand.ExecuteAsync(null);
 
         Assert.Equal("Salto el muro.\n🎲 Bram, Atletismo: d20+6 = 16 (10+6)", chat.Input);
         Assert.Null(chat.Dice.Label);

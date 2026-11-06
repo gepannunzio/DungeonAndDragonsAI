@@ -697,6 +697,10 @@ public class RemoteTableTests
 
         Assert.False(table.SendCommand.CanExecute(null));
         await table.RollFromSheetCommand.ExecuteAsync(table.Sheet!.Skills[0]);
+        // The click only sets the tray up; «Tirar» rolls.
+        Assert.Null(table.Dice.LastResult);
+        Assert.Equal(table.Sheet.Skills[0].Label, table.Dice.Label);
+        await table.Dice.RollCommand.ExecuteAsync(null);
         Assert.StartsWith("🎲 ", table.Dice.LastResult);
         // The roll is the host's: it is not put in the box, where it could be changed.
         Assert.Equal("", table.Input);

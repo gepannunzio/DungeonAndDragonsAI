@@ -249,7 +249,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     /// <summary>The room's context menu offers the DM's role while a campaign a person runs is being set up.</summary>
     private Task GiveRoleFromRoomAsync(string participantId)
     {
-        if (Party.FirstOrDefault(p => p.IsRemote && p.RemoteId == participantId)?.RemotePlayer is { } name && DmRunners.Contains(name))
+        if (_roomParticipants.FirstOrDefault(p => p.Id == participantId)?.Name is { } name && DmRunners.Contains(name))
             DmRunner = name;
         return Task.CompletedTask;
     }
@@ -265,6 +265,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     private void SyncCreator()
     {
         if (IsCreatorApp)
+            return;
+        // Once the campaign this form made took the room over, the form leaves its menu and its DM alone.
+        if (_roomHost is { } owned && !owned.IsOwnedBy(this))
             return;
         if (_room is { } room)
         {
@@ -287,6 +290,8 @@ public sealed partial class NewCampaignViewModel : ObservableObject
             creator = null;
         }
         _creator = creator;
+        // The DM's slot leaves the party tabs, and comes back when the host takes the role again.
+        SyncRemoteMembers();
         if (creator is not null)
         {
             Errors.Clear();
@@ -389,6 +394,13 @@ public sealed partial class NewCampaignViewModel : ObservableObject
             .GroupBy(p => p.Name.Trim(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().PortraitBytes!, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The character the host made for themselves while a player in the room sets the campaign up to run it: the host sits
+    /// with it at once when the campaign opens. Null when the host runs the game.
+    /// </summary>
+    public string? HostCharacter =>
+        DmParticipantId is null ? null : Party.FirstOrDefault(p => !p.IsRemote && !string.IsNullOrWhiteSpace(p.Name))?.Name.Trim();
+
     /// <summary>Who in the room plays which new character, by participant id, for the table the campaign opens.</summary>
     public IReadOnlyDictionary<string, string> RoomSeats =>
         InParty.Where(p => p.IsRemote && p.IsRemoteReady).ToDictionary(p => p.RemoteId!, p => p.RemoteCharacter!.Name);
@@ -411,9 +423,12 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     /// <summary>The participant who will run the new campaign from their app, or null for the host.</summary>
     public string? DmParticipantId =>
-        CanPickDmRunner && DmRunner != HostRuns ? Party.FirstOrDefault(p => p.IsRemote && p.RemotePlayer == DmRunner)?.RemoteId : null;
+        CanPickDmRunner && DmRunner != HostRuns ? _roomParticipants.FirstOrDefault(p => p.Name == DmRunner)?.Id : null;
 
-    /// <summary>The characters that go in the party: all but the slot of whoever runs the game from the room.</summary>
+    /// <summary>The room's participants while this form owns the room.</summary>
+    private IReadOnlyList<LobbyParticipantInfo> _roomParticipants = [];
+
+    /// <summary>The characters that go in the party: the DM's participant has no slot, so it is all of them.</summary>
     private IEnumerable<CharacterEditorViewModel> InParty => Party.Where(p => DmParticipantId is not { } dm || p.RemoteId != dm);
 
     /// <summary>The room is open and its participants make characters for this campaign.</summary>
@@ -429,7 +444,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         {
             if (_roomHost is null)
                 return null;
-            var players = Party.Where(p => p.IsRemote).Select(p => p.RemotePlayer!).ToList();
+            var players = InParty.Where(p => p.IsRemote).Select(p => p.RemotePlayer!).ToList();
             return players.Count switch
             {
                 0 => "Sala online abierta: los que entren arman su personaje en su app y se suman al grupo.",
@@ -454,10 +469,15 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         SyncRemoteMembers();
     }
 
-    /// <summary>One slot per participant, showing the character they sent once they send it.</summary>
+    /// <summary>
+    /// One slot per participant, showing the character they sent once they send it. The one who will run the game has none:
+    /// the DM plays no character.
+    /// </summary>
     private void SyncRemoteMembers()
     {
-        var participants = _roomHost?.IsOwnedBy(this) == true ? _roomHost.Participants : [];
+        _roomParticipants = _roomHost?.IsOwnedBy(this) == true ? _roomHost.Participants : [];
+        var dm = DmParticipantId;
+        var participants = _roomParticipants.Where(x => x.Id != dm).ToList();
         var sent = _roomHost?.Submissions.ToDictionary(s => s.ParticipantId, s => s.Character) ?? [];
         foreach (var gone in Party.Where(p => p.IsRemote && participants.All(x => x.Id != p.RemoteId)).ToList())
             Party.Remove(gone);
@@ -469,7 +489,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         if (SelectedMember is not null && !Party.Contains(SelectedMember))
             SelectedMember = Party.FirstOrDefault();
         // Only the ones that left go, so the combo keeps whoever was picked.
-        var runners = Party.Where(p => p.IsRemote).Select(p => p.RemotePlayer!).Prepend(HostRuns).ToList();
+        var runners = _roomParticipants.Select(p => p.Name).Prepend(HostRuns).ToList();
         for (var i = DmRunners.Count - 1; i >= 0; i--)
         {
             if (!runners.Contains(DmRunners[i]))

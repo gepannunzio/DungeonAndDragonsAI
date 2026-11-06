@@ -73,7 +73,7 @@ Tocá **+ Nueva campaña**. El formulario tiene dos pasos: la campaña y el grup
 | Nivel inicial | Los personajes se arman con todo lo de ese nivel. |
 | Reglas | **D&D 5.5e (2024)**, la opción por defecto, o **D&D 5e (2014)**. Queda fija. Ver [Reglas](#12-reglas-5e-y-55e-y-tus-manuales). |
 | ¿Quién dirige? | **Claude** o **Yo soy el DM (Claude me asiste)**. Queda fijo. Ver [Dirigir vos](#14-dirigir-vos-dm-humano). |
-| Dirige desde | Solo con DM humano y la sala online abierta: **Yo, desde esta PC** o un jugador de la sala (también con clic derecho en su nombre en la sala → **🎭 Darle el rol de DM**). Desde ese momento el cambio es completo: **ese jugador completa los datos de la campaña en su app y la crea** con «Crear y empezar», y vos pasás a armar tu personaje (tus campos quedan bloqueados y ves lo que va escribiendo). En su app ve quién arma qué personaje; si falta alguno, la app se lo dice. **Que la arme el anfitrión** (en su app) o **Volver a armarla yo** (en la tuya) te devuelve el formulario, y también pasa si se va de la sala. Lo que escribe pasa por el mismo control que los mensajes de los jugadores, y el plan de Claude se arma en tu PC. Ver [Que dirija otro jugador](#148-que-dirija-otro-jugador). |
+| Dirige desde | Solo con DM humano y la sala online abierta: **Yo, desde esta PC** o un jugador de la sala (también con clic derecho en su nombre en la sala → **🎭 Darle el rol de DM**). Desde ese momento el cambio es completo: el DM no tiene personaje en el grupo (su lugar desaparece de las pestañas), **ese jugador completa los datos de la campaña en su app y la crea** con «Crear y empezar», y vos pasás a armar tu personaje (tus campos quedan bloqueados y ves lo que va escribiendo). Al empezar, tu app de jugador ya se sienta con ese personaje. En su app ve quién arma qué personaje; si falta alguno, la app se lo dice. **Que la arme el anfitrión** (en su app) o **Volver a armarla yo** (en la tuya) te devuelve el formulario, y también pasa si se va de la sala. Lo que escribe pasa por el mismo control que los mensajes de los jugadores, y el plan de Claude se arma en tu PC. Ver [Que dirija otro jugador](#148-que-dirija-otro-jugador). |
 
 El motor del DM (Claude Code o API) y el modelo salen de **Configuración** y también quedan fijos en la campaña al crearla.
 
@@ -134,7 +134,7 @@ En el chat, **Hoja completa** abre la hoja de papel. Tiene tres pestañas:
 - **Historia**: la historia y la personalidad del personaje, y las notas que te dio el DM.
 - **Notas**: tus notas de la campaña, con la letra del chat. Se guardan solas un segundo después de que dejás de escribir. Quedan en tu PC y **el DM no las lee**.
 
-**Tocá cualquier número para tirarlo.**
+**Tocá cualquier número para preparar su tirada** en la bandeja de dados; se tira con **Tirar**.
 
 **La hoja la lleva el DM.** Cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten. Vos no podés editarla, y pedirle "dame 100 de oro" no sirve: tiene que pasar en la partida. (En una mesa con DM humano es distinto: ver [Hojas](#143-hojas).)
 
@@ -144,7 +144,7 @@ En el chat, **Hoja completa** abre la hoja de papel. Tiene tres pestañas:
 
 ## 7. Dados
 
-- **Desde la hoja**: tocás un número (una habilidad, una salvación, un ataque) y se tira.
+- **Desde la hoja**: tocás un número (una habilidad, una salvación, un ataque) y la bandeja queda lista con esos dados y su bonificador («Lista: Bram, Sigilo»). Podés cambiar la ventaja o el modificador, y la tirada se hace solo con **Tirar**. Lo mismo pasa con las tiradas que pide el DM, las fichas de criaturas y, en el navegador, la hoja y los botones de dados (llenan la caja y se tira con **Tirar**). Si elegís otro dado a mano, la tirada preparada se descarta.
 - **Bandeja de dados**: elegís dados y modificador, y ves el dado rodar.
 - **Dados reales**: podés cargar el resultado de tus propios dados.
 

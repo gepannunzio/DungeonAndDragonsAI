@@ -317,26 +317,21 @@ public sealed partial class DmTableViewModel : ObservableObject
         });
     }
 
-    /// <summary>A roll for a creature (attack, save, check) is being made: it stays hidden unless the DM shows creature rolls.</summary>
-    private bool _creatureRoll;
+    /// <summary>The tray's context for a creature's roll (attack, save, check): it stays hidden unless the DM shows creature rolls.</summary>
+    private static readonly object CreatureRoll = new();
 
-    private async Task RollForCreatureAsync(string label, DiceExpression dice)
+    /// <summary>A click on a creature's sheet sets the tray up; the DM rolls with «Tirar».</summary>
+    private Task RollForCreatureAsync(string label, DiceExpression dice)
     {
-        if (Dice.IsRolling)
-            return;
-        _creatureRoll = true;
-        try
-        {
-            await Dice.RollForAsync(label, dice);
-        }
-        finally
-        {
-            _creatureRoll = false;
-        }
+        Dice.Prepare(label, dice, CreatureRoll);
+        return Task.CompletedTask;
     }
 
-    private void OnDmRolled(DiceRoll roll, string? label) =>
-        PostDmRoll(roll, label, SelectedChannel.Seat, HiddenRoll || (_creatureRoll && !BoardEditor.ShowCreatureRolls), creature: _creatureRoll);
+    private void OnDmRolled(DiceRoll roll, string? label)
+    {
+        var creature = Dice.Context == CreatureRoll;
+        PostDmRoll(roll, label, SelectedChannel.Seat, HiddenRoll || (creature && !BoardEditor.ShowCreatureRolls), creature: creature);
+    }
 
     /// <summary>
     /// A roll of the DM's goes to a channel (null for everyone), or behind the screen when hidden. A creature's roll the players
@@ -965,8 +960,13 @@ public sealed partial class DmTableViewModel : ObservableObject
 
     /// <summary>The DM rolls from any sheet, for a character nobody plays or to check something.</summary>
     [RelayCommand]
-    private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
+    private Task RollFromSheetAsync(SheetRoll? roll)
+    {
+        // The click only sets the tray up; the DM rolls with «Tirar».
+        if (roll is not null)
+            Dice.Prepare(roll.Label, roll.Expression);
+        return Task.CompletedTask;
+    }
 
     // --- The table ----------------------------------------------------------------------------------------------------------
 

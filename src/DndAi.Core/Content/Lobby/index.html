@@ -448,7 +448,9 @@ h3.lab { margin: 14px 0 4px; }
       var words = t.name.split(" ").filter(Boolean), last = words[words.length - 1];
       var initials = words.length > 1 && /^\d+$/.test(last) ? words[0][0].toUpperCase() + last : words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : t.name.slice(0, 2);
       var b = el("button", "tok " + t.side + (isTurn(t) ? " turn" : "") + (t.hitPoints != null && t.hitPoints <= 0 ? " down" : "") + (isMine(t) ? " mine" : "") + (picked === t ? " picked" : ""), initials);
+      var size = Math.max(1, Math.min(4, t.size || 1));
       b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px";
+      if (size > 1) { b.style.width = (size * cell - 6) + "px"; b.style.height = (size * cell - 6) + "px"; }
       b.title = t.name + (t.hitPoints != null ? " · " + t.hitPoints + " PV" : "") + (t.armorClass != null ? " · CA " + t.armorClass : "") + (t.conditions && t.conditions.length ? " · " + t.conditions.join(", ") : "");
       b.addEventListener("click", function (e) {
         e.stopPropagation();
@@ -468,7 +470,10 @@ h3.lab { margin: 14px 0 4px; }
     if (why) { $("boardNote").textContent = why; picked = null; drawMap(); return; }
     var terrain = board.terrain.filter(function (x) { return x.square.toUpperCase() === square(col, row); })[0];
     if (terrain && terrain.kind === "Wall") { $("boardNote").textContent = "No se puede entrar en una pared."; return; }
-    var taken = board.tokens.some(function (o) { var q = posOf(o); return o !== t && q && q.col === col && q.row === row && !(o.hitPoints != null && o.hitPoints <= 0); });
+    var taken = board.tokens.some(function (o) {
+      var q = posOf(o), n = Math.max(1, Math.min(4, o.size || 1));
+      return o !== t && q && col >= q.col && col < q.col + n && row >= q.row && row < q.row + n && !(o.hitPoints != null && o.hitPoints <= 0);
+    });
     if (taken) { $("boardNote").textContent = "Esa casilla está ocupada."; return; }
     var from = parseSquare(t.square), feet = Math.max(Math.abs(from.col - col), Math.abs(from.row - row)) * 5;
     var input = $("input"), previous = moveLines[t.id], lines = input.value.split("\n");
@@ -564,7 +569,7 @@ h3.lab { margin: 14px 0 4px; }
     var b = el("button", cls);
     b.title = r.label + " (" + r.expression + ")";
     if (big !== undefined) { b.appendChild(el("span", "v", big)); b.appendChild(el("small", null, r.name)); }
-    b.addEventListener("click", function () { roll(r.expression, r.label); });
+    b.addEventListener("click", function () { prepare(r.expression, r.label); });
     return b;
   }
 
@@ -619,7 +624,7 @@ h3.lab { margin: 14px 0 4px; }
         b.title = r.label + " (" + r.expression + ")";
         b.appendChild(el("span", r.proficient ? "prof" : "notprof", r.name + (r.detail ? " (" + r.detail + ")" : "")));
         b.appendChild(el("span", "m", r.modifier));
-        b.addEventListener("click", function () { roll(r.expression, r.label); });
+        b.addEventListener("click", function () { prepare(r.expression, r.label); });
         l.appendChild(b);
       });
       p.appendChild(l);
@@ -635,9 +640,9 @@ h3.lab { margin: 14px 0 4px; }
         if (a.notes) name.appendChild(el("div", "lab", a.notes));
         row.appendChild(name);
         var hit = el("button", null, a.hit.modifier); hit.title = a.hit.label;
-        hit.addEventListener("click", function () { roll(a.hit.expression, a.hit.label); });
+        hit.addEventListener("click", function () { prepare(a.hit.expression, a.hit.label); });
         var dmg = el("button", null, a.damageText); dmg.title = a.damage.label;
-        dmg.addEventListener("click", function () { roll(a.damage.expression, a.damage.label); });
+        dmg.addEventListener("click", function () { prepare(a.damage.expression, a.damage.label); });
         row.appendChild(hit); row.appendChild(dmg);
         p.appendChild(row);
       });
@@ -696,6 +701,16 @@ h3.lab { margin: 14px 0 4px; }
   $("faceFront").addEventListener("click", function () { face(false); });
   $("faceBack").addEventListener("click", function () { face(true); });
 
+  // A click on the sheet or a die only sets the roll up; it is rolled with «Tirar».
+  var preparedLabel = null;
+  function prepare(expression, label) {
+    $("expr").value = expression;
+    preparedLabel = label || null;
+    $("sendError").textContent = "";
+    $("expr").title = label ? "Lista: " + label + ". Tocá «Tirar»." : "";
+    $("expr").focus();
+  }
+
   // The host rolls; everyone sees it and it goes to the DM with this player's next message, so it cannot be changed.
   function roll(expression, label) {
     $("sendError").textContent = "";
@@ -722,8 +737,12 @@ h3.lab { margin: 14px 0 4px; }
   $("code").addEventListener("keydown", function (e) { if (e.key === "Enter") join(); });
   $("send").addEventListener("click", send);
   $("input").addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
-  $("dice").addEventListener("click", function (e) { var d = e.target.getAttribute && e.target.getAttribute("data-e"); if (d) roll(d, null); });
-  $("rollExpr").addEventListener("click", function () { if ($("expr").value.trim()) roll($("expr").value.trim(), null); });
+  $("dice").addEventListener("click", function (e) { var d = e.target.getAttribute && e.target.getAttribute("data-e"); if (d) prepare(d, null); });
+  $("rollExpr").addEventListener("click", function () {
+    if (!$("expr").value.trim()) return;
+    roll($("expr").value.trim(), preparedLabel);
+    preparedLabel = null; $("expr").title = "";
+  });
   $("expr").addEventListener("keydown", function (e) { if (e.key === "Enter") $("rollExpr").click(); });
   $("leave").addEventListener("click", function () { api("POST", "/api/leave").then(function () { backToJoin(); }, function () { backToJoin(); }); });
   $("again").addEventListener("click", function () { $("closed").classList.add("hidden"); backToJoin(); });
