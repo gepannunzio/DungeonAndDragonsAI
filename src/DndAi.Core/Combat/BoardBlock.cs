@@ -135,6 +135,7 @@ public static partial class BoardBlock
             Conditions = conditions,
             Moved = Math.Max(0, Int(item, "moved") ?? 0),
             Creature = Str(item, "creature") is { Length: > 0 and <= 80 } creature ? creature : null,
+            Size = Int(item, "size") ?? 1,
         };
     }
 
@@ -164,6 +165,8 @@ public static partial class BoardBlock
                 token["moved"] = t.Moved;
             if (t.Creature is { } creature)
                 token["creature"] = creature;
+            if (t.Size > 1)
+                token["size"] = t.Size;
             return token;
         });
         var root = new Dictionary<string, object>

@@ -764,10 +764,62 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SpellCountText));
         OnPropertyChanged(nameof(SpellRule));
         Preview = new CharacterSheetViewModel(ToCharacter());
+        ShowPortraitOnPreview();
         OnPropertyChanged(nameof(DetectedAttacks));
         UpdateSteps();
         if (CurrentStep.Kind == CreationStepKind.Review)
             UpdateProblems();
+    }
+
+    // --- The player's own portrait -------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A picture from this PC the player picked as the character's portrait while making it: it goes on the sheet when the
+    /// campaign starts (the host keeps it in the campaign's pictures; a joined player's app brings it to the host once seated).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPortrait))]
+    private string? _portraitPath;
+
+    public bool HasPortrait => PortraitPath is not null;
+
+    /// <summary>The picture as it will be kept (checked, and made smaller when it is big).</summary>
+    public byte[]? PortraitBytes { get; private set; }
+
+    [ObservableProperty]
+    private string? _portraitStatus;
+
+    [RelayCommand]
+    private void ChoosePortrait(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+        try
+        {
+            PortraitBytes = Images.ImageFiles.Read(path);
+            PortraitPath = path;
+            PortraitStatus = null;
+        }
+        catch (Images.ImageImportException ex)
+        {
+            PortraitStatus = ex.Message;
+        }
+        ShowPortraitOnPreview();
+    }
+
+    [RelayCommand]
+    private void ClearPortrait()
+    {
+        PortraitBytes = null;
+        PortraitPath = null;
+        PortraitStatus = null;
+        ShowPortraitOnPreview();
+    }
+
+    private void ShowPortraitOnPreview()
+    {
+        if (Preview is not null)
+            Preview.Portrait = PortraitPath is { } path ? ChatImageViewModel.OwnPortrait(path, Name.Trim()) : null;
     }
 
     private void UpdateSteps()

@@ -512,12 +512,21 @@ public sealed partial class LobbyHost
     }
 
     /// <summary>Shows everyone a roll the host made in their own app. It reaches the DM in the host's message, as before.</summary>
-    public LobbyDiceRoll RecordHostRoll(DiceRoll roll, string? label)
+    /// <param name="hideDetail">A creature's roll: the players see the dice and the total, never its bonuses.</param>
+    /// <param name="toSeat">A roll in a character's private channel: only that character's player (and the DM) sees it fly.</param>
+    public LobbyDiceRoll? RecordHostRoll(DiceRoll roll, string? label, bool hideDetail = false, string? toSeat = null)
     {
         LobbyDiceRoll made;
         lock (_gate)
         {
-            made = AddRoll(HostRoller(), roll, CleanLabel(label));
+            string? privateTo = null;
+            if (toSeat is not null)
+            {
+                if (_participants.FirstOrDefault(p => SameSeat(p.Seat, toSeat)) is not { } player)
+                    return null;
+                privateTo = player.Id;
+            }
+            made = AddRoll(HostRoller(), roll, CleanLabel(label), privateTo, hideDetail);
             Bump();
         }
         Changed?.Invoke();
@@ -535,9 +544,11 @@ public sealed partial class LobbyHost
     }
 
     /// <param name="privateTo">The participant who alone sees it, besides the host; null shows it to everyone.</param>
-    private LobbyDiceRoll AddRoll(string roller, DiceRoll roll, string? label, string? privateTo = null)
+    private LobbyDiceRoll AddRoll(string roller, DiceRoll roll, string? label, string? privateTo = null, bool hideDetail = false)
     {
         var made = LobbyDiceRoll.From(++_lastRollId, roller, roll, label, privateTo is not null);
+        if (hideDetail)
+            made = made with { Line = "🎲 " + roll.DescribeTotal(label) };
         _rolls.Add(made);
         if (privateTo is not null)
             _rollOwners[made.Id] = privateTo;
@@ -639,7 +650,8 @@ public sealed partial class LobbyHost
                 human, human ? _requests.Where(r => SameSeat(r.Seat, participant.Seat)).ToList() : null,
                 human ? _settings!.Edition : null,
                 human ? WhisperTargets(participant) : null,
-                isDm ? _dmView : null);
+                isDm ? _dmView : null,
+                CreationViewFor(participant));
         }
     }
 
@@ -813,6 +825,9 @@ public sealed partial class LobbyHost
         _snapshot = new LobbySnapshot([], new Dictionary<string, LobbySheet>(), false, null);
         _dmId = null;
         _dmView = null;
+        _creatorId = null;
+        _creationParty = [];
+        _creationBusy = false;
     }
 
     /// <summary>A participant in a room picks one of the free characters of the campaign the host opened.</summary>
@@ -1467,7 +1482,7 @@ public sealed partial class LobbyHost
 
     /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>
     private bool MustCreate(Participant p) =>
-        IsRoom && _settings is not null && !IsDm(p)
+        IsRoom && _settings is not null && !IsDm(p) && !IsCreator(p)
         && (_stage == LobbyStage.Creating || (_stage == LobbyStage.Playing && p.Seat is null && !FreeSeats().Any()));
 
     /// <summary>A table opened for a campaign asks for a character at the door; a room asks inside, once a campaign is open.</summary>

@@ -46,7 +46,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         _applyAppearance = applyAppearance ?? (_ => { });
         var settings = _store.Load();
         _savedAppearance = Appearance.From(settings);
-        _theme = UiThemes.ById(settings.Theme);
         _sheetFont = UiFonts.ById(settings.SheetFont);
         _speaker = speaker;
         _voiceEnabled = settings.VoiceEnabled;
@@ -70,7 +69,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<SettingsSection> Sections { get; } =
     [
-        new(SettingsPage.Look, "Apariencia", "Estilo de la app y letras"),
+        new(SettingsPage.Look, "Apariencia", "Las letras de la hoja y del chat"),
         new(SettingsPage.Sound, "Voz y música", "La voz del DM y la música de la escena"),
         new(SettingsPage.Images, "Imágenes", "Los dibujos del DM"),
         new(SettingsPage.DungeonMaster, "Dungeon Master", "Claude Code o API, y el modelo"),
@@ -113,11 +112,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         new("claude-sonnet-5-5", "Claude Sonnet 5.5 (más rápido y económico)"),
         new("claude-haiku-5-5", "Claude Haiku 5.5 (el más rápido)"),
     ];
-
-    public IReadOnlyList<UiTheme> Themes => UiThemes.All;
-
-    [ObservableProperty]
-    private UiTheme _theme;
 
     public IReadOnlyList<UiFont> Fonts => UiFonts.All;
 
@@ -257,9 +251,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private UiFont _chatFont;
 
-    private Appearance CurrentAppearance => new(Theme.Id, SheetFont.Id, ChatFont.Id);
+    private Appearance CurrentAppearance => new(UiThemes.DefaultId, SheetFont.Id, ChatFont.Id);
 
-    partial void OnThemeChanged(UiTheme value) => _applyAppearance(CurrentAppearance);
 
     partial void OnSheetFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
 
@@ -345,7 +338,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             Model = Model,
             Engine = Engine.Value,
             ClaudeExecutablePath = string.IsNullOrWhiteSpace(ClaudeExecutablePath) ? null : ClaudeExecutablePath.Trim(),
-            Theme = Theme.Id,
+            Theme = UiThemes.DefaultId,
             SheetFont = SheetFont.Id,
             ChatFont = ChatFont.Id,
             VoiceEnabled = VoiceEnabled,

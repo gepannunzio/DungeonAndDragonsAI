@@ -84,9 +84,12 @@ public sealed partial class DmTableViewModel : ObservableObject
         IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null, Notes.NotesStore? notes = null,
         SheetZoomViewModel? sheetZoom = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null, ImageStudio? images = null,
         Combat.CreatureTranslationStore? creatureTranslations = null, Notebook.NotebookStore? notebook = null,
-        HostPlayerFactory? hostPlayer = null)
+        HostPlayerFactory? hostPlayer = null, RemoteDmLink? remote = null)
     {
         _ui = SynchronizationContext.Current;
+        _remote = remote;
+        // The remote DM asks the host's Claude.
+        assistant ??= remote is null ? null : remote.AssistAsync;
         _hostPlayerFactory = hostPlayer;
         Campaign = campaign;
         Notebook = new NotebookViewModel(notebook, campaign);
@@ -113,7 +116,7 @@ public sealed partial class DmTableViewModel : ObservableObject
         {
             foreach (var sheet in Party)
             {
-                sheet.OwnPortraitChooser = path =>
+                sheet.OwnPortraitChooser = remote is not null ? path => SendPortraitAsync(sheet, path) : path =>
                 {
                     sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, ImageFiles.Read(path));
                     Publish();
@@ -127,7 +130,7 @@ public sealed partial class DmTableViewModel : ObservableObject
         SheetEditor.Load(_selectedMember?.Character);
         BoardEditor = new DmBoardViewModel(campaign.Settings.Edition, campaign.Board, roller, () => Party.Select(p => p.Character).ToList(),
             OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker), campaign.BoardShown, RollForCreatureAsync, assistant,
-            campaign.Creatures, () => _ = SaveAsync(), campaign.Maps, creatureTranslations);
+            campaign.Creatures, SaveLibrary, campaign.Maps, creatureTranslations);
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -136,10 +139,13 @@ public sealed partial class DmTableViewModel : ObservableObject
         _selectedAsk = RollAsk.All[0];
         ShowChannel();
         Lobby = room;
+        if (remote is not null)
+            StartMirror(remote);
         if (room is not null)
         {
             room.Changed += OnRoomChanged;
             AttachRoom(roomSeats);
+            FollowRemoteDm();
         }
     }
 
@@ -188,13 +194,15 @@ public sealed partial class DmTableViewModel : ObservableObject
     private LobbyHost? Table => Lobby?.Host is { IsRoom: true, IsOpen: true } host && host.IsOwnedBy(this) ? host : null;
 
     /// <summary>Players are at the online room, so the DM can ask them for rolls.</summary>
-    public bool HasPlayers => Table is not null;
+    public bool HasPlayers => Table is not null || _remote is not null;
 
     /// <summary>What the header says about who is at the table.</summary>
     public string Players
     {
         get
         {
+            if (_remote is not null)
+                return _remote.Players;
             if (Table is not { } table)
                 return Lobby is null
                     ? "Sin sala online: jugás en esta PC. Para que entren a distancia, abrí la sala online desde la barra lateral antes de abrir la campaña."
@@ -229,7 +237,7 @@ public sealed partial class DmTableViewModel : ObservableObject
     }
 
     public ChatEntry ToEntry(TableMessage message) =>
-        new(message.FromDm ? ChatAuthor.DungeonMaster : message.IsNote ? ChatAuthor.System : ChatAuthor.Player, message.Text)
+        new(message.FromDm ? ChatAuthor.DungeonMaster : message.IsNote ? ChatAuthor.System : ChatAuthor.Player, message.DmDetail ?? message.Text)
         {
             Speaker = message.IsNote ? null : message.Speaker,
             Tag = message.DmOnly ? "oculta" : message.IsWhisper ? $"susurro a {message.WhisperTo}" : message.Channel is not null ? "privado" : null,
@@ -274,6 +282,11 @@ public sealed partial class DmTableViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(path) || ReferenceEquals(_images, ImageStudio.None))
             return;
+        if (_remote is not null)
+        {
+            _ = AttachRemoteFileAsync(path);
+            return;
+        }
         try
         {
             AttachedImage = _images.SaveUpload(ImageFiles.Read(path), System.IO.Path.GetFileNameWithoutExtension(path));
@@ -289,6 +302,12 @@ public sealed partial class DmTableViewModel : ObservableObject
     private void Send()
     {
         var text = Input.Replace("\r\n", "\n").Trim();
+        // From a player's PC, the line passes the host's checks: here first, so a refused line stays in the box.
+        if (_remote is not null && RemoteLineRefusal(text) is { } refused)
+        {
+            Status = refused;
+            return;
+        }
         var image = AttachedImage is { ImagePath: { } path } ? System.IO.Path.GetFileName(path) : null;
         Input = "";
         AttachedImage = null;
@@ -298,38 +317,46 @@ public sealed partial class DmTableViewModel : ObservableObject
         });
     }
 
-    /// <summary>A roll for a creature (attack, save, check) is being made: it stays hidden unless the DM shows creature rolls.</summary>
-    private bool _creatureRoll;
+    /// <summary>The tray's context for a creature's roll (attack, save, check): it stays hidden unless the DM shows creature rolls.</summary>
+    private static readonly object CreatureRoll = new();
 
-    private async Task RollForCreatureAsync(string label, DiceExpression dice)
+    /// <summary>A click on a creature's sheet sets the tray up; the DM rolls with «Tirar».</summary>
+    private Task RollForCreatureAsync(string label, DiceExpression dice)
     {
-        if (Dice.IsRolling)
-            return;
-        _creatureRoll = true;
-        try
-        {
-            await Dice.RollForAsync(label, dice);
-        }
-        finally
-        {
-            _creatureRoll = false;
-        }
+        Dice.Prepare(label, dice, CreatureRoll);
+        return Task.CompletedTask;
     }
 
-    private void OnDmRolled(DiceRoll roll, string? label) =>
-        PostDmRoll(roll, label, SelectedChannel.Seat, HiddenRoll || (_creatureRoll && !BoardEditor.ShowCreatureRolls));
-
-    /// <summary>A roll of the DM's goes to a channel (null for everyone), or behind the screen when hidden.</summary>
-    private void PostDmRoll(DiceRoll roll, string? label, string? channel, bool hidden)
+    private void OnDmRolled(DiceRoll roll, string? label)
     {
+        var creature = Dice.Context == CreatureRoll;
+        PostDmRoll(roll, label, SelectedChannel.Seat, HiddenRoll || (creature && !BoardEditor.ShowCreatureRolls), creature: creature);
+    }
+
+    /// <summary>
+    /// A roll of the DM's goes to a channel (null for everyone), or behind the screen when hidden. A creature's roll the players
+    /// see shows them the dice and the total; its bonuses stay with the DM.
+    /// </summary>
+    private void PostDmRoll(DiceRoll roll, string? label, string? channel, bool hidden, bool creature = false)
+    {
+        var full = "🎲 " + roll.Describe(label);
+        var shown = creature && !hidden;
         Post(new TableMessage
         {
-            Speaker = LobbyHost.DmSpeaker, Text = "🎲 " + roll.Describe(label), Kind = TableMessageKind.Roll, FromDm = true,
-            Channel = hidden ? null : channel, DmOnly = hidden,
+            Speaker = LobbyHost.DmSpeaker, Text = shown ? "🎲 " + roll.DescribeTotal(label) : full, Kind = TableMessageKind.Roll, FromDm = true,
+            Channel = hidden ? null : channel, DmOnly = hidden, DmDetail = shown ? full : null,
         });
-        // Open rolls also fly across everyone's screens, as the players' do.
-        if (!hidden && channel is null)
-            Table?.RecordHostRoll(roll, label);
+        // Open rolls also fly across the screens of everyone who sees them, as the players' do.
+        if (!hidden)
+            FlyRoll(roll, label, creature, channel);
+    }
+
+    private void FlyRoll(DiceRoll roll, string? label, bool creature, string? channel)
+    {
+        if (_remote is not null)
+            _remote.Queue(new LobbyDmCommand("fly", System.Text.Json.JsonSerializer.Serialize(roll, LobbyRpc.Json), channel, Label: label, Hidden: creature));
+        else
+            Table?.RecordHostRoll(roll, label, hideDetail: creature, toSeat: channel);
     }
 
     /// <summary>Everyone's rolls at the table as they happen, the private ones too: the DM sees them all.</summary>
@@ -358,6 +385,12 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// <summary>Asks the player of <paramref name="seat"/>'s character for a roll, or every player when null. Returns why not, or null.</summary>
     private string? RequestRollFor(string? seat, RollAsk? ask, bool privately)
     {
+        if (_remote is not null && ask is not null)
+        {
+            // The host's table asks the players and says so; the lines come back with the next sync.
+            _remote.Queue(new LobbyDmCommand("ask-roll", Channel: seat, Kind: ask.Kind, Name: ask.Name, Private: privately), done => { _ = SyncAsync(); });
+            return null;
+        }
         if (Table is not { } table || ask is null)
             return "Los jugadores tienen que estar en la sala online para pedirles tiradas.";
         var made = table.RequestRoll(seat, ask.Kind, ask.Name, privately);
@@ -436,7 +469,7 @@ public sealed partial class DmTableViewModel : ObservableObject
     public bool HasSheetRequests => SheetRequests.Count > 0;
 
     /// <summary>A player's change arrives: it waits for the DM, and the player's channel says so.</summary>
-    private void AskSheetChange(SheetChange change, string by)
+    private void AskSheetChange(SheetChange change, string by, bool announce = true)
     {
         if (SheetOf(change.Name) is not { } sheet)
             return;
@@ -447,6 +480,8 @@ public sealed partial class DmTableViewModel : ObservableObject
             SheetRequests.RemoveAt(0);
         SheetRequests.Add(new SheetRequest(sheet.Name, by, change with { Name = sheet.Name }, description));
         OnPropertyChanged(nameof(HasSheetRequests));
+        if (!announce)
+            return;
         Post(new TableMessage
         {
             Speaker = "", Kind = TableMessageKind.Note, Channel = sheet.IsCompanion ? null : sheet.Name,
@@ -785,6 +820,11 @@ public sealed partial class DmTableViewModel : ObservableObject
 
     private void Draw(string prompt)
     {
+        if (_remote is not null)
+        {
+            _ = DrawRemoteAsync(prompt);
+            return;
+        }
         if (!_images.IsAvailable)
         {
             AssistantStatus = "Para dibujarla activá las imágenes en Configuración. Mientras, este es el pedido para el motor de imágenes.";
@@ -883,6 +923,8 @@ public sealed partial class DmTableViewModel : ObservableObject
     {
         Campaign.Board = Combat.BoardBlock.Write(state);
         Campaign.BoardShown = BoardEditor.IsShown;
+        // The host's table keeps it and shows it to the players, before the line about it.
+        _remote?.Queue(new LobbyDmCommand("board", Campaign.Board, Hidden: !BoardEditor.IsShown));
         if (line is not null)
         {
             // While the DM sets the board up alone, its lines are only the DM's.
@@ -918,13 +960,31 @@ public sealed partial class DmTableViewModel : ObservableObject
 
     /// <summary>The DM rolls from any sheet, for a character nobody plays or to check something.</summary>
     [RelayCommand]
-    private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
+    private Task RollFromSheetAsync(SheetRoll? roll)
+    {
+        // The click only sets the tray up; the DM rolls with «Tirar».
+        if (roll is not null)
+            Dice.Prepare(roll.Label, roll.Expression);
+        return Task.CompletedTask;
+    }
 
     // --- The table ----------------------------------------------------------------------------------------------------------
 
     /// <summary>Adds a line to the table: kept in the campaign, shown in its channel and published to the players.</summary>
     private void Post(TableMessage message)
+    {
+        Show(message);
+        if (_remote is not null)
+        {
+            SendLine(message);
+            return;
+        }
+        Publish();
+        _ = SaveAsync();
+    }
+
+    /// <summary>Keeps a line in this copy of the table and shows it in its channel.</summary>
+    private void Show(TableMessage message)
     {
         Campaign.Table.Add(message);
         foreach (var channel in Channels.Where(c => c.Shows(message)))
@@ -934,8 +994,15 @@ public sealed partial class DmTableViewModel : ObservableObject
             else
                 channel.Unread++;
         }
-        Publish();
-        _ = SaveAsync();
+    }
+
+    /// <summary>The DM kept or deleted a creature or a map of their own.</summary>
+    private void SaveLibrary()
+    {
+        if (_remote is not null)
+            _remote.Queue(new LobbyDmCommand("library", System.Text.Json.JsonSerializer.Serialize(new RemoteDmLibrary(Campaign.Creatures, Campaign.Maps), LobbyRpc.Json)));
+        else
+            _ = SaveAsync();
     }
 
     /// <summary>Saves one at a time, so two lines in a row never write the same file at once.</summary>
@@ -1017,31 +1084,50 @@ public sealed partial class DmTableViewModel : ObservableObject
     {
         if (Table is not { } table)
             return;
+        var queued = false;
         foreach (var message in table.TakeTableEvents())
         {
-            switch (message.Kind)
+            // While someone else runs the game, the players' requests wait for their app, which approves them.
+            if (table.RemoteDmId is not null && message.Kind is TableMessageKind.Sheet or TableMessageKind.Move or TableMessageKind.LevelUpRequest)
             {
-                case TableMessageKind.Sheet when message.Sheet is { } change:
-                    AskSheetChange(change, message.Speaker);
-                    break;
-                case TableMessageKind.Move when message.Channel is { } character:
-                    var (line, refusal) = BoardEditor.PlayerMove(character, message.Text);
-                    Post(new TableMessage
-                    {
-                        Speaker = "", Kind = TableMessageKind.Note, Channel = refusal is null ? null : character,
-                        Text = refusal is null ? line! : $"No se pudo mover a {character}: {refusal}",
-                    });
-                    break;
-                case TableMessageKind.LevelUpRequest when message.Channel is { } asker:
-                    Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = asker, Text = $"{message.Speaker} pide subir de nivel." });
-                    AskLevelUp(asker, message.Speaker, message.LevelUpChoice);
-                    break;
-                case TableMessageKind.Sheet or TableMessageKind.Move or TableMessageKind.LevelUpRequest or TableMessageKind.LevelUp:
-                    break;
-                default:
-                    Post(message);
-                    break;
+                QueueForDm(message);
+                queued = true;
+                continue;
             }
+            HandleEvent(message);
+        }
+        if (queued)
+            PublishDm(table);
+    }
+
+    /// <summary>What a player's event does at the table: a request for the DM, a move on the board, or a line.</summary>
+    private void HandleEvent(TableMessage message)
+    {
+        // A request the host's table already announced before handing over the role.
+        var announced = message.DmOnly;
+        switch (message.Kind)
+        {
+            case TableMessageKind.Sheet when message.Sheet is { } change:
+                AskSheetChange(change, message.Speaker, announce: !announced);
+                break;
+            case TableMessageKind.Move when message.Channel is { } character:
+                var (line, refusal) = BoardEditor.PlayerMove(character, message.Text);
+                Post(new TableMessage
+                {
+                    Speaker = "", Kind = TableMessageKind.Note, Channel = refusal is null ? null : character,
+                    Text = refusal is null ? line! : $"No se pudo mover a {character}: {refusal}",
+                });
+                break;
+            case TableMessageKind.LevelUpRequest when message.Channel is { } asker:
+                if (!announced)
+                    Post(new TableMessage { Speaker = "", Kind = TableMessageKind.Note, Channel = asker, Text = $"{message.Speaker} pide subir de nivel." });
+                AskLevelUp(asker, message.Speaker, message.LevelUpChoice);
+                break;
+            case TableMessageKind.Sheet or TableMessageKind.Move or TableMessageKind.LevelUpRequest or TableMessageKind.LevelUp:
+                break;
+            default:
+                Post(message);
+                break;
         }
     }
 
@@ -1094,6 +1180,7 @@ public sealed partial class DmTableViewModel : ObservableObject
         if (Lobby is not null)
         {
             Lobby.Changed -= OnRoomChanged;
+            Lobby.DmRoleGiver = null;
             if (Table is { } room)
             {
                 Lobby.UseSeats([], null);

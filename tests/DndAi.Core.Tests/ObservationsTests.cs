@@ -116,6 +116,7 @@ public class ObservationsTests
         var sheet = board.TokenSheet!;
         var melee = sheet.Attacks.First(a => a.Reach == 5 && a.Range is null);
         await sheet.AttackCommand.ExecuteAsync(melee);
+        await table.Dice.RollCommand.ExecuteAsync(null);
         Assert.Contains("fuera de su alcance", sheet.Status);
         Assert.Contains(table.Campaign.Table, m => m.Text.Contains("fuera de su alcance"));
     }

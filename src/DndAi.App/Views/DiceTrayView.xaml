@@ -85,7 +85,8 @@
 
         <ComboBox Margin="0,10,0,0" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding Mode}" DisplayMemberPath="Label"
                   IsEnabled="{Binding CanUseMode}" ToolTip="Ventaja y desventaja aplican a un solo d20" />
-        <TextBlock Text="{Binding Label}" Margin="0,6,0,0" Style="{StaticResource MutedText}"
+        <TextBlock Text="{Binding Label, StringFormat='Lista: {0}. Revisala y tocá «Tirar».'}" Margin="0,6,0,0" TextWrapping="Wrap"
+                   Foreground="{DynamicResource AccentBrush}"
                    Visibility="{Binding Label, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
         <Button Content="Tirar" Style="{StaticResource PrimaryButton}" Margin="0,10,0,0" Command="{Binding RollCommand}" />
 

@@ -69,6 +69,12 @@ public sealed record TableMessage
 
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
 
+    /// <summary>
+    /// What only the DM reads in place of <see cref="Text"/>: a creature's roll the players saw shows them the total, and the DM
+    /// the dice and the bonuses. Null for every other line.
+    /// </summary>
+    public string? DmDetail { get; init; }
+
     /// <summary>The app wrote it (a note, a sheet's change, a level up), not a person.</summary>
     public bool IsNote => Kind is TableMessageKind.Note or TableMessageKind.Sheet or TableMessageKind.LevelUp;
 

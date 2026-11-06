@@ -73,6 +73,22 @@ public sealed record DiceRoll(DiceExpression Expression, IReadOnlyList<int> Roll
     public bool IsCriticalMiss => Expression is { Sides: 20, Count: 1 } && Kept is [1];
 
     /// <summary>The line sent to the DM, for example "Sigilo: d20+3 = 15 (12+3)".</summary>
+    /// <summary>
+    /// The roll as players see a creature's: what was rolled and the total, without the expression or its bonuses
+    /// ("Garra: 17 con ventaja (¡20 natural!)").
+    /// </summary>
+    public string DescribeTotal(string? label = null)
+    {
+        var mode = Mode switch
+        {
+            RollMode.Advantage => " con ventaja",
+            RollMode.Disadvantage => " con desventaja",
+            _ => "",
+        };
+        var critical = IsCriticalHit ? " (¡20 natural!)" : IsCriticalMiss ? " (1 natural)" : "";
+        return $"{(label is null ? "" : label + ": ")}{Total}{mode}{critical}";
+    }
+
     public string Describe(string? label = null)
     {
         var mode = Mode switch

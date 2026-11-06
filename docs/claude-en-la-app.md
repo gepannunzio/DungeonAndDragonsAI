@@ -54,7 +54,7 @@ Para usar la app, ver el [Manual de usuario](manual-de-usuario.md).
 | **Sugerir equipo y conjuros** | Paso Equipo, sala online (RPC "gear") | Ninguna | Ninguna, `--json-schema` | 3 | `Characters/GearPrompt.cs` |
 | **Asistente de mesa** (Reglas, Narración, Rol, Resumen, Imagen) | DM humano y sus jugadores (RPC "ask") | Ninguna | Ninguna para Resumen e Imagen (los fragmentos de reglas van en el prompt); Reglas, Narración y Rol pueden leer la biblioteca con `Read,Grep,Glob`, y piden el bloque `rules` | 1 o pocas | `Dm/TableAssistant.cs` |
 | **Encuentro** | Tablero del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Encounter`, `Combat/Bestiary.cs` |
-| **Plan de campaña** | Formulario de campaña nueva («Que Claude arme el plan») | Ninguna | Con libros, `Read,Grep,Glob` en la biblioteca; si no, ninguna; `--json-schema` | pocas | `Dm/CampaignPlanner.cs` |
+| **Plan de campaña** | Formulario de campaña nueva («Que Claude arme el plan»), también cuando la arma desde su app el jugador que la va a dirigir (RPC "creation": corre en la PC del anfitrión, con sus libros, y los textos de ese jugador pasan antes por `PlayerInputGuard`) | Ninguna | Con libros, `Read,Grep,Glob` en la biblioteca; si no, ninguna; `--json-schema` | pocas | `Dm/CampaignPlanner.cs` |
 | **Traducir criatura** | Fichas de criaturas del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Translate`, `Combat/CreatureSpanish.cs` |
 
 Todas las llamadas por Claude Code llevan además `--disallowedTools` (todo lo que escribe, ejecuta o navega), `--permission-mode dontAsk`, `--setting-sources project`, `--strict-mcp-config` y `--disable-slash-commands`.
@@ -82,7 +82,7 @@ En orden:
    - `spellcasting.md`: espacios de conjuro por nivel, concentración, componentes.
 4. **La campaña**: nombre, premisa (o "inventá un gancho"), duración, tamaño del grupo y nivel inicial, tono, dificultad, idioma, y que arme un arco con final a la medida de la duración.
 5. **El grupo** (si se armó antes): la hoja de cada personaje (`DescribeCharacter`: raza, clase y subclase, nivel, trasfondo, PV, CA, velocidad, competencia, atributos, salvaciones, habilidades, equipo, conjuros, objetos mágicos y ataques cambiados a mano si los hay, alineamiento, rasgos, historia y personalidad), quién lo maneja (el jugador o el DM como compañero) y que acepte las tiradas de la bandeja de dados (`🎲 ...`).
-6. **Tablero de combate** (`SystemPromptBuilder.BoardInstructions`): el formato del bloque `board`. Solo lo tienen las campañas creadas desde que existe el tablero.
+6. **Tablero de combate** (`SystemPromptBuilder.BoardInstructions`): el formato del bloque `board`. Solo lo tienen las campañas creadas desde que existe el tablero. Desde la segunda ronda de observaciones también enseña `"size"` (2 Grande, 3 Enorme, 4 Gargantuesca; `pos` es la casilla de arriba a la izquierda), solo para las campañas creadas desde entonces; las anteriores ponen todo de una casilla.
 
 ### 4.2 Prompts de envío (en cada mensaje, no guardados)
 
@@ -163,7 +163,7 @@ El DM no toca la interfaz directamente: al final de su respuesta escribe bloques
 
 | Bloque | Qué hace | Lo enseña | Lo lee |
 |---|---|---|---|
-| `board` | Estado completo del tablero: mapa (hasta 26×26, terreno), ronda, turno, fichas con PV, CA, iniciativa, condiciones; `awaiting_roll`; `{"end": true}` al terminar. | `SystemPromptBuilder.BoardInstructions` (solo campañas nuevas) | `Combat/BoardBlock.cs` |
+| `board` | Estado completo del tablero: mapa (hasta 26×26, terreno), ronda, turno, fichas con PV, CA, iniciativa, condiciones y tamaño (`size`, 1 a 4 casillas por lado); `awaiting_roll`; `{"end": true}` al terminar. | `SystemPromptBuilder.BoardInstructions` (solo campañas nuevas) | `Combat/BoardBlock.cs` |
 | `sheet` | Cambios de hoja: totales nuevos de PV, PV temporales, dados de golpe, salvaciones de muerte, inspiración, PX, monedas, y `add_items` / `remove_items`. | `dm-sheets.md` | `Characters/SheetBlock.cs` |
 | `image` | Una escena o un retrato: `kind`, `title` en castellano, `prompt` en inglés, `name` del retrato, `characters` de la escena. | `dm-images.md` | `Images/ImageBlock.cs` |
 | `ambience` | El clima de la música (`tavern`, `town`, `travel`, `dungeon`, `mystery`, `combat`, `boss`, `sad`, `calm`, `victory`, `silence`). | `dm-ambience.md` | `Ambience/AmbienceLibrary.cs` |
@@ -207,7 +207,7 @@ Prompt común: asiste en una mesa que dirige una persona, nunca dirige, solo ayu
 - La pregunta: máximo 1000 caracteres y pasa por `PlayerInputGuard` (`AssistantPrompt.EnsureAllowed`).
 - Jugadores: solo Reglas y Rol, una pregunta a la vez, máximo 40 por jugador y mesa (`LobbyHost.MaxQuestionsPerParticipant`).
 - La respuesta la ve solo quien preguntó; el DM la puede editar antes de usarla.
-- **DM a distancia** (un jugador al que el anfitrión le dio el rol de DM): pregunta con la operación `dm` acción `assist` de la sala, solo Reglas, Narración y Resumen (Imagen no). La llamada es la misma y corre en la PC del anfitrión (`DmTableViewModel.AssistRemoteDmAsync`, con `ForDm` y el cuaderno), con la escena del canal que ese DM tiene abierto. La pregunta pasa por `PlayerInputGuard` en `LobbyHost.DmCommandAsync` y otra vez en `EnsureAllowed`.
+- **DM a distancia** (un jugador al que el anfitrión le dio el rol de DM): su app corre la misma mesa de DM sobre una copia de la campaña y le pregunta al Claude de la PC del anfitrión con la operación `dm` acción `assist-raw` de la sala: el `AssistantRequest` entero que armó su mesa (Reglas, Narración y PNJ, Resumen, Imagen, y desde el tablero Encuentro y la traducción de criaturas; Rol no, que es de los jugadores). La PC del anfitrión (`DmTableViewModel.AssistRemoteDmAsync`) exige `ForDm` y ningún personaje, pone su propia edición y su propio cuaderno (nunca el que manda la otra app), pasa la pregunta, la escena y la referencia línea por línea por `PlayerInputGuard` y rechaza ```` ``` ````; después `EnsureAllowed` y la misma llamada de siempre. La respuesta vuelve solo a ese DM. Las imágenes de ese DM («draw»: el prompt en inglés y su título) las dibuja el motor de imágenes de la PC del anfitrión, que también pasa el prompt por el guard.
 
 ### 7.4 Encuentro
 
@@ -260,7 +260,8 @@ Límites de la sala (`LobbyHost`): 8 participantes, mensajes de hasta 1000 carac
 - En una mesa con DM humano: el **resumen** no lee canales privados ni tiradas ocultas, y el asistente de un jugador lee **solo lo que ese jugador ve**.
 - Los **manuales** en campañas 5e (2014): ahí solo lee el SRD 5.1.
 - **Las imágenes que trae una persona** (📎 en el chat de una mesa con DM humano, «📷 Imagen propia» de un retrato): Claude no las mira. Un retrato propio cuenta como retrato (la nota de la hoja no dice «portrait: none», así que el DM no pide otro) y el motor de imágenes lo usa de referencia (`--ref-image`) en las escenas de ese personaje.
-- **El cuaderno** lo ve y lo escribe solo quien dirige: el anfitrión o, si le dio el rol, el DM a distancia, que lo trae a una carpeta temporal de su PC mientras lo tiene abierto (se borra al salir) y manda cada página cambiada en partes de 4000 caracteres; la página entera pasa por `PlayerInputGuard`, línea por línea, antes de guardarse en la PC del anfitrión, porque el asistente la lee. Los jugadores nunca lo reciben.
+- **El cuaderno** lo ve y lo escribe solo quien dirige: el anfitrión o, si le dio el rol, el DM a distancia, que lo trae a una copia en su PC al tomar el rol (en `mesas-imagenes\cuaderno-dm`, se borra al dejar de dirigir) y manda cada página cambiada en partes de 4000 caracteres; si el anfitrión no la toma, la copia vuelve a la del anfitrión; la página entera pasa por `PlayerInputGuard`, línea por línea, antes de guardarse en la PC del anfitrión, porque el asistente la lee. Los jugadores nunca lo reciben.
+- **Lo que escribe el DM a distancia** llega a la PC del anfitrión como líneas de la mesa (`post`): la app del anfitrión revisa quién habla (el DM, o el jugador que pidió un cambio de hoja ya aprobado), el canal, que las imágenes sean de la mesa, rehace las subidas de nivel desde la hoja y lo elegido, y pasa cada texto (la línea, los escritos que reparte, los textos de una hoja) por `PlayerInputGuard` línea por línea, porque el asistente lee la mesa después. Un mensaje que empieza con 🎲 se rechaza: las tiradas salen de los dados de la mesa.
 
 ---
 

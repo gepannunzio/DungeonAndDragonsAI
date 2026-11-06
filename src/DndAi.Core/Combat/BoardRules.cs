@@ -30,7 +30,7 @@ public static class BoardRules
     /// <summary>What it costs, in feet, to reach <paramref name="target"/> by the cheapest path. Null when no path gets there.</summary>
     public static int? PathCost(BoardState state, BoardToken token, GridPos target)
     {
-        if (!state.Contains(target))
+        if (!state.Fits(token, target))
             return null;
         var cost = new Dictionary<GridPos, int> { [token.Pos] = 0 };
         var queue = new PriorityQueue<GridPos, int>();
@@ -46,9 +46,9 @@ public static class BoardRules
                 for (var dr = -1; dr <= 1; dr++)
                 {
                     var next = new GridPos(pos.Col + dc, pos.Row + dr);
-                    if ((dc == 0 && dr == 0) || !state.Contains(next) || !CanPass(state, token, next))
+                    if ((dc == 0 && dr == 0) || !state.Fits(token, next) || !CanPass(state, token, next))
                         continue;
-                    var step = state.TerrainAt(next) is TerrainKind.Difficult or TerrainKind.Water ? 10 : 5;
+                    var step = token.SquaresAt(next).Any(s => state.TerrainAt(s) is TerrainKind.Difficult or TerrainKind.Water) ? 10 : 5;
                     if (cost.TryGetValue(next, out var known) && known <= spent + step)
                         continue;
                     cost[next] = spent + step;
@@ -59,9 +59,14 @@ public static class BoardRules
         return null;
     }
 
+    /// <summary>A big creature passes only where every square it takes up is free of walls and enemies.</summary>
     private static bool CanPass(BoardState state, BoardToken token, GridPos pos) =>
-        state.TerrainAt(pos) != TerrainKind.Wall
-        && !state.Tokens.Any(t => t.Id != token.Id && t.Pos == pos && t.HitPoints is not <= 0 && Hostile(token, t));
+        token.SquaresAt(pos).All(s => state.TerrainAt(s) != TerrainKind.Wall
+            && !state.Tokens.Any(t => t.Id != token.Id && t.Covers(s) && t.HitPoints is not <= 0 && Hostile(token, t)));
+
+    /// <summary>Whether another standing token takes up any square the token would, with its top-left square at <paramref name="at"/>.</summary>
+    public static bool Occupied(BoardState state, BoardToken token, GridPos at) =>
+        token.SquaresAt(at).Any(s => state.Tokens.Any(t => t.Id != token.Id && t.Covers(s) && t.HitPoints is not <= 0));
 
     private static bool Hostile(BoardToken a, BoardToken b) =>
         a.Side != b.Side && a.Side != TokenSide.Neutral && b.Side != TokenSide.Neutral;
@@ -75,11 +80,11 @@ public static class BoardRules
             return ($"No es el turno de {token.Name}.", 0);
         if (token.HitPoints is <= 0)
             return ($"{token.Name} está fuera de combate.", 0);
-        if (!state.Contains(target))
-            return ("Esa casilla está fuera del mapa.", 0);
-        if (state.TerrainAt(target) == TerrainKind.Wall)
+        if (!state.Fits(token, target))
+            return (token.Size > 1 ? $"{token.Name} no entra ahí: ocupa {token.Size}×{token.Size} casillas." : "Esa casilla está fuera del mapa.", 0);
+        if (token.SquaresAt(target).Any(s => state.TerrainAt(s) == TerrainKind.Wall))
             return ("No se puede entrar en una pared.", 0);
-        if (state.Tokens.Any(t => t.Id != token.Id && t.Pos == target && t.HitPoints is not <= 0))
+        if (Occupied(state, token, target))
             return ("Esa casilla está ocupada.", 0);
         if (SpeedOf(token) == 0)
             return ($"{token.Name} no puede moverse ({string.Join(", ", token.Conditions)}).", 0);

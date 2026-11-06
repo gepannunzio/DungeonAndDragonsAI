@@ -9,19 +9,12 @@ public static class ThemeManager
 {
     private static readonly Uri FontBase = new("pack://application:,,,/");
 
-    private static readonly Dictionary<string, string> Files = new()
-    {
-        ["pergamino"] = "Pergamino",
-        ["taberna"] = "Taberna",
-        ["sobrio"] = "Sobrio",
-        ["mazmorra"] = "Mazmorra",
-        ["neon"] = "Neon",
-    };
+    /// <summary>The app's one palette (Pergamino iluminado).</summary>
+    private static readonly Uri Palette = new("pack://application:,,,/Themes/Palettes/Pergamino.xaml");
 
     public static void Apply(Appearance appearance)
     {
-        var id = UiThemes.ById(appearance.Theme).Id;
-        var palette = new ResourceDictionary { Source = new Uri($"pack://application:,,,/Themes/Palettes/{Files[id]}.xaml") };
+        var palette = new ResourceDictionary { Source = Palette };
         var resources = Application.Current.Resources;
         var merged = resources.MergedDictionaries;
         // The palette is always first, ahead of Base.xaml's styles.

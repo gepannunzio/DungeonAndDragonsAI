@@ -317,8 +317,10 @@ public class HumanDmBoardTests
         Assert.Contains("creature", campaign.Board);
 
         await board.TokenSheet.AttackCommand.ExecuteAsync(scimitar);
+        await table.Dice.RollCommand.ExecuteAsync(null);
         Assert.Contains(campaign.Table, m => m.Kind == TableMessageKind.Roll && m.Text.Contains("Snagg: Scimitar"));
         await board.TokenSheet.DamageCommand.ExecuteAsync(scimitar);
+        await table.Dice.RollCommand.ExecuteAsync(null);
         Assert.Contains(campaign.Table, m => m.Text.Contains("Snagg: daño de Scimitar (slashing)"));
 
         board.SelectedToken = board.Tokens.Single(t => t.Name == "Snagg");

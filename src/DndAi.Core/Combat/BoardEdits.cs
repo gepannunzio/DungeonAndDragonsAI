@@ -16,7 +16,7 @@ public static class BoardEdits
         return resized with
         {
             Terrain = state.Terrain.Where(t => resized.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value),
-            Tokens = state.Tokens.Where(t => resized.Contains(t.Pos)).ToList(),
+            Tokens = state.Tokens.Where(t => resized.Fits(t, t.Pos)).ToList(),
         };
     }
 
@@ -34,7 +34,7 @@ public static class BoardEdits
     }
 
     /// <summary>
-    /// Puts a token on the first free square: the party from the left edge, everyone else from the right. A name already on
+    /// Puts a token on the first free square (every square a big creature takes up): the party from the left edge, everyone else from the right. A name already on
     /// the board gets the next number ("Goblin 2"). Null when the map is full.
     /// </summary>
     public static BoardState? Add(BoardState state, BoardToken token)
@@ -48,7 +48,10 @@ public static class BoardEdits
             for (var row = 0; row < state.Height; row++)
             {
                 var pos = new GridPos(col, row);
-                if (state.TerrainAt(pos) == TerrainKind.Wall || state.Tokens.Any(t => t.Pos == pos))
+                // A big creature's top-left square, counted from the right edge, leaves room for the rest of it.
+                if (token.Side != TokenSide.Party)
+                    pos = new GridPos(col - token.Size + 1, row);
+                if (!state.Fits(token, pos) || token.SquaresAt(pos).Any(s => state.TerrainAt(s) == TerrainKind.Wall || state.TokenAt(s) is not null))
                     continue;
                 return state with { Tokens = [.. state.Tokens, token with { Id = BoardBlock.Slug(name), Name = name, Pos = pos }] };
             }

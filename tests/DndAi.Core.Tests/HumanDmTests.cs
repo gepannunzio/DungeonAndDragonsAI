@@ -228,6 +228,7 @@ public class HumanDmTests
         Assert.Contains("la ve solo el DM", asked.Text);
 
         await remote.RollRequestedCommand.ExecuteAsync(asked);
+        await remote.Dice.RollCommand.ExecuteAsync(null);
         Assert.Empty(host.RollRequests);
         var rolled = table.Campaign.Table.Last();
         Assert.Equal(TableMessageKind.Roll, rolled.Kind);

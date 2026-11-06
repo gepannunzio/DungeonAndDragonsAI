@@ -36,117 +36,34 @@
                 <TextBlock Text="NUEVA CAMPAÑA · PASO 1 DE 2" Style="{StaticResource AccentCaptionText}" />
                 <TextBlock Text="La campaña" Style="{StaticResource DisplayText}" FontSize="32" Margin="0,4,0,8" />
 
-                <Label Content="Nombre" />
-                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="{Binding CreatorBanner}" TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}" FontSize="14" Margin="0,0,0,6"
+                           Visibility="{Binding IsRemoteCreating, Converter={StaticResource BoolToVisibility}}" />
+                <Button Content="Volver a armarla yo" HorizontalAlignment="Left" Padding="12,5" Command="{Binding TakeBackCreationCommand}"
+                        Visibility="{Binding IsRemoteCreating, Converter={StaticResource BoolToVisibility}}"
+                        ToolTip="Volvés a completar los datos de la campaña y a dirigirla vos" />
 
-                <Label Content="¿Quién dirige?" />
-                <ComboBox ItemsSource="{Binding DmOptions}" SelectedItem="{Binding Dm}" DisplayMemberPath="Label"
-                          ToolTip="Si dirigís vos, los jugadores entran por la sala online y Claude te ayuda. No se puede cambiar después." />
-                <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
-                           Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}"
-                           Text="Vos sos el DM: no jugás ningún personaje. Los jugadores entran por la sala online (barra lateral) con su app; los personajes de abajo son para ellos." />
+                <StackPanel IsEnabled="{Binding CanEditSettings}">
+                    <Label Content="Nombre" />
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
 
-                <Label Content="Idea o premisa (opcional; si la dejás vacía, el DM inventa una)" />
-                <TextBox Text="{Binding Premise, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
-
-                <UniformGrid Columns="3">
-                    <StackPanel Margin="0,0,10,0">
-                        <Label Content="Duración" />
-                        <ComboBox ItemsSource="{Binding LengthOptions}" SelectedItem="{Binding Length}" DisplayMemberPath="Label" />
-                    </StackPanel>
-                    <StackPanel Margin="5,0">
-                        <Label Content="Tono" />
-                        <ComboBox ItemsSource="{Binding ToneOptions}" SelectedItem="{Binding Tone}" DisplayMemberPath="Label" />
-                    </StackPanel>
-                    <StackPanel Margin="10,0,0,0">
-                        <Label Content="Dificultad" />
-                        <ComboBox ItemsSource="{Binding DifficultyOptions}" SelectedItem="{Binding Difficulty}" DisplayMemberPath="Label" />
-                    </StackPanel>
-                </UniformGrid>
-
-                <UniformGrid Columns="3">
-                    <StackPanel Margin="0,0,10,0">
-                        <Label Content="{Binding PartySizeLabel}" />
-                        <ComboBox ItemsSource="{Binding PartySizeOptions}" SelectedItem="{Binding PartySize}" />
-                    </StackPanel>
-                    <StackPanel Margin="5,0">
-                        <Label Content="Nivel inicial" />
-                        <TextBox Text="{Binding StartingLevel, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-                    <StackPanel Margin="10,0,0,0">
-                        <Label Content="Reglas" />
-                        <ComboBox ItemsSource="{Binding EditionOptions}" SelectedItem="{Binding Edition}" DisplayMemberPath="Label"
-                                  ToolTip="Las de 2024 usan el SRD 5.2 y los manuales que importes en Configuración." />
-                    </StackPanel>
-                </UniformGrid>
-
-                <!-- What the players want: optional, all of it goes to the DM and to the campaign's notebook -->
-                <CheckBox Content="Ajustar preferencias: ambientación, pilares, límites, inspiraciones…" IsChecked="{Binding ShowPreferences}"
-                          FontSize="14" Margin="0,16,0,0" />
-                <StackPanel Visibility="{Binding ShowPreferences, Converter={StaticResource BoolToVisibility}}" Margin="0,4,0,0">
-                    <Label Content="Ambientación (vacía: un mundo propio del DM)" />
-                    <TextBox Text="{Binding Setting, UpdateSourceTrigger=PropertyChanged}" ToolTip="Por ejemplo: Reinos Olvidados, Eberron, un archipiélago pirata" />
-
-                    <UniformGrid Columns="3">
-                        <StackPanel Margin="0,0,10,0">
-                            <Label Content="Combate" />
-                            <ComboBox ItemsSource="{Binding PillarOptions}" SelectedItem="{Binding Combat}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                        <StackPanel Margin="5,0">
-                            <Label Content="Exploración" />
-                            <ComboBox ItemsSource="{Binding PillarOptions}" SelectedItem="{Binding Exploration}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                        <StackPanel Margin="10,0,0,0">
-                            <Label Content="Interacción social" />
-                            <ComboBox ItemsSource="{Binding PillarOptions}" SelectedItem="{Binding Social}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                    </UniformGrid>
-
-                    <UniformGrid Columns="2">
-                        <StackPanel Margin="0,0,8,0">
-                            <Label Content="Estructura" />
-                            <ComboBox ItemsSource="{Binding StructureOptions}" SelectedItem="{Binding Structure}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <Label Content="Nivel de magia" />
-                            <ComboBox ItemsSource="{Binding MagicOptions}" SelectedItem="{Binding Magic}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                    </UniformGrid>
-                    <UniformGrid Columns="2">
-                        <StackPanel Margin="0,0,8,0">
-                            <Label Content="Muerte de personajes" />
-                            <ComboBox ItemsSource="{Binding DeathOptions}" SelectedItem="{Binding Death}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <Label Content="Respuestas del DM" />
-                            <ComboBox ItemsSource="{Binding ReplyOptions}" SelectedItem="{Binding Replies}" DisplayMemberPath="Label" />
-                        </StackPanel>
-                    </UniformGrid>
-
-                    <Label Content="Temas o cosas que quieren ver" />
-                    <TextBox Text="{Binding Wanted, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44"
-                             ToolTip="Por ejemplo: dragones, un misterio, viajes por mar, un villano que parece aliado" />
-                    <UniformGrid Columns="2">
-                        <StackPanel Margin="0,0,8,0">
-                            <Label Content="Líneas (nunca aparece)" />
-                            <TextBox Text="{Binding Lines, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" />
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <Label Content="Velos (pasa fuera de escena)" />
-                            <TextBox Text="{Binding Veils, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" />
-                        </StackPanel>
-                    </UniformGrid>
-                    <Label Content="Inspiraciones (libros, películas, juegos)" />
-                    <TextBox Text="{Binding Inspirations, UpdateSourceTrigger=PropertyChanged}" />
-                    <Label Content="Lo que el DM tiene que saber de ustedes o sus personajes" />
-                    <TextBox Text="{Binding AboutPlayers, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44"
-                             ToolTip="Un miedo, una meta, un vínculo: el DM lo usa como gancho" />
+                    <Label Content="¿Quién dirige?" />
+                    <ComboBox ItemsSource="{Binding DmOptions}" SelectedItem="{Binding Dm}" DisplayMemberPath="Label"
+                              ToolTip="Si dirigís vos, los jugadores entran por la sala online y Claude te ayuda. No se puede cambiar después." />
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
+                               Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}"
+                               Text="Vos sos el DM: no jugás ningún personaje. Los jugadores entran por la sala online (barra lateral) con su app; los personajes de abajo son para ellos." />
+                </StackPanel>
+                <StackPanel Visibility="{Binding CanPickDmRunner, Converter={StaticResource BoolToVisibility}}">
+                    <Label Content="Dirige desde" />
+                    <ComboBox ItemsSource="{Binding DmRunners}" SelectedItem="{Binding DmRunner}"
+                              ToolTip="Podés dejarle el rol de DM a alguien de la sala (también con clic derecho en su nombre): completa los datos de la campaña desde su app y vos armás tu personaje." />
+                    <TextBlock Text="{Binding DmRunnerHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
                 </StackPanel>
 
-                <CheckBox IsChecked="{Binding PlanWithClaude}" FontSize="14" Margin="0,16,0,0"
-                          Visibility="{Binding CanPlan, Converter={StaticResource BoolToVisibility}}"
-                          Content="Que Claude arme el plan de la campaña antes de empezar (con ideas de tus libros)"
-                          ToolTip="Arco, mundo, facciones y PNJs en el Cuaderno de la campaña. Tarda uno o dos minutos al crearla." />
+                <Label Content="{Binding PartySizeLabel}" />
+                <ComboBox ItemsSource="{Binding PartySizeOptions}" SelectedItem="{Binding PartySize}" Width="180" HorizontalAlignment="Left" />
+
+                <views:CampaignFieldsView IsEnabled="{Binding CanEditSettings}" />
 
                 <TextBlock Text="{Binding RoomHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,12,0,0"
                            Visibility="{Binding RoomHint, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
@@ -186,7 +103,10 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <Button DockPanel.Dock="Right" Content="Crear y empezar" Style="{StaticResource PrimaryButton}" Command="{Binding CreateCommand}" Margin="10,0,0,0" />
+                    <Button DockPanel.Dock="Right" Content="Crear y empezar" Style="{StaticResource PrimaryButton}" Command="{Binding CreateCommand}" Margin="10,0,0,0"
+                            Visibility="{Binding IsRemoteCreating, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                    <Button DockPanel.Dock="Right" Content="Volver a armarla yo" Command="{Binding TakeBackCreationCommand}" Margin="10,0,0,0"
+                            Visibility="{Binding IsRemoteCreating, Converter={StaticResource BoolToVisibility}}" />
                     <Button DockPanel.Dock="Right" Content="Cancelar" Command="{Binding CancelCommand}" Margin="10,0,0,0" />
                     <Button DockPanel.Dock="Right" Content="Volver" Command="{Binding BackCommand}" Margin="10,0,0,0" />
                     <ComboBox DockPanel.Dock="Right" Width="200" Margin="10,0,0,0" ToolTip="Quién maneja este personaje"
@@ -198,6 +118,8 @@
                 <TextBlock DockPanel.Dock="Top" Text="Claude está armando el plan de la campaña con tus preferencias y tus libros. Tarda uno o dos minutos…"
                            TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,10"
                            Visibility="{Binding IsPlanning, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock DockPanel.Dock="Top" Text="{Binding CreatorBanner}" TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,10"
+                           Visibility="{Binding IsRemoteCreating, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock DockPanel.Dock="Top" Text="{Binding RoomHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,10"
                            Visibility="{Binding RoomHint, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
 

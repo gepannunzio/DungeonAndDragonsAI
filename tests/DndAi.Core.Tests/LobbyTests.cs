@@ -187,7 +187,7 @@ public class LobbyHostTests
         var host = new LobbyHost("La cripta", Seats, code: "K7QM", hostSeat: "Bram", roller: new DiceRoller(_ => 4));
         var ana = host.Join("Ana", "K7QM", "Lira").Token;
 
-        var shown = host.RecordHostRoll(new DiceRoller(_ => 20).Roll(new DiceExpression(1, 20, 2)), "Bram, Ataque");
+        var shown = host.RecordHostRoll(new DiceRoller(_ => 20).Roll(new DiceExpression(1, 20, 2)), "Bram, Ataque")!;
 
         Assert.Equal("Bram (anfitrión)", shown.Roller);
         Assert.True(shown.Critical);
@@ -651,6 +651,9 @@ public class LobbyChatTests
 
         chat.SelectedMember = chat.Party.Single(p => p.Name == "Bram");
         await chat.RollFromSheetCommand.ExecuteAsync(chat.SelectedMember.Skills[0]);
+        // The click only sets the tray up; «Tirar» rolls.
+        Assert.Empty(host.Rolls);
+        await chat.Dice.RollCommand.ExecuteAsync(null);
         var shown = Assert.Single(host.View(ana)!.Rolls!);
         Assert.Equal("Bram (anfitrión)", shown.Roller);
         Assert.StartsWith("🎲 ", chat.Input);

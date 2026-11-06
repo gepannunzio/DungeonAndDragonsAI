@@ -622,7 +622,9 @@ public sealed partial class ChatViewModel : ObservableObject
             Status = $"Con la mesa abierta sos un jugador más: tirás solo desde la hoja de tu personaje. A {own.Name} lo lleva el DM.";
             return Task.CompletedTask;
         }
-        return Dice.RollForAsync(roll.Label, roll.Expression);
+        // The click only sets the tray up; the player rolls with «Tirar».
+        Dice.Prepare(roll.Label, roll.Expression);
+        return Task.CompletedTask;
     }
 
     /// <summary>Who plays a character in the lobby, when it is not the host.</summary>

@@ -106,16 +106,19 @@ public class TableFixesTests
         board.AttackTarget = board.Tokens.Single(t => t.Name == "Lira");
         var sheet = board.TokenSheet!;
         await sheet.AttackCommand.ExecuteAsync(sheet.Attacks.Single(a => a.Name == "Scimitar"));
+        await table.Dice.RollCommand.ExecuteAsync(null);
         var attack = campaign.Table.Last();
         Assert.True(attack.DmOnly);
         Assert.Contains("Guerrero goblin → Lira (CA 18): Scimitar", attack.Text);
         await sheet.RollSaveCommand.ExecuteAsync(sheet.Abilities[1]);
+        await table.Dice.RollCommand.ExecuteAsync(null);
         Assert.Contains("salvación de DES", campaign.Table.Last().Text);
         Assert.True(campaign.Table.Last().DmOnly);
         Assert.DoesNotContain(host.View(ana)!.Entries, e => e.Text.Contains("Scimitar") || e.Text.Contains("salvación"));
 
         board.ShowCreatureRolls = true;
         await sheet.RollSkillCommand.ExecuteAsync(sheet.Skills.Single());
+        await table.Dice.RollCommand.ExecuteAsync(null);
         Assert.False(campaign.Table.Last().DmOnly);
         Assert.Contains(host.View(ana)!.Entries, e => e.Text.Contains("Guerrero goblin: Sigilo"));
     }

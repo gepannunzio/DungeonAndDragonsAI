@@ -76,7 +76,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         _party = party;
         _changed = changed;
         _hurtCharacter = hurtCharacter;
-        Board = new CombatBoardViewModel(_ => true, (_, _) => { }, MoveAsync, isDm: true) { CellClicked = Paint, CellDragged = PaintOn };
+        Board = new CombatBoardViewModel(_ => true, (_, _) => { }, MoveAsync, isDm: true) { CellClicked = Paint, CellDragged = PaintOn, StrokeEnded = EndStroke };
         Board.TokenPicked += token => SelectedToken = Tokens.FirstOrDefault(t => t.Id == token.Id);
         _selectedTool = Tools[0];
         _selectedDifficulty = Difficulties[1];
@@ -97,6 +97,24 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         Show(state);
         _changed(state, note, IsShown);
+    }
+
+    /// <summary>
+    /// The board as someone else left it (the DM who runs the game from their own app): shown, with no line and no save,
+    /// since that DM's table already said it.
+    /// </summary>
+    public void Load(BoardState? state, bool shown)
+    {
+        IsShown = shown;
+        Show(state);
+    }
+
+    /// <summary>The DM's own creatures and maps changed under this board (the remote DM kept one): the lists follow.</summary>
+    public void ReloadLibrary()
+    {
+        _bestiary = null;
+        FilterMonsters();
+        RefreshMaps();
     }
 
     private void Show(BoardState? state)
@@ -270,11 +288,11 @@ public sealed partial class DmBoardViewModel : ObservableObject
         if (SelectedSavedMap is not { } map || map.ToState() is not { } saved)
             return;
         var next = (State ?? new BoardState { Round = 1 }) with { Width = saved.Width, Height = saved.Height, Terrain = saved.Terrain };
-        foreach (var token in next.Tokens.Where(t => !next.Contains(t.Pos) || next.TerrainAt(t.Pos) == TerrainKind.Wall).ToList())
+        foreach (var token in next.Tokens.Where(t => !next.Fits(t, t.Pos) || t.Squares.Any(s => next.TerrainAt(s) == TerrainKind.Wall)).ToList())
         {
             var board = next;
             var free = Enumerable.Range(0, board.Width).SelectMany(col => Enumerable.Range(0, board.Height).Select(row => new GridPos(col, row)))
-                .Where(p => board.TerrainAt(p) != TerrainKind.Wall && board.Tokens.All(t => t.Pos != p))
+                .Where(p => board.Fits(token, p) && token.SquaresAt(p).All(s => board.TerrainAt(s) != TerrainKind.Wall && board.TokenAt(s, token.Id) is null))
                 .OrderBy(p => Math.Max(Math.Abs(p.Col - token.Pos.Col), Math.Abs(p.Row - token.Pos.Row))).Cast<GridPos?>().FirstOrDefault();
             next = free is { } square
                 ? BoardEdits.Update(next, token.Id, t => t with { Pos = square })
@@ -320,7 +338,27 @@ public sealed partial class DmBoardViewModel : ObservableObject
         if (State is not { } state || SelectedTool.Kind is not { } kind)
             return;
         _stroke = kind == TerrainKind.Open || state.TerrainAt(pos) == kind ? TerrainKind.Open : kind;
-        Set(BoardEdits.Paint(state, pos, kind));
+        PaintSquare(pos, _stroke.Value);
+    }
+
+    /// <summary>One square of the stroke, drawn at once; the board is kept and the table told when the stroke ends.</summary>
+    private void PaintSquare(GridPos pos, TerrainKind kind)
+    {
+        Board.PaintCell(pos, kind);
+        State = Board.State;
+        _strokeChanged = true;
+    }
+
+    private bool _strokeChanged;
+
+    /// <summary>The DM let go of the button: the painted board is kept and published once.</summary>
+    private void EndStroke()
+    {
+        _stroke = null;
+        if (!_strokeChanged || State is not { } state)
+            return;
+        _strokeChanged = false;
+        Set(state);
     }
 
     /// <summary>The mouse, still down, went over another square: the stroke paints (or clears) it, never toggles it back.</summary>
@@ -328,10 +366,9 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         if (State is not { } state || _stroke is not { } stroke || SelectedTool.Kind is null)
             return;
-        var now = state.TerrainAt(pos);
-        if (stroke == TerrainKind.Open ? now == TerrainKind.Open : now == stroke)
+        if (state.TerrainAt(pos) == stroke)
             return;
-        Set(BoardEdits.Paint(state, pos, stroke));
+        PaintSquare(pos, stroke);
     }
 
     // --- Tokens -------------------------------------------------------------------------------------------------------------
@@ -417,7 +454,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         save: edited => KeepCreature(edited, token?.Invoke()), translator: _translator, autoTranslate: autoTranslate,
         distance: () => token?.Invoke() is { } from && AttackTarget is { } to && to.Id != from.Id
             && State?.Tokens.FirstOrDefault(t => t.Id == from.Id) is { } a && State.Tokens.FirstOrDefault(t => t.Id == to.Id) is { } b
-            ? BoardRules.Distance(a.Pos, b.Pos)
+            ? a.FeetTo(b)
             : null);
 
     /// <summary>
@@ -439,7 +476,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         {
             Set(BoardEdits.Update(state, token.Id, t => t with
             {
-                Creature = edited.Name, ArmorClass = edited.ArmorClass, Speed = edited.Speed, MaxHitPoints = edited.HitPoints,
+                Creature = edited.Name, ArmorClass = edited.ArmorClass, Speed = edited.Speed, MaxHitPoints = edited.HitPoints, Size = edited.Squares,
                 // Unhurt, it stays unhurt; hurt, it keeps what it lost.
                 HitPoints = t.HitPoints is { } hp && t.MaxHitPoints is { } max ? Math.Clamp(edited.HitPoints - (max - hp), 0, edited.HitPoints) : edited.HitPoints,
             }));
@@ -616,6 +653,8 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         if (State is not { } state)
             return Task.FromResult<string?>("No hay tablero.");
+        // A big creature dropped near the edge stays whole on the map.
+        target = new GridPos(Math.Clamp(target.Col, 0, Math.Max(0, state.Width - token.Size)), Math.Clamp(target.Row, 0, Math.Max(0, state.Height - token.Size)));
         Set(BoardEdits.Update(state, token.Id, t => t with { Pos = target }));
         return Task.FromResult<string?>(null);
     }
@@ -729,7 +768,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         Id = BoardBlock.Slug(monster.Name), Name = number is { } n ? $"{monster.SpanishName} {n}" : monster.SpanishName, Side = TokenSide.Enemy,
         HitPoints = hitPoints ?? monster.HitPoints, MaxHitPoints = hitPoints ?? monster.HitPoints, ArmorClass = monster.ArmorClass, Speed = monster.Speed,
-        Creature = monster.Name,
+        Creature = monster.Name, Size = monster.Squares,
     };
 
     /// <summary>The creature's hit dice rolled ("3d6" or "17d12 + 85"), with «PV al azar» on; null for the average.</summary>

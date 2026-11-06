@@ -42,8 +42,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     public RemoteTableViewModel(IRemoteLobby lobby, string token, RemoteState first, Func<CancellationToken, Task<IRemoteLobby>> reconnect,
         NarratorViewModel? narrator = null, Func<TimeSpan, CancellationToken, Task>? delay = null, RollFeedViewModel? rollFeed = null,
         Func<TimeSpan, Task>? trayDelay = null, Notes.NotesStore? notes = null, AmbienceViewModel? ambience = null,
-        SheetZoomViewModel? sheetZoom = null, string? imageFolder = null)
+        SheetZoomViewModel? sheetZoom = null, string? imageFolder = null, DmMirrorFactory? dmTable = null)
     {
+        _dmFactory = dmTable;
         _imageFolder = imageFolder ?? DefaultImageFolder;
         _tableChannel = new RemoteChannelViewModel(RemoteChannelKind.Table, "Mesa");
         _dmChannel = new RemoteChannelViewModel(RemoteChannelKind.Dm, "DM (privado)");
@@ -119,31 +120,93 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <summary>The chat and the board, once this player has a character in the campaign being played.</summary>
     public bool ShowTable => IsPlaying && !MustCreate && !NeedsSeat && !IsDm;
 
-    /// <summary>The host made this player DM: their app shows the DM's screen instead of a player's.</summary>
+    /// <summary>
+    /// The host made this player DM: their app shows the same DM's table the host would have (<see cref="DmTableViewModel"/>),
+    /// over a copy of the campaign the host's app keeps.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDm), nameof(ShowTable))]
-    private RemoteDmViewModel? _dm;
+    private DmTableViewModel? _dmTable;
 
-    public bool IsDm => Dm is not null;
+    /// <summary>The DM's table is on its way: the campaign comes from the host's PC.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDm), nameof(ShowTable))]
+    private bool _isLoadingDm;
+
+    public bool IsDm => DmTable is not null || IsLoadingDm;
 
     private Func<TimeSpan, Task>? _trayDelay;
 
-    private void UpdateDm(LobbyDmView? view)
+    /// <summary>Makes the DM's table for this app; null uses the plain one.</summary>
+    private readonly DmMirrorFactory? _dmFactory;
+
+    private long _dmVersion = -1;
+
+    private RemoteDmLink? _dmLink;
+
+    private void UpdateDm(LobbyDmView? view, IReadOnlyList<LobbyDiceRoll>? rolls)
     {
         if (view is null)
         {
-            if (Dm is { } was)
+            _dmVersion = -1;
+            _dmLink?.Stop();
+            _dmLink = null;
+            if (DmTable is { } was)
             {
-                Dm = null;
-                was.Dispose();
+                DmTable = null;
+                was.StopRemote();
             }
+            IsLoadingDm = false;
             return;
         }
-        Dm ??= new RemoteDmViewModel(
-            command => _lobby.DmAsync(_token, command, _stop.Token),
-            bytes => _lobby.UploadAsync(_token, "chat", bytes, _stop.Token),
-            Picture, _imageFolder, Title, _trayDelay, SheetZoom);
-        Dm.Apply(view);
+        if (DmTable is null && !IsLoadingDm)
+        {
+            _ = LoadDmAsync();
+            return;
+        }
+        DmTable?.RollFeed.Show(rolls);
+        if (DmTable is { } table && view.Version != _dmVersion)
+        {
+            _dmVersion = view.Version;
+            _ = table.SyncAsync();
+        }
+    }
+
+    /// <summary>Brings the campaign from the host's PC and opens the DM's table over it.</summary>
+    private async Task LoadDmAsync()
+    {
+        IsLoadingDm = true;
+        var link = new RemoteDmLink(
+            (command, ct) => _lobby.DmAsync(_token, command, ct),
+            (key, ct) => _lobby.ImageAsync(_token, key, ct),
+            (bytes, ct) => _lobby.UploadAsync(_token, "chat", bytes, ct),
+            _imageFolder, Path.Combine(_imageFolder, "cuaderno-dm"));
+        _dmLink = link;
+        try
+        {
+            var campaign = await link.LoadCampaignAsync(_stop.Token);
+            if (_dmLink != link)
+                return;
+            var table = _dmFactory?.Invoke(campaign, link) ?? new DmTableViewModel(campaign, delay: _trayDelay, sheetZoom: SheetZoom,
+                images: new ImageStudio(null, () => new Settings.AppSettings(), link.Folder), notes: _notesStore,
+                notebook: new Notebook.NotebookStore(link.NotebookRoot), remote: link);
+            DmTable = table;
+            IsLoadingDm = false;
+            await table.StartRemoteAsync();
+            _dmVersion = -1;
+        }
+        catch (LobbyException ex)
+        {
+            if (_dmLink == link)
+            {
+                _dmLink = null;
+                IsLoadingDm = false;
+                HostStatus = ex.Message;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>This player's character sheet while they make one, filled in like the host's new campaign form.</summary>
@@ -169,6 +232,26 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         : Stage == LobbyStage.Creating
             ? $"El anfitrión arma la campaña nueva, al nivel {settings.StartingLevel}. Armá tu personaje y mandáselo; entra al grupo cuando empiece la partida."
             : $"No queda ningún personaje libre en esta campaña. Armá uno nuevo, al nivel {settings.StartingLevel}, y mandáselo al anfitrión para sumarte.";
+
+    /// <summary>
+    /// The host left the new campaign to this player, who will run it: their app shows the same form the host would fill in
+    /// (the campaign's fields, and «Crear y empezar»), and every change goes to the host's form.
+    /// </summary>
+    [ObservableProperty]
+    private NewCampaignViewModel? _campaignForm;
+
+    private void UpdateCampaignForm(LobbyView view)
+    {
+        if (view.Creation is not { } creation || view.Stage != LobbyStage.Creating || IsEnded)
+        {
+            CampaignForm = null;
+            return;
+        }
+        if (CampaignForm is null)
+            CampaignForm = NewCampaignViewModel.ForCreator(creation, command => _lobby.CreationAsync(_token, command, _stop.Token));
+        else
+            CampaignForm.ShowCreation(creation);
+    }
 
     /// <summary>Keeps the character being made in step with what the host asks for.</summary>
     private void UpdateCreation(LobbyView view)
@@ -220,6 +303,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         try
         {
             await _lobby.SubmitCharacterAsync(_token, character, _stop.Token);
+            // The portrait picked while making it goes to the host once this player sits with the character.
+            _pendingPortrait = editor.PortraitBytes is { } portrait ? (character.Name, portrait) : null;
         }
         catch (LobbyException ex)
         {
@@ -562,24 +647,16 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     public bool HasRollRequests => RollRequests.Count > 0;
 
-    /// <summary>The DM's request the roll being made answers, and whether it goes only to the DM.</summary>
-    private (long Id, bool Private)? _answering;
+    /// <summary>The DM's request a roll set up in the tray answers, and whether it goes only to the DM.</summary>
+    private sealed record Answering(long Id, bool Private);
 
-    /// <summary>Rolls what the DM asked for, from this player's sheet.</summary>
+    /// <summary>Sets the tray up for what the DM asked, from this player's sheet; the player rolls with «Tirar».</summary>
     [RelayCommand]
-    private async Task RollRequestedAsync(RequestedRoll? asked)
+    private Task RollRequestedAsync(RequestedRoll? asked)
     {
-        if (asked?.Roll is not { } roll || Dice.IsRolling || IsEnded)
-            return;
-        _answering = (asked.Request.Id, asked.Request.Private);
-        try
-        {
-            await Dice.RollForAsync(roll.Label, roll.Expression);
-        }
-        finally
-        {
-            _answering = null;
-        }
+        if (asked?.Roll is { } roll && !IsEnded)
+            Dice.Prepare(roll.Label, roll.Expression, new Answering(asked.Request.Id, asked.Request.Private));
+        return Task.CompletedTask;
     }
 
     private void UpdateRequests(IReadOnlyList<LobbyRollRequest>? requests)
@@ -653,6 +730,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         DmBusy = false;
         IsEnded = true;
         Ambience.Stop();
+        UpdateDm(null, null);
+        CampaignForm = null;
     }
 
     private void Apply(RemoteState state, bool speak)
@@ -665,6 +744,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Stage = view.Stage;
         FreeSeats = view.FreeSeats ?? [];
         UpdateCreation(view);
+        UpdateCampaignForm(view);
         MustCreate = view.MustCreate;
         UpdateNotes();
         DmBusy = view.DmBusy;
@@ -680,7 +760,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         SheetEditor.Edition = _edition;
         UpdateChannels(view);
         UpdateEntries(view.Entries, speak && view.Dm is null);
-        UpdateDm(view.Dm);
+        UpdateDm(view.Dm, view.Rolls);
         UpdateSheet(state.Character);
         UpdateRequests(view.RollRequests);
         SetHandouts(view.Sheet?.Handouts);
@@ -711,9 +791,35 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         {
             Sheet = new CharacterSheetViewModel(character);
             HookOwnPortrait(Sheet);
+            if (_pendingPortrait is { } pending && string.Equals(pending.Name, character.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                _pendingPortrait = null;
+                _ = SendPendingPortraitAsync(pending.Bytes);
+            }
         }
         else
             Sheet.Update(character);
+    }
+
+    /// <summary>The portrait this player picked while making the character they sent, until they sit with it.</summary>
+    private (string Name, byte[] Bytes)? _pendingPortrait;
+
+    private async Task SendPendingPortraitAsync(byte[] portrait)
+    {
+        try
+        {
+            await _lobby.UploadAsync(_token, "portrait", portrait, _stop.Token);
+            if (Sheet is { } sheet)
+                sheet.PortraitStatus = "Retrato enviado: en un momento aparece.";
+        }
+        catch (LobbyException ex)
+        {
+            if (Sheet is { } sheet)
+                sheet.PortraitStatus = ex.Message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>A message, or just the rolls made since the last one.</summary>
@@ -757,8 +863,13 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>Rolls a number from the sheet in the tray; the host makes the roll.</summary>
     [RelayCommand(CanExecute = nameof(CanRoll))]
-    private Task RollFromSheetAsync(SheetRoll? roll) =>
-        roll is null || Dice.IsRolling ? Task.CompletedTask : Dice.RollForAsync(roll.Label, roll.Expression);
+    private Task RollFromSheetAsync(SheetRoll? roll)
+    {
+        // The click only sets the tray up; the player rolls with «Tirar».
+        if (roll is not null)
+            Dice.Prepare(roll.Label, roll.Expression);
+        return Task.CompletedTask;
+    }
 
     private async Task<Core.Dice.DiceRoll> RollOnHostAsync(Core.Dice.DiceExpression expression, Core.Dice.RollMode mode, string? label)
     {
@@ -767,8 +878,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Notice = null;
         try
         {
-            var toDm = IsHumanDm && (ToDm || _answering?.Private == true);
-            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, toDm, _answering?.Id, _stop.Token)).ToDiceRoll();
+            var answering = Dice.Context as Answering;
+            var toDm = IsHumanDm && (ToDm || answering?.Private == true);
+            return (await _lobby.RollAsync(_token, expression.ToString(), label, mode, toDm, answering?.Id, _stop.Token)).ToDiceRoll();
         }
         catch (OperationCanceledException ex)
         {
@@ -816,7 +928,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         if (_stop.IsCancellationRequested)
             return;
         Notes.Flush();
-        Dm?.Dispose();
+        UpdateDm(null, null);
         _stop.Cancel();
         IsEnded = true;
         Narrator.StopCommand.Execute(null);

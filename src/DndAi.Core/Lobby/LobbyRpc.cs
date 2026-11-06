@@ -71,6 +71,7 @@ public static class LobbyRpc
                 "ask" => Answered(id, await host.AskAsync(body.Token, body.Topic ?? AssistantTopic.Rules, body.Text, cancellationToken)),
                 "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
                 "dm" => DmAnswer(id, await host.DmCommandAsync(body.Token, body.Dm, cancellationToken)),
+                "creation" => CreationAnswer(id, await host.CreationCommandAsync(body.Token, body.Creation, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
         }
@@ -105,6 +106,9 @@ public static class LobbyRpc
         result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
 
     private static string DmAnswer(int id, LobbyDmResult result) =>
+        result.Error is { } error ? Error(id, error, gone: error == GoneError) : Result(id, result);
+
+    private static string CreationAnswer(int id, LobbyCreationResult result) =>
         result.Error is { } error ? Error(id, error, gone: error == GoneError) : Result(id, result);
 
     private static string Leave(int id, LobbyHost host, string? token)
@@ -167,7 +171,8 @@ public static class LobbyRpc
         string? Purpose = null,
         int? Total = null,
         string? Data = null,
-        LobbyDmCommand? Dm = null);
+        LobbyDmCommand? Dm = null,
+        LobbyCreationCommand? Creation = null);
 
     private sealed record UploadAnswer(string? Key);
 
@@ -248,6 +253,12 @@ public interface IRemoteLobby : IAsyncDisposable
     /// approval, the notebook, a question to Claude). Throws with the host's reason when it could not.
     /// </summary>
     Task<LobbyDmResult> DmAsync(string token, LobbyDmCommand command, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// For the player who sets up the new campaign they will run: changes its fields on the host's form, makes it (Claude's
+    /// plan can take minutes) or gives it back to the host. Throws with the host's reason when it could not.
+    /// </summary>
+    Task<LobbyCreationResult> CreationAsync(string token, LobbyCreationCommand command, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Where a player's app sends its requests: the room server, or the host's own table on the same PC.</summary>
@@ -325,8 +336,17 @@ public sealed class RelayRemoteLobby : IRemoteLobby
         var request = new JsonObject { ["op"] = "dm", ["token"] = token, ["dm"] = JsonSerializer.SerializeToNode(command, LobbyRpc.Json) };
         if (request.ToJsonString().Length > LobbyRpc.MaxRequestChars)
             throw new LobbyException("Es demasiado texto para mandarlo de una vez. Acortalo.");
-        var wait = command.Action == "assist" ? LobbyRpc.GenerateTimeout : CallTimeout;
+        var wait = command.Action is "assist" or "assist-raw" or "draw" or "chunk" ? LobbyRpc.GenerateTimeout : CallTimeout;
         return Read<LobbyDmResult>(await _client.CallAsync(request, wait, cancellationToken));
+    }
+
+    public async Task<LobbyCreationResult> CreationAsync(string token, LobbyCreationCommand command, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject { ["op"] = "creation", ["token"] = token, ["creation"] = JsonSerializer.SerializeToNode(command, LobbyRpc.Json) };
+        if (request.ToJsonString().Length > LobbyRpc.MaxRequestChars)
+            throw new LobbyException("Es demasiado texto para mandarlo de una vez. Acortá la premisa o las preferencias.");
+        var wait = command.Action == "create" ? LobbyRpc.GenerateTimeout : CallTimeout;
+        return Read<LobbyCreationResult>(await _client.CallAsync(request, wait, cancellationToken));
     }
 
     public async Task<LobbyInfo> InfoAsync(CancellationToken cancellationToken = default) =>

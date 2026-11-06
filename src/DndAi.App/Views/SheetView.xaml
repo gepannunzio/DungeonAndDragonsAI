@@ -61,10 +61,12 @@
                 <Border Style="{StaticResource SheetBox}" CornerRadius="6" Padding="16,8,16,6">
                     <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" VerticalAlignment="Bottom">
-                <Grid Width="96" Height="124" DataContext="{Binding Portrait}"
+                <!-- The whole picture, never cut: the frame takes the picture's shape, up to a tall portrait -->
+                <Grid Width="96" MinHeight="72" MaxHeight="150" DataContext="{Binding Portrait}"
                       Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
-                    <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="1" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource SoftRuleBrush}">
-                        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="UniformToFill" Cursor="Hand"
+                    <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="1" CornerRadius="3" ClipToBounds="True" VerticalAlignment="Bottom"
+                            MinHeight="72" Background="{DynamicResource PaperAltBrush}">
+                        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="Uniform" StretchDirection="Both" Cursor="Hand"
                                ToolTip="{Binding Caption}" MouseLeftButtonUp="OnPortraitClick" />
                     </Border>
                     <Button Content="🖼" Style="{StaticResource ChipButton}" Command="{Binding GenerateCommand}" ToolTip="Dibujar el retrato"

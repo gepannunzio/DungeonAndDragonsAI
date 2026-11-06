@@ -72,6 +72,14 @@ public sealed partial class BoardTokenViewModel : ObservableObject
 
     public double Top => Pos.Row * CombatBoardViewModel.CellSize;
 
+    /// <summary>Squares per side: a big creature covers 2×2 or more.</summary>
+    public int Size => Token.Size;
+
+    /// <summary>Its width and height on the map, in pixels.</summary>
+    public double Span => Size * CombatBoardViewModel.CellSize;
+
+    public double InitialsFontSize => Size > 1 ? 12 + 6 * Math.Min(Size - 1, 2) : 12;
+
     public bool HasMoved => Pos != Token.Pos;
 
     public bool IsDown => Token.HitPoints is <= 0;
@@ -89,7 +97,7 @@ public sealed partial class BoardTokenViewModel : ObservableObject
     /// <summary>The bar under the token, only when its hit points are known (a creature's are the DM's at a table a person runs).</summary>
     public bool HasHitPointsBar => Token is { HitPoints: not null, MaxHitPoints: > 0 };
 
-    public double HitPointsBarWidth => HasHitPointsBar ? HitPointsFraction * (CombatBoardViewModel.CellSize - 8) : 0;
+    public double HitPointsBarWidth => HasHitPointsBar ? HitPointsFraction * (Span - 8) : 0;
 
     public string Details
     {
@@ -163,18 +171,66 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         }
     }
 
-    /// <summary>The pressed mouse entered a square: the stroke goes on there (each square once).</summary>
+    /// <summary>
+    /// The pressed mouse is over a square: the stroke goes on there, and through every square between it and the last one, so a
+    /// quick drag leaves no gaps (each square once).
+    /// </summary>
     public void DragCell(int col, int row)
     {
         var pos = new GridPos(col, row);
-        if (_lastStroke is null || _lastStroke == pos || State?.Contains(pos) != true)
+        if (_lastStroke is not { } last || last == pos || State?.Contains(pos) != true)
             return;
-        _lastStroke = pos;
-        (CellDragged ?? CellClicked)?.Invoke(pos);
+        foreach (var step in Line(last, pos))
+        {
+            _lastStroke = step;
+            (CellDragged ?? CellClicked)?.Invoke(step);
+        }
     }
 
-    /// <summary>The mouse was let go: the next square entered starts nothing.</summary>
-    public void EndStroke() => _lastStroke = null;
+    /// <summary>The squares after <paramref name="from"/> up to <paramref name="to"/>, along a straight line.</summary>
+    internal static IEnumerable<GridPos> Line(GridPos from, GridPos to)
+    {
+        var steps = Math.Max(Math.Abs(to.Col - from.Col), Math.Abs(to.Row - from.Row));
+        for (var i = 1; i <= steps; i++)
+        {
+            yield return new GridPos(
+                from.Col + (int)Math.Round((to.Col - from.Col) * (double)i / steps, MidpointRounding.AwayFromZero),
+                from.Row + (int)Math.Round((to.Row - from.Row) * (double)i / steps, MidpointRounding.AwayFromZero));
+        }
+    }
+
+    /// <summary>The mouse was let go: the stroke ends (the DM's editor saves it once), and the next square entered starts nothing.</summary>
+    public void EndStroke()
+    {
+        if (_lastStroke is null)
+            return;
+        _lastStroke = null;
+        StrokeEnded?.Invoke();
+    }
+
+    public bool IsStroking => _lastStroke is not null;
+
+    /// <summary>Set by the DM's board editor: the stroke the DM was painting ended.</summary>
+    public Action? StrokeEnded { get; set; }
+
+    /// <summary>
+    /// One square takes a terrain right away, while the DM paints: only that square is drawn again, so a long stroke stays
+    /// smooth. The editor keeps the board and tells the table once the stroke ends.
+    /// </summary>
+    public void PaintCell(GridPos pos, TerrainKind kind)
+    {
+        if (State is not { } state || !state.Contains(pos))
+            return;
+        var terrain = new Dictionary<GridPos, TerrainKind>(state.Terrain);
+        if (kind == TerrainKind.Open)
+            terrain.Remove(pos);
+        else
+            terrain[pos] = kind;
+        State = state with { Terrain = terrain };
+        var index = pos.Row * state.Width + pos.Col;
+        if (index < Cells.Count && Cells[index].Kind != kind)
+            Cells[index] = new BoardCellViewModel(pos.Col, pos.Row, kind);
+    }
 
     /// <summary>The token the DM clicked last, for the editor.</summary>
     public event Action<BoardTokenViewModel>? TokenPicked;
@@ -243,8 +299,19 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         }
 
         var state = update.State;
-        var mapChanged = State is null || State.Width != state.Width || State.Height != state.Height || !SameTerrain(State, state);
-        if (mapChanged)
+        var sameSize = State is not null && State.Width == state.Width && State.Height == state.Height && Cells.Count == state.Width * state.Height;
+        if (sameSize && !SameTerrain(State!, state))
+        {
+            // Only the squares that changed are drawn again.
+            for (var i = 0; i < Cells.Count; i++)
+            {
+                var cell = Cells[i];
+                var kind = state.TerrainAt(new GridPos(cell.Col, cell.Row));
+                if (cell.Kind != kind)
+                    Cells[i] = cell with { Kind = kind };
+            }
+        }
+        else if (!sameSize)
         {
             Cells.Clear();
             for (var row = 0; row < state.Height; row++)
@@ -374,7 +441,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             return Refuse("Esa casilla está fuera del mapa.");
         if (State.TerrainAt(target) == TerrainKind.Wall)
             return Refuse("No se puede entrar en una pared.");
-        if (Tokens.Any(t => t != token && t.Pos == target && !t.IsDown))
+        if (Tokens.Any(t => t != token && t.Token.Covers(target) && !t.IsDown))
             return Refuse("Esa casilla está ocupada.");
 
         token.Pos = target;
@@ -409,7 +476,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             return Refuse("Esa casilla está fuera del mapa.");
         if (IsDm)
         {
-            if (Tokens.Any(t => t != token && t.Pos == target && !t.IsDown))
+            if (Tokens.Any(t => t != token && !t.IsDown && token.Token.SquaresAt(target).Any(t.Token.Covers)))
                 return Refuse("Esa casilla está ocupada.");
         }
         else if (BoardRules.Check(State, token.Token, target).Refusal is { } refusal)

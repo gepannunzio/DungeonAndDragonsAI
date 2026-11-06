@@ -105,8 +105,9 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- Terrain -->
-                    <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Cells}">
+                    <!-- Terrain; the DM paints it with the mouse pressed (see CombatBoardView.xaml.cs) -->
+                    <ItemsControl x:Name="CellLayer" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Cells}"
+                                  MouseMove="OnCellLayerMouseMove" MouseLeftButtonUp="OnCellLayerMouseUp" LostMouseCapture="OnCellLayerLostCapture">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <Canvas Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" />
@@ -122,7 +123,7 @@
                             <DataTemplate>
                                 <Border x:Name="Cell" Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
                                         Background="{DynamicResource FloorBrush}" ToolTip="{Binding Tooltip}"
-                                        MouseLeftButtonDown="OnCellMouseDown" MouseEnter="OnCellMouseEnter" />
+                                        MouseLeftButtonDown="OnCellMouseDown" />
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding Kind}" Value="Wall">
                                         <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WallBrush}" />
@@ -159,7 +160,7 @@
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid x:Name="Token" Width="40" Height="40" Background="Transparent"
+                                <Grid x:Name="Token" Width="{Binding Span}" Height="{Binding Span}" Background="Transparent"
                                       MouseLeftButtonDown="OnTokenMouseDown" MouseMove="OnTokenMouseMove" MouseLeftButtonUp="OnTokenMouseUp">
                                     <Grid.ToolTip>
                                         <StackPanel>
@@ -169,7 +170,7 @@
                                     </Grid.ToolTip>
                                     <Ellipse x:Name="Body" Margin="4,3,4,7" Fill="{DynamicResource EnemyTokenBrush}" Stroke="{DynamicResource TokenStrokeBrush}" StrokeThickness="1" />
                                     <Ellipse x:Name="Ring" Margin="2,1,2,5" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Visibility="Collapsed" />
-                                    <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
+                                    <TextBlock Text="{Binding Initials}" FontSize="{Binding InitialsFontSize}" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Margin="0,0,0,4" />
                                     <Rectangle VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,1" Height="3"
                                                Width="{Binding HitPointsBarWidth}" Fill="{DynamicResource HitPointsBrush}"

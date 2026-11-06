@@ -118,7 +118,19 @@
                         <ItemsControl ItemsSource="{Binding Participants}" Margin="0,8,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <DockPanel Margin="0,2">
+                                    <DockPanel Margin="0,2" Background="Transparent"
+                                               Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                               ToolTip="Clic derecho: darle el rol de DM (en una campaña que dirigís vos)">
+                                        <DockPanel.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="🎭 Darle el rol de DM" CommandParameter="{Binding}"
+                                                          Command="{Binding PlacementTarget.Tag.GiveDmRoleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          ToolTipService.ShowOnDisabled="True" IsEnabled="{Binding PlacementTarget.Tag.CanGiveDmRole, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                          ToolTip="Dirige desde su app con la misma mesa que tenés vos; la campaña, la sala y Claude siguen en esta PC y vos jugás como uno más" />
+                                                <MenuItem Header="Sacar de la sala" CommandParameter="{Binding}"
+                                                          Command="{Binding PlacementTarget.Tag.KickCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                            </ContextMenu>
+                                        </DockPanel.ContextMenu>
                                         <Button DockPanel.Dock="Right" Content="Sacar" Style="{StaticResource ChipButton}" CommandParameter="{Binding}"
                                                 Command="{Binding DataContext.KickCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
                                         <StackPanel>

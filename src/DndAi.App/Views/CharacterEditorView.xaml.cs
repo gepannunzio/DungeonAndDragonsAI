@@ -27,6 +27,12 @@ public partial class CharacterEditorView : UserControl
         InitializeComponent();
     }
 
+    private void OnChoosePortrait(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is Core.ViewModels.CharacterEditorViewModel editor && ImagePicker.Pick(this, "Retrato del personaje") is { } path)
+            editor.ChoosePortraitCommand.Execute(path);
+    }
+
     /// <summary>The button on the last step.</summary>
     public ICommand? FinishCommand
     {
