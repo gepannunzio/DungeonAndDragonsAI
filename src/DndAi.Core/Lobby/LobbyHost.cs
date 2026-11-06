@@ -650,7 +650,8 @@ public sealed partial class LobbyHost
                 human, human ? _requests.Where(r => SameSeat(r.Seat, participant.Seat)).ToList() : null,
                 human ? _settings!.Edition : null,
                 human ? WhisperTargets(participant) : null,
-                isDm ? _dmView : null);
+                isDm ? _dmView : null,
+                CreationViewFor(participant));
         }
     }
 
@@ -824,6 +825,9 @@ public sealed partial class LobbyHost
         _snapshot = new LobbySnapshot([], new Dictionary<string, LobbySheet>(), false, null);
         _dmId = null;
         _dmView = null;
+        _creatorId = null;
+        _creationParty = [];
+        _creationBusy = false;
     }
 
     /// <summary>A participant in a room picks one of the free characters of the campaign the host opened.</summary>
@@ -1478,7 +1482,7 @@ public sealed partial class LobbyHost
 
     /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>
     private bool MustCreate(Participant p) =>
-        IsRoom && _settings is not null && !IsDm(p)
+        IsRoom && _settings is not null && !IsDm(p) && !IsCreator(p)
         && (_stage == LobbyStage.Creating || (_stage == LobbyStage.Playing && p.Seat is null && !FreeSeats().Any()));
 
     /// <summary>A table opened for a campaign asks for a character at the door; a room asks inside, once a campaign is open.</summary>

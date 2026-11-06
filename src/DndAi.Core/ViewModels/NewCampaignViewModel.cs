@@ -15,8 +15,13 @@ namespace DndAi.Core.ViewModels;
 /// </summary>
 public sealed partial class NewCampaignViewModel : ObservableObject
 {
+    /// <summary>The fields the room follows: the players' apps build characters for them, and the one who sets the campaign up edits them.</summary>
     private static readonly HashSet<string> RoomSettings =
-        [nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel), nameof(Edition), nameof(Dm)];
+    [
+        nameof(Name), nameof(Premise), nameof(Length), nameof(Tone), nameof(Difficulty), nameof(StartingLevel), nameof(Edition), nameof(Dm),
+        nameof(Setting), nameof(Combat), nameof(Exploration), nameof(Social), nameof(Structure), nameof(Magic), nameof(Death), nameof(Replies),
+        nameof(Wanted), nameof(Lines), nameof(Veils), nameof(Inspirations), nameof(AboutPlayers),
+    ];
 
     private readonly ICampaignStore _store;
     private readonly CampaignFactory _factory;
@@ -57,13 +62,300 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         _difficulty = DifficultyOptions[1];
         _edition = EditionOptions[0];
         _dm = DmOptions[0];
+        _ui = SynchronizationContext.Current;
+        _creationHandler = HandleCreationAsync;
+        _giveRole = GiveRoleFromRoomAsync;
         PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is { } name && RoomSettings.Contains(name) && _roomHost is { } host)
+            if (_applying || e.PropertyName is not { } name || !RoomSettings.Contains(name))
+                return;
+            if (IsCreatorApp)
+                QueueSend();
+            else if (_roomHost is { } host)
                 host.UpdateCreation(this, ToSettings());
         };
         if (room is not null)
             AttachRoom(room);
+    }
+
+    /// <summary>
+    /// The same form in the app of the player who will run the campaign, from the host's room: they fill in the campaign's
+    /// fields and make it, and every change goes to the host's form, which keeps the room and makes the campaign on its PC.
+    /// </summary>
+    public static NewCampaignViewModel ForCreator(LobbyCreationView start, Func<LobbyCreationCommand, Task<LobbyCreationResult>> send)
+    {
+        var form = new NewCampaignViewModel(send);
+        form._applying = true;
+        form.Dm = form.DmOptions.First(o => o.Value == DmKind.Human);
+        form.PartySize = Math.Clamp(start.Settings.PartySize, 0, CampaignSettings.MaxPartySize);
+        form._applying = false;
+        form.ApplySettings(start.Settings);
+        form.ShowCreation(start);
+        return form;
+    }
+
+    private NewCampaignViewModel(Func<LobbyCreationCommand, Task<LobbyCreationResult>> send)
+        : this(null!, null!, null!, new DiceRoller(), _ => Task.CompletedTask, () => { }) => _send = send;
+
+    private readonly SynchronizationContext? _ui;
+
+    /// <summary>In the app of the player who sets the campaign up: sends their changes and requests to the host's form.</summary>
+    private readonly Func<LobbyCreationCommand, Task<LobbyCreationResult>>? _send;
+
+    private readonly Func<LobbyCreationCommand, CancellationToken, Task<LobbyCreationResult>> _creationHandler;
+
+    private readonly Func<string, Task> _giveRole;
+
+    /// <summary>Set while fields are filled from someone else's settings, so the change is not sent back.</summary>
+    private bool _applying;
+
+    /// <summary>The participant the host's form handed the campaign's fields to, as the room has it.</summary>
+    private string? _creator;
+
+    /// <summary>This form is the copy in the app of the player who sets the campaign up.</summary>
+    public bool IsCreatorApp => _send is not null;
+
+    /// <summary>On the host's PC: someone in the room fills in the campaign's fields and makes it; the host makes their character.</summary>
+    public bool IsRemoteCreating => !IsCreatorApp && _creator is not null;
+
+    public bool CanEditSettings => !IsRemoteCreating;
+
+    /// <summary>Who makes the campaign, on the host's form while a player in the room does.</summary>
+    public string? CreatorBanner => IsRemoteCreating
+        ? $"{DmRunner} dirige esta campaña: completa los datos desde su app y la crea cuando estén todos los personajes. Vos armá el tuyo."
+        : null;
+
+    /// <summary>The party as the host's form has it, for the player who sets the campaign up: who makes which character.</summary>
+    public ObservableCollection<string> CreationParty { get; } = [];
+
+    private bool _remoteCanPlan;
+
+    /// <summary>The host's form is making the campaign (Claude drafting its plan), in the app of the player who asked.</summary>
+    [ObservableProperty]
+    private bool _hostBusy;
+
+    /// <summary>Fills in the campaign's fields from settings made elsewhere: the host's, or the ones the room's player sent.</summary>
+    public void ApplySettings(CampaignSettings settings)
+    {
+        _applying = true;
+        try
+        {
+            Name = settings.Name;
+            Premise = settings.Premise;
+            Length = Pick(LengthOptions, settings.Length, Length);
+            Tone = Pick(ToneOptions, settings.Tone, Tone);
+            Difficulty = Pick(DifficultyOptions, settings.Difficulty, Difficulty);
+            StartingLevel = Math.Clamp(settings.StartingLevel, 1, 20);
+            Edition = Pick(EditionOptions, settings.Edition, Edition);
+            var p = settings.Preferences;
+            Setting = p.Setting;
+            Combat = Pick(PillarOptions, p.Combat, Combat);
+            Exploration = Pick(PillarOptions, p.Exploration, Exploration);
+            Social = Pick(PillarOptions, p.Social, Social);
+            Structure = Pick(StructureOptions, p.Structure, Structure);
+            Magic = Pick(MagicOptions, p.Magic, Magic);
+            Death = Pick(DeathOptions, p.Death, Death);
+            Replies = Pick(ReplyOptions, p.Replies, Replies);
+            Wanted = p.Wanted;
+            Lines = p.Lines;
+            Veils = p.Veils;
+            Inspirations = p.Inspirations;
+            AboutPlayers = p.AboutPlayers;
+        }
+        finally
+        {
+            _applying = false;
+        }
+        if (!IsCreatorApp && _roomHost is { } host)
+            host.UpdateCreation(this, ToSettings());
+    }
+
+    private static Option<T> Pick<T>(IReadOnlyList<Option<T>> options, T value, Option<T> current) =>
+        options.FirstOrDefault(o => EqualityComparer<T>.Default.Equals(o.Value, value)) ?? current;
+
+    /// <summary>What the host's form says of the party and its PC, in the app of the player who sets the campaign up.</summary>
+    public void ShowCreation(LobbyCreationView view)
+    {
+        if (!CreationParty.SequenceEqual(view.Party))
+        {
+            CreationParty.Clear();
+            foreach (var row in view.Party)
+                CreationParty.Add(row);
+        }
+        if (_remoteCanPlan != view.CanPlan)
+        {
+            _remoteCanPlan = view.CanPlan;
+            OnPropertyChanged(nameof(CanPlan));
+        }
+        HostBusy = view.Busy;
+    }
+
+    private bool _sendPending;
+
+    private Task _sending = Task.CompletedTask;
+
+    /// <summary>The player who sets the campaign up changed a field: the host's form gets the latest settings, one send at a time.</summary>
+    private void QueueSend()
+    {
+        _sendPending = true;
+        if (_sending.IsCompleted)
+            _sending = SendSettingsAsync();
+    }
+
+    private async Task SendSettingsAsync()
+    {
+        while (_sendPending)
+        {
+            _sendPending = false;
+            try
+            {
+                await _send!(new LobbyCreationCommand("settings", ToSettings()));
+                Errors.Remove(_sendProblem ?? "");
+                _sendProblem = null;
+            }
+            catch (LobbyException ex)
+            {
+                if (_sendProblem is not null)
+                    Errors.Remove(_sendProblem);
+                _sendProblem = ex.Message;
+                Errors.Add(ex.Message);
+            }
+        }
+    }
+
+    private string? _sendProblem;
+
+    /// <summary>The player who sets the campaign up gives it back to the host.</summary>
+    [RelayCommand]
+    private async Task ReleaseCreationAsync()
+    {
+        if (!IsCreatorApp)
+            return;
+        try
+        {
+            await _send!(new LobbyCreationCommand("release"));
+        }
+        catch (LobbyException ex)
+        {
+            Errors.Clear();
+            Errors.Add(ex.Message);
+        }
+    }
+
+    /// <summary>The host fills in the campaign's fields again, and runs it.</summary>
+    [RelayCommand]
+    private void TakeBackCreation() => DmRunner = HostRuns;
+
+    /// <summary>The room's context menu offers the DM's role while a campaign a person runs is being set up.</summary>
+    private Task GiveRoleFromRoomAsync(string participantId)
+    {
+        if (Party.FirstOrDefault(p => p.IsRemote && p.RemoteId == participantId)?.RemotePlayer is { } name && DmRunners.Contains(name))
+            DmRunner = name;
+        return Task.CompletedTask;
+    }
+
+    partial void OnDmRunnerChanged(string value) => SyncCreator();
+
+    partial void OnIsPlanningChanged(bool value) => PublishCreation();
+
+    /// <summary>
+    /// Hands the campaign's fields to the participant picked in «Dirige desde», or takes them back: the room tells their app,
+    /// and the host's form moves on to the host's own character.
+    /// </summary>
+    private void SyncCreator()
+    {
+        if (IsCreatorApp)
+            return;
+        if (_room is { } room)
+        {
+            if (CanPickDmRunner)
+                room.DmRoleGiver = _giveRole;
+            else if (room.DmRoleGiver == _giveRole)
+                room.DmRoleGiver = null;
+        }
+        var creator = DmParticipantId;
+        if (creator == _creator)
+            return;
+        if (_roomHost is { } host)
+        {
+            if (host.SetCreator(this, creator) is not null)
+                creator = null;
+            host.CreationHandler = creator is null ? (host.CreationHandler == _creationHandler ? null : host.CreationHandler) : _creationHandler;
+        }
+        else
+        {
+            creator = null;
+        }
+        _creator = creator;
+        if (creator is not null)
+        {
+            Errors.Clear();
+            if (PartySize < 1)
+                PartySize = 1;
+            ShowParty();
+        }
+        OnPropertyChanged(nameof(IsRemoteCreating));
+        OnPropertyChanged(nameof(CanEditSettings));
+        OnPropertyChanged(nameof(CreatorBanner));
+        NextCommand.NotifyCanExecuteChanged();
+        CreateCommand.NotifyCanExecuteChanged();
+        PublishCreation();
+    }
+
+    /// <summary>Tells the player who sets the campaign up who makes which character, and whether this PC is making it now.</summary>
+    private void PublishCreation()
+    {
+        if (IsCreatorApp || _roomHost is not { } host || _creator is null)
+            return;
+        var rows = InParty.Select(p => p.IsRemote
+            ? p.IsRemoteReady ? $"{p.RemoteCharacter!.Name} ({p.RemotePlayer}): listo" : $"{p.RemotePlayer}: armando su personaje"
+            : $"{(string.IsNullOrWhiteSpace(p.Name) ? $"Personaje {p.Number}" : p.Name.Trim())}: lo arma el anfitrión").ToList();
+        host.PublishCreation(this, rows, CanPlan, IsPlanning);
+    }
+
+    /// <summary>A command of the player who sets the campaign up arrives on the room server's thread: it is done on the form's.</summary>
+    private Task<LobbyCreationResult> HandleCreationAsync(LobbyCreationCommand command, CancellationToken cancellationToken)
+    {
+        if (_ui is null || SynchronizationContext.Current == _ui)
+            return RunCreationAsync(command);
+        var done = new TaskCompletionSource<LobbyCreationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ui.Post(async _ =>
+        {
+            try
+            {
+                done.SetResult(await RunCreationAsync(command));
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        }, null);
+        return done.Task;
+    }
+
+    /// <summary>Does what the player who sets the campaign up asked, on the host's form.</summary>
+    public async Task<LobbyCreationResult> RunCreationAsync(LobbyCreationCommand command)
+    {
+        if (IsCreatorApp || _creator is null || _roomHost is null)
+            return new("El anfitrión ya no te deja armar la campaña.");
+        switch (command.Action)
+        {
+            case "release":
+                DmRunner = HostRuns;
+                return new();
+            case "settings" when command.Settings is { } settings:
+                ApplySettings(settings);
+                return new();
+            case "create" when command.Settings is { } settings:
+                if (IsPlanning)
+                    return new("El anfitrión ya está creando la campaña.");
+                ApplySettings(settings);
+                PlanWithClaude = command.Plan;
+                await CreateHereAsync();
+                return Errors.Count > 0 ? new(null, Errors.ToList()) : new();
+            default:
+                return new("La app de este jugador es de otra versión. Actualicen los dos a la misma.");
+        }
     }
 
     /// <summary>Follows the online room: its participants get a party slot each and make their characters in their apps.</summary>
@@ -82,6 +374,10 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         if (_room is null)
             return;
         _room.Changed -= OnRoomChanged;
+        if (_room.DmRoleGiver == _giveRole)
+            _room.DmRoleGiver = null;
+        if (_roomHost is { } host && host.CreationHandler == _creationHandler)
+            host.CreationHandler = null;
         _roomHost?.DetachCampaign(this);
         _room = null;
         _roomHost = null;
@@ -111,7 +407,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     public string DmRunnerHint => DmParticipantId is null
         ? "Dirigís vos desde esta PC."
-        : $"{DmRunner} dirige desde su app, con la misma mesa que tendrías vos; la campaña, la sala y Claude quedan en esta PC y vos jugás como uno más. Su personaje no entra al grupo.";
+        : $"{DmRunner} dirige desde su app: completa los datos de la campaña y la crea, y después tiene la misma mesa que tendrías vos. La campaña, la sala y Claude quedan en esta PC y vos armás tu personaje y jugás como uno más.";
 
     /// <summary>The participant who will run the new campaign from their app, or null for the host.</summary>
     public string? DmParticipantId =>
@@ -151,6 +447,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         if (host != _roomHost)
         {
             _roomHost = host;
+            _creator = null;
             // A room opened (or opened again) while the form is up starts with this campaign.
             host?.StartCreating(this, ToSettings());
         }
@@ -171,15 +468,19 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         Renumber();
         if (SelectedMember is not null && !Party.Contains(SelectedMember))
             SelectedMember = Party.FirstOrDefault();
+        // Only the ones that left go, so the combo keeps whoever was picked.
         var runners = Party.Where(p => p.IsRemote).Select(p => p.RemotePlayer!).Prepend(HostRuns).ToList();
-        if (!runners.SequenceEqual(DmRunners))
+        for (var i = DmRunners.Count - 1; i >= 0; i--)
         {
-            DmRunners.Clear();
-            foreach (var runner in runners)
-                DmRunners.Add(runner);
+            if (!runners.Contains(DmRunners[i]))
+                DmRunners.RemoveAt(i);
         }
-        if (!DmRunners.Contains(DmRunner))
+        foreach (var runner in runners.Where(r => !DmRunners.Contains(r)))
+            DmRunners.Add(runner);
+        if (DmRunner is null || !DmRunners.Contains(DmRunner))
             DmRunner = HostRuns;
+        SyncCreator();
+        PublishCreation();
         OnPropertyChanged(nameof(IsInRoom));
         OnPropertyChanged(nameof(CanPickDmRunner));
         OnPropertyChanged(nameof(DmRunnerHint));
@@ -242,6 +543,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     {
         if (!IsHumanDm && PartySize < CampaignSettings.MinPartySize)
             PartySize = CampaignSettings.MinPartySize;
+        SyncCreator();
     }
 
     /// <summary>A person who runs the game may make no character here and wait for the room's players to bring theirs.</summary>
@@ -403,7 +705,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     [ObservableProperty]
     private bool _planWithClaude = true;
 
-    public bool CanPlan => _planners is not null && _notebooks is not null;
+    public bool CanPlan => IsCreatorApp ? _remoteCanPlan : _planners is not null && _notebooks is not null;
 
     /// <summary>Claude is drafting the plan.</summary>
     [ObservableProperty]
@@ -441,18 +743,29 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         Dm = Dm.Value,
     };
 
-    private bool CanGoNext() => !string.IsNullOrWhiteSpace(Name);
+    private bool CanGoNext() => !IsCreatorApp && (IsRemoteCreating || !string.IsNullOrWhiteSpace(Name));
 
-    /// <summary>Checks the settings and shows one sheet per party member, keeping sheets already filled in.</summary>
+    /// <summary>
+    /// Checks the settings and shows one sheet per party member, keeping sheets already filled in. While a player in the room
+    /// sets the campaign up, the host goes on to their character with whatever the fields say now.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanGoNext))]
     private void Next()
     {
         Errors.Clear();
-        foreach (var error in ToSettings().Validate())
-            Errors.Add(error);
-        if (Errors.Count > 0)
-            return;
+        if (!IsRemoteCreating)
+        {
+            foreach (var error in ToSettings().Validate())
+                Errors.Add(error);
+            if (Errors.Count > 0)
+                return;
+        }
+        ShowParty();
+    }
 
+    /// <summary>One sheet per party member, keeping sheets already filled in.</summary>
+    private void ShowParty()
+    {
         // This PC's characters come first; the room's participants keep their slots after them.
         var local = Party.Where(p => !p.IsRemote).ToList();
         while (local.Count > PartySize)
@@ -469,6 +782,11 @@ public sealed partial class NewCampaignViewModel : ObservableObject
                 () => Party.Where(p => p != editor && !string.IsNullOrWhiteSpace(p.Name) && (!p.IsRemote || p.IsRemoteReady))
                     .Select(p => p.ToCharacter()).ToList(),
                 number == 1 || IsHumanDm ? CharacterController.Player : CharacterController.Claude);
+            editor.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(CharacterEditorViewModel.Name))
+                    PublishCreation();
+            };
             Party.Insert(local.Count, editor);
             local.Add(editor);
         }
@@ -477,6 +795,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
             SelectedMember = Party.FirstOrDefault();
         OnPropertyChanged(nameof(HasNextMember));
         IsPartyStep = true;
+        PublishCreation();
     }
 
     [RelayCommand]
@@ -500,10 +819,43 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         return errors;
     }
 
-    private bool CanCreate() => !IsPlanning;
+    private bool CanCreate() => !IsPlanning && !IsRemoteCreating;
 
     [RelayCommand(CanExecute = nameof(CanCreate))]
-    private async Task CreateAsync()
+    private Task CreateAsync() => IsCreatorApp ? CreateOnHostAsync() : CreateHereAsync();
+
+    /// <summary>In the app of the player who sets the campaign up: the host's form checks it and makes it on the host's PC.</summary>
+    private async Task CreateOnHostAsync()
+    {
+        Errors.Clear();
+        _sendProblem = null;
+        var settings = ToSettings();
+        foreach (var error in settings.Validate())
+            Errors.Add(error);
+        if (LobbyHost.CheckCampaignTexts(settings) is { } refused)
+            Errors.Add(refused);
+        if (Errors.Count > 0)
+            return;
+        IsPlanning = true;
+        try
+        {
+            await _sending;
+            var result = await _send!(new LobbyCreationCommand("create", settings, PlanWithClaude));
+            foreach (var problem in result.Problems ?? [])
+                Errors.Add(problem);
+        }
+        catch (LobbyException ex)
+        {
+            Errors.Add(ex.Message);
+        }
+        finally
+        {
+            IsPlanning = false;
+        }
+    }
+
+    /// <summary>Makes the campaign on this PC.</summary>
+    private async Task CreateHereAsync()
     {
         // The room's characters count too.
         var settings = ToSettings() with { PartySize = InParty.Count() };
@@ -518,7 +870,9 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         {
             Errors.Add("Las preferencias: " + e.Message);
         }
-        if (Errors.Count > 0 || Party.Any(p => p.IsBusy))
+        if (Errors.Count == 0 && Party.Any(p => p.IsBusy))
+            Errors.Add("Esperá a que Claude termine de armar el personaje.");
+        if (Errors.Count > 0)
             return;
 
         var party = InParty.Select(p => p.ToCharacter()).ToList();

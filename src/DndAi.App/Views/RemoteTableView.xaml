@@ -477,6 +477,51 @@
         </DockPanel>
     </Grid>
 
+    <!-- The host left the new campaign to this player, who will run it: the same fields the host's form has -->
+    <Grid Grid.ColumnSpan="2" Panel.ZIndex="20" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding CampaignForm, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="40,28" MaxWidth="620" HorizontalAlignment="Left" DataContext="{Binding CampaignForm}">
+                <TextBlock Text="NUEVA CAMPAÑA · LA DIRIGÍS VOS" Style="{StaticResource AccentCaptionText}" />
+                <TextBlock Text="La campaña" Style="{StaticResource DisplayText}" FontSize="32" Margin="0,4,0,8" />
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}"
+                           Text="El anfitrión te dejó el rol de DM: completá los datos de la campaña y creala cuando estén todos los personajes. La campaña, la sala y Claude quedan en la PC del anfitrión; cuando empiece, vas a tener la misma mesa de DM que él." />
+
+                <Label Content="Nombre" />
+                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                <views:CampaignFieldsView />
+
+                <TextBlock Text="LOS PERSONAJES" Style="{StaticResource AccentCaptionText}" Margin="0,20,0,4" />
+                <ItemsControl ItemsSource="{Binding CreationParty}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding StringFormat='· {0}'}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="La PC del anfitrión está creando la campaña (si Claude arma el plan, tarda uno o dos minutos)…" TextWrapping="Wrap"
+                           Foreground="{DynamicResource AccentBrush}" Margin="0,12,0,0"
+                           Visibility="{Binding IsPlanning, Converter={StaticResource BoolToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding Errors}" Margin="0,14,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" Foreground="{DynamicResource NoticeBrush}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <WrapPanel Margin="0,22,0,0">
+                    <Button Content="Crear y empezar" Style="{StaticResource PrimaryButton}" Command="{Binding CreateCommand}" Margin="0,0,10,8" />
+                    <Button Content="Que la arme el anfitrión" Command="{Binding ReleaseCreationCommand}" Margin="0,0,10,8"
+                            ToolTip="Le devolvés el rol de DM al anfitrión y armás tu personaje como los demás" />
+                    <Button Content="Salir de la sala" Style="{StaticResource SecondaryButton}" Margin="0,0,0,8"
+                            Command="{Binding DataContext.LeaveCommand, ElementName=Root}" />
+                </WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+
     <!-- The host made this player DM: the DM's screen, over everything a player has -->
     <Grid Grid.ColumnSpan="2" Panel.ZIndex="30" Background="{DynamicResource WindowBackground}"
           Visibility="{Binding IsDm, Converter={StaticResource BoolToVisibility}}">

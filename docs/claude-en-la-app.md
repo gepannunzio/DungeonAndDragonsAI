@@ -54,7 +54,7 @@ Para usar la app, ver el [Manual de usuario](manual-de-usuario.md).
 | **Sugerir equipo y conjuros** | Paso Equipo, sala online (RPC "gear") | Ninguna | Ninguna, `--json-schema` | 3 | `Characters/GearPrompt.cs` |
 | **Asistente de mesa** (Reglas, Narración, Rol, Resumen, Imagen) | DM humano y sus jugadores (RPC "ask") | Ninguna | Ninguna para Resumen e Imagen (los fragmentos de reglas van en el prompt); Reglas, Narración y Rol pueden leer la biblioteca con `Read,Grep,Glob`, y piden el bloque `rules` | 1 o pocas | `Dm/TableAssistant.cs` |
 | **Encuentro** | Tablero del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Encounter`, `Combat/Bestiary.cs` |
-| **Plan de campaña** | Formulario de campaña nueva («Que Claude arme el plan») | Ninguna | Con libros, `Read,Grep,Glob` en la biblioteca; si no, ninguna; `--json-schema` | pocas | `Dm/CampaignPlanner.cs` |
+| **Plan de campaña** | Formulario de campaña nueva («Que Claude arme el plan»), también cuando la arma desde su app el jugador que la va a dirigir (RPC "creation": corre en la PC del anfitrión, con sus libros, y los textos de ese jugador pasan antes por `PlayerInputGuard`) | Ninguna | Con libros, `Read,Grep,Glob` en la biblioteca; si no, ninguna; `--json-schema` | pocas | `Dm/CampaignPlanner.cs` |
 | **Traducir criatura** | Fichas de criaturas del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Translate`, `Combat/CreatureSpanish.cs` |
 
 Todas las llamadas por Claude Code llevan además `--disallowedTools` (todo lo que escribe, ejecuta o navega), `--permission-mode dontAsk`, `--setting-sources project`, `--strict-mcp-config` y `--disable-slash-commands`.

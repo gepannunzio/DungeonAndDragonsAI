@@ -10,29 +10,6 @@
                 <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" FontSize="12" />
             </StackPanel>
         </DataTemplate>
-        <Style x:Key="ThemeCard" TargetType="ListBoxItem">
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="0,0,0,8" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1.5"
-                                CornerRadius="{DynamicResource CardRadius}" Padding="14,10">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MutedTextBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RaisedBackground}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </UserControl.Resources>
     <!-- One group at a time: the list on the left picks it, Guardar and Cancelar stay at the bottom for all of them. -->
     <DockPanel>
@@ -69,37 +46,10 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="36,4,40,28" MaxWidth="720" HorizontalAlignment="Left">
                 <StackPanel Visibility="{Binding ShowLook, Converter={StaticResource BoolToVisibility}}">
-                    <!-- Theme: applied at once so the player sees it; Cancelar puts the saved one back. -->
-                    <TextBlock Text="ESTILO DE LA APP" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
-                    <ListBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Style="{StaticResource CardList}" ItemContainerStyle="{StaticResource ThemeCard}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <DockPanel>
-                                    <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Swatches}" VerticalAlignment="Center" Margin="16,0,0,0">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Width="26" Height="26" Margin="0,0,-6,0" CornerRadius="13" BorderThickness="1.5"
-                                                        BorderBrush="{DynamicResource SidebarBackground}" Background="{Binding Converter={StaticResource ColorTextToBrush}}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <StackPanel>
-                                        <TextBlock FontSize="16" FontWeight="SemiBold">
-                                            <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="{Binding Tagline, Mode=OneWay, StringFormat='  ·  {0}'}" Foreground="{DynamicResource MutedTextBrush}" FontSize="13" FontWeight="Normal" />
-                                        </TextBlock>
-                                        <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" Margin="0,2,0,0" />
-                                    </StackPanel>
-                                </DockPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                    <!-- Fonts: applied at once so the player sees them; Cancelar puts the saved ones back. The app has one style. -->
+                    <TextBlock Text="LAS LETRAS" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />
 
-                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                    <UniformGrid Columns="2">
                         <StackPanel Margin="0,0,10,0">
                             <Label Content="Letra de la hoja de personaje" />
                             <ComboBox ItemsSource="{Binding Fonts}" SelectedItem="{Binding SheetFont}" ItemTemplate="{StaticResource FontChoice}" MaxDropDownHeight="420" />
@@ -110,7 +60,7 @@
                         </StackPanel>
                     </UniformGrid>
                     <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
-                               Text="«La del estilo» usa la letra que trae cada estilo. Los cambios se ven al instante; Guardar los deja fijos." />
+                               Text="«La de la app» usa la letra del estilo Pergamino iluminado. Los cambios se ven al instante; Guardar los deja fijos." />
                 </StackPanel>
                 <StackPanel Visibility="{Binding ShowSound, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="LA VOZ DEL DM" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />

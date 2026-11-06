@@ -233,6 +233,26 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             ? $"El anfitrión arma la campaña nueva, al nivel {settings.StartingLevel}. Armá tu personaje y mandáselo; entra al grupo cuando empiece la partida."
             : $"No queda ningún personaje libre en esta campaña. Armá uno nuevo, al nivel {settings.StartingLevel}, y mandáselo al anfitrión para sumarte.";
 
+    /// <summary>
+    /// The host left the new campaign to this player, who will run it: their app shows the same form the host would fill in
+    /// (the campaign's fields, and «Crear y empezar»), and every change goes to the host's form.
+    /// </summary>
+    [ObservableProperty]
+    private NewCampaignViewModel? _campaignForm;
+
+    private void UpdateCampaignForm(LobbyView view)
+    {
+        if (view.Creation is not { } creation || view.Stage != LobbyStage.Creating || IsEnded)
+        {
+            CampaignForm = null;
+            return;
+        }
+        if (CampaignForm is null)
+            CampaignForm = NewCampaignViewModel.ForCreator(creation, command => _lobby.CreationAsync(_token, command, _stop.Token));
+        else
+            CampaignForm.ShowCreation(creation);
+    }
+
     /// <summary>Keeps the character being made in step with what the host asks for.</summary>
     private void UpdateCreation(LobbyView view)
     {
@@ -719,6 +739,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         IsEnded = true;
         Ambience.Stop();
         UpdateDm(null, null);
+        CampaignForm = null;
     }
 
     private void Apply(RemoteState state, bool speak)
@@ -731,6 +752,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Stage = view.Stage;
         FreeSeats = view.FreeSeats ?? [];
         UpdateCreation(view);
+        UpdateCampaignForm(view);
         MustCreate = view.MustCreate;
         UpdateNotes();
         DmBusy = view.DmBusy;

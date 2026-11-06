@@ -285,5 +285,5 @@ public sealed partial class LobbyHost
 
     /// <summary>The players' list as everyone sees it: the remote DM is marked, and the host shows with their character.</summary>
     private string Listed(Participant p) =>
-        IsDm(p) ? $"{p.Name} (DM)" : p.Seat is null ? p.Name : $"{p.Name} ({p.Seat})";
+        IsDm(p) || IsCreator(p) ? $"{p.Name} (DM)" : p.Seat is null ? p.Name : $"{p.Name} ({p.Seat})";
 }

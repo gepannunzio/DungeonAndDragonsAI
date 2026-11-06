@@ -141,7 +141,8 @@ public sealed record LobbyView(
     IReadOnlyList<LobbyRollRequest>? RollRequests = null,
     Campaigns.RulesEdition? Edition = null,
     IReadOnlyList<string>? WhisperTargets = null,
-    LobbyDmView? Dm = null);
+    LobbyDmView? Dm = null,
+    LobbyCreationView? Creation = null);
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);

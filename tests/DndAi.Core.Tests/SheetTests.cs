@@ -403,32 +403,37 @@ public sealed class SheetTests
     }
 
     [Fact]
-    public void Picking_a_theme_or_font_previews_it_and_cancel_puts_back_the_saved_look()
+    public void Picking_a_font_previews_it_and_cancel_puts_back_the_saved_look()
     {
         var store = new InMemorySettingsStore();
         var keys = new ApiKeyProvider(store, new ReverseProtector(), () => null);
         var applied = new List<Appearance>();
         var vm = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add);
-        Assert.Equal(UiThemes.DefaultId, vm.Theme.Id);
         Assert.Equal(UiFonts.ThemeDefault, vm.SheetFont.Id);
 
-        vm.Theme = UiThemes.ById("neon");
         vm.SheetFont = UiFonts.ById("spectral");
         vm.CancelCommand.Execute(null);
-        Assert.Equal([new("neon"), new("neon", "spectral"), new("taberna")], applied);
-        Assert.Equal("taberna", store.Load().Theme);
+        Assert.Equal([new("pergamino", "spectral"), new("pergamino")], applied);
 
-        var again = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add)
-        {
-            Theme = UiThemes.ById("pergamino"),
-            ChatFont = UiFonts.ById("inter"),
-        };
+        var again = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add) { ChatFont = UiFonts.ById("inter") };
         again.SaveCommand.Execute(null);
         Assert.Equal(new Appearance("pergamino", "", "inter"), Appearance.From(store.Load()));
-        Assert.Equal("taberna", UiThemes.ById("no-existe").Id);
         Assert.Equal("", UiFonts.ById("no-existe").Id);
-        Assert.Equal(5, UiThemes.All.Select(t => t.Id).Distinct().Count());
         Assert.Equal(UiFonts.All.Count, UiFonts.All.Select(f => f.Id).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("taberna")]
+    [InlineData("neon")]
+    [InlineData("no-existe")]
+    [InlineData(null)]
+    public void The_app_has_one_style_and_old_settings_get_it(string? saved)
+    {
+        // German, 2026-11-06: "Vamos a sacar todos los temas y dejamos solo Pergamino iluminado".
+        Assert.Equal("Pergamino iluminado", UiThemes.ById(saved).Name);
+        Assert.Equal("pergamino", Appearance.From(new AppSettings { Theme = saved! }).Theme);
+        Assert.Single(UiThemes.All);
+        Assert.Equal("pergamino", new AppSettings().Theme);
     }
 
     [Fact]

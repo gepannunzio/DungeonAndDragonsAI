@@ -73,7 +73,7 @@ Tocá **+ Nueva campaña**. El formulario tiene dos pasos: la campaña y el grup
 | Nivel inicial | Los personajes se arman con todo lo de ese nivel. |
 | Reglas | **D&D 5.5e (2024)**, la opción por defecto, o **D&D 5e (2014)**. Queda fija. Ver [Reglas](#12-reglas-5e-y-55e-y-tus-manuales). |
 | ¿Quién dirige? | **Claude** o **Yo soy el DM (Claude me asiste)**. Queda fijo. Ver [Dirigir vos](#14-dirigir-vos-dm-humano). |
-| Dirige desde | Solo con DM humano y la sala online abierta: **Yo, desde esta PC** o un jugador de la sala, que dirige desde su app desde el primer momento (no arma personaje y vos jugás como uno más). Ver [Que dirija otro jugador](#148-que-dirija-otro-jugador). |
+| Dirige desde | Solo con DM humano y la sala online abierta: **Yo, desde esta PC** o un jugador de la sala (también con clic derecho en su nombre en la sala → **🎭 Darle el rol de DM**). Desde ese momento el cambio es completo: **ese jugador completa los datos de la campaña en su app y la crea** con «Crear y empezar», y vos pasás a armar tu personaje (tus campos quedan bloqueados y ves lo que va escribiendo). En su app ve quién arma qué personaje; si falta alguno, la app se lo dice. **Que la arme el anfitrión** (en su app) o **Volver a armarla yo** (en la tuya) te devuelve el formulario, y también pasa si se va de la sala. Lo que escribe pasa por el mismo control que los mensajes de los jugadores, y el plan de Claude se arma en tu PC. Ver [Que dirija otro jugador](#148-que-dirija-otro-jugador). |
 
 El motor del DM (Claude Code o API) y el modelo salen de **Configuración** y también quedan fijos en la campaña al crearla.
 
@@ -366,7 +366,7 @@ Con una imagen, los jugadores ven **solo la imagen**, nunca el pedido.
 
 Un jugador de la sala puede dirigir desde su app mientras vos jugás como uno más. **La campaña, la sala y Claude siguen en tu PC**: tu app guarda todo lo que hace el DM, se lo muestra a los jugadores y responde por Claude, así que tiene que quedar abierta.
 
-1. Con la campaña abierta, en la sala online de la barra lateral hacé **clic derecho en el nombre del jugador → 🎭 Darle el rol de DM**. También se puede elegir al crear la campaña, en **Dirige desde** (ese jugador no arma personaje).
+1. Con la campaña abierta, en la sala online de la barra lateral hacé **clic derecho en el nombre del jugador → 🎭 Darle el rol de DM**. También se puede elegir al crear la campaña, en **Dirige desde** o con el mismo clic derecho mientras la armás: ese jugador no arma personaje, completa los datos de la campaña en su app y la crea, y vos armás el tuyo.
 2. Ese jugador deja su personaje (queda libre) y su app abre **la misma mesa de DM que tenés vos**, con una copia de la campaña: los canales, los dados con **Tirada oculta**, **Pedir una tirada**, las hojas de todos con **✏ Editar la hoja**, **Cambios de hoja pedidos** y **Subidas de nivel** (con el asistente para revisarlas), **Repartir**, el **🗺 Tablero** completo (mapas, bestiario, fichas de criaturas, encuentros, turnos, mostrarlo a los jugadores), el **📓 Cuaderno** y **🤖 Claude** con todos los temas, la imagen incluida. Lo que necesita Claude o el motor de imágenes corre en tu PC.
 3. **Los permisos sobre los jugadores pasan con el rol**: los cambios de hoja y las subidas de nivel que te habían pedido y todavía esperaban van al nuevo DM, y los movimientos en el tablero los revisa su mesa.
 4. En tu PC, la mesa de DM queda tapada por tu propia app de jugador: elegís un personaje libre (o armás uno) y jugás como cualquiera. La mesa ve «Ana (DM)» y «Anfitrión (Lira)».
@@ -384,7 +384,7 @@ Está ordenada por secciones; se ve una a la vez.
 
 | Sección | Qué tiene |
 |---|---|
-| Apariencia | Cinco estilos (Pergamino, Taberna, Sobrio, Mazmorra y Neón), la letra de la hoja y la del chat. Los cambios se ven al instante; **Guardar** los deja fijos. |
+| Apariencia | La letra de la hoja y la del chat. La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
 | Voz y música | La voz del DM (voz, velocidad, probar, apagar) y la música de la escena (encender, volumen). |
 | Imágenes | Placa de video, **Probar las imágenes**, dibujar solas. |
 | Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key. Aplica a las campañas nuevas. |
