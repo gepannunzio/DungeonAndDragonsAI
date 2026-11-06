@@ -23,6 +23,11 @@ public sealed class SrdIndex
             _sections.AddRange(books.SelectMany(b => Parse(b.Key, b.Value)).Select(s => s with { FromBook = true }));
     }
 
+    private SrdIndex(List<SrdSection> sections) => _sections = sections;
+
+    /// <summary>A smaller index over some of these sections, sharing their text (the books but the rules, for ideas).</summary>
+    public SrdIndex Where(Func<SrdSection, bool> keep) => new(_sections.Where(keep).ToList());
+
     public IReadOnlyList<SrdSection> Sections => _sections;
 
     public IReadOnlyList<SrdSection> Search(string query, int maxResults = 3)
@@ -35,6 +40,32 @@ public sealed class SrdIndex
         return _sections
             .Select(s => (Section: s, Score: Score(s, terms, normalizedQuery)))
             .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Section.Body.Length)
+            .Take(maxResults)
+            .Select(x => x.Section)
+            .ToList();
+    }
+
+    /// <summary>
+    /// A looser search for ideas in books (a DM's question in plain words): sections with the most of the query's words in their
+    /// heading or body, at least two of them (or the only one).
+    /// </summary>
+    public IReadOnlyList<SrdSection> SearchLoose(string query, int maxResults = 3)
+    {
+        var terms = Tokenize(query).Where(t => t.Length > 3).ToList();
+        if (terms.Count == 0)
+            return [];
+        var needed = Math.Min(2, terms.Count);
+        return _sections
+            .Select(s =>
+            {
+                var title = Normalize(s.Title);
+                var body = Normalize(s.Body);
+                var hits = terms.Count(t => body.Contains(t, StringComparison.Ordinal) || title.Contains(t, StringComparison.Ordinal));
+                return (Section: s, Hits: hits, Score: hits * 10 + terms.Count(t => title.Contains(t, StringComparison.Ordinal)) * 5);
+            })
+            .Where(x => x.Hits >= needed && x.Section.Body.Trim().Length > 80)
             .OrderByDescending(x => x.Score)
             .ThenBy(x => x.Section.Body.Length)
             .Take(maxResults)

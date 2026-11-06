@@ -28,6 +28,15 @@ public sealed class GameContent
     /// <summary>How the DM gives the characters written handouts. Added at send time.</summary>
     public required string DmHandoutRules { get; init; }
 
+    /// <summary>How the DM keeps the campaign's notebook (see <see cref="Notebook.NotebookBlock"/>). Added at send time.</summary>
+    public required string DmNotebookRules { get; init; }
+
+    /// <summary>The app's own advice for running a varied campaign, and how to use the player's books. Added at send time.</summary>
+    public required string DmCraft { get; init; }
+
+    /// <summary>How the DM cites the rules it applied (see <see cref="RulesBlock"/>). Added at send time.</summary>
+    public required string DmRules { get; init; }
+
     /// <summary>DM guides keyed by file name (for example "combat-rules.md"), in a stable order.</summary>
     public required IReadOnlyList<KeyValuePair<string, string>> DmInstructions { get; init; }
 
@@ -65,6 +74,9 @@ public sealed class GameContent
             DmImageRules = prompts.Single(p => p.Key == "dm-images.md").Value,
             DmAmbienceRules = prompts.Single(p => p.Key == "dm-ambience.md").Value,
             DmHandoutRules = prompts.Single(p => p.Key == "dm-handouts.md").Value,
+            DmNotebookRules = prompts.Single(p => p.Key == "dm-notebook.md").Value,
+            DmCraft = prompts.Single(p => p.Key == "dm-craft.md").Value,
+            DmRules = prompts.Single(p => p.Key == "dm-rules.md").Value,
             DmInstructions = Group("DmInstructions"),
             SrdChapters = Group("Srd"),
             Srd2024Chapters = Group("Srd2024"),

@@ -28,7 +28,7 @@ public interface ICharacterGeneratorFactory
     GeneratorAvailability CreateGenerator();
 }
 
-public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGeneratorFactory, ITableAssistantFactory
+public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGeneratorFactory, ITableAssistantFactory, ICampaignPlannerFactory
 {
     private const string NoClaude = "No encontré Claude Code en esta PC. Instalalo e iniciá sesión, o indicá dónde está en Configuración.";
 
@@ -36,12 +36,14 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
     private readonly ISettingsStore _settings;
     private readonly ICampaignStore _store;
     private readonly GameContent _content;
-    private readonly DmTools _tools;
     private readonly SrdIndex _srd2014;
     private readonly IClaudeCliRunner _cli;
     private readonly RulesFolders _rules;
     private readonly string _claudeWorkRoot;
     private readonly Func<string?, string?> _findClaude;
+    private readonly Notebook.NotebookStore? _notebooks;
+    private readonly object _indexLock = new();
+    private readonly Dictionary<RulesEdition, (string Books, SrdIndex Index)> _indexes = [];
 
     public DungeonMasterFactory(
         ApiKeyProvider keys,
@@ -51,14 +53,15 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
         IClaudeCliRunner cli,
         RulesFolders rules,
         string claudeWorkRoot,
-        Func<string?, string?>? findClaude = null)
+        Func<string?, string?>? findClaude = null,
+        Notebook.NotebookStore? notebooks = null)
     {
+        _notebooks = notebooks;
         _keys = keys;
         _settings = settings;
         _store = store;
         _content = content;
         _srd2014 = new SrdIndex(content.SrdChapters);
-        _tools = new DmTools(_srd2014);
         _cli = cli;
         _rules = rules;
         _claudeWorkRoot = claudeWorkRoot;
@@ -73,23 +76,27 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
             var executable = _findClaude(settings.ClaudeExecutablePath);
             if (executable is null)
                 return DmAvailability.Unavailable(NoClaude);
-            return DmAvailability.Ready(new ClaudeCodeDungeonMaster(_cli, _store, executable, settings.Model, _rules.For(campaign.Settings.Edition), _claudeWorkRoot));
+            return DmAvailability.Ready(new ClaudeCodeDungeonMaster(_cli, _store, executable, settings.Model, _rules.For(campaign.Settings.Edition), _claudeWorkRoot, Reference));
         }
 
         var key = _keys.GetApiKey();
         if (key is null)
             return DmAvailability.Unavailable("Esta campaña usa la API de Anthropic y falta la API key. Cargala en Configuración.");
-        return DmAvailability.Ready(new DungeonMaster(new AnthropicDmModelClient(key, settings.Model), ToolsFor(campaign.Settings.Edition), _store));
+        return DmAvailability.Ready(new DungeonMaster(new AnthropicDmModelClient(key, settings.Model), ToolsFor(campaign), _store, Reference));
     }
 
+    /// <summary>The player's books, as the DM, the assistant and the planner read them.</summary>
+    public ManualLibrary Library => new(_rules.Manuals);
+
+    /// <summary>The notebook and the library, told to every campaign's DM at send time.</summary>
+    internal DmReference Reference => new(_notebooks, Library);
+
     /// <summary>
-    /// lookup_srd for the campaign's edition. A 2024 index is built each time so books imported since the last
-    /// campaign was opened are found.
+    /// lookup_srd for the campaign: its edition's SRD, the player's books it reads (built each time, so books imported since the
+    /// last time are found) and its notebook.
     /// </summary>
-    internal DmTools ToolsFor(RulesEdition edition) =>
-        edition == RulesEdition.Revised2024
-            ? new DmTools(new SrdIndex(_content.Srd2024Chapters, new ManualLibrary(_rules.Manuals).Read()))
-            : _tools;
+    internal DmTools ToolsFor(Campaign campaign) =>
+        new(RulesIndex(campaign.Settings.Edition), _notebooks is { } notebooks ? section => notebooks.Lookup(campaign.Id, section) : null);
 
     public GeneratorAvailability CreateGenerator()
     {
@@ -108,9 +115,34 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
             : new GeneratorAvailability(new ApiCharacterGenerator(new AnthropicDmModelClient(key, settings.Model)), null);
     }
 
-    /// <summary>The rules for an edition; the 2024 one with the player's books, read again so books imported since show up.</summary>
-    private SrdIndex RulesIndex(RulesEdition edition) =>
-        edition == RulesEdition.Revised2024 ? new SrdIndex(_content.Srd2024Chapters, new ManualLibrary(_rules.Manuals).Read()) : _srd2014;
+    /// <summary>
+    /// The rules for an edition with the player's books it reads. A big library takes a while to index, so the index is kept
+    /// until a book is added, removed or classified again (checked from the file list, which is cheap).
+    /// </summary>
+    private SrdIndex RulesIndex(RulesEdition edition)
+    {
+        var books = Library.List().Where(m => m.IsFor(edition)).ToList();
+        if (books.Count == 0 && edition == RulesEdition.Classic2014)
+            return _srd2014;
+        var key = string.Join("\n", books.Select(b => $"{b.FileName}|{b.Bytes}|{b.Kind}|{b.Edition}"));
+        lock (_indexLock)
+        {
+            if (_indexes.TryGetValue(edition, out var cached) && cached.Books == key)
+                return cached.Index;
+        }
+        var names = books.Select(b => b.FileName).ToHashSet();
+        var index = new SrdIndex(_content.ChaptersFor(edition), Library.Read(edition, m => names.Contains(m.FileName)));
+        lock (_indexLock)
+            _indexes[edition] = (key, index);
+        return index;
+    }
+
+    /// <summary>The player's books other than rules, for ideas; null when there are none.</summary>
+    private SrdIndex? IdeasIndex(RulesEdition edition)
+    {
+        var ideas = Library.List().Where(m => m.IsFor(edition) && m.Kind != BookKind.Rules).Select(m => m.FileName).ToHashSet();
+        return ideas.Count == 0 ? null : RulesIndex(edition).Where(s => s.FromBook && ideas.Contains(s.Chapter));
+    }
 
     public AssistantAvailability CreateAssistant()
     {
@@ -120,12 +152,29 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
             var executable = _findClaude(settings.ClaudeExecutablePath);
             return executable is null
                 ? new AssistantAvailability(null, NoClaude)
-                : new AssistantAvailability(new ClaudeCodeTableAssistant(_cli, executable, settings.Model, Path.Combine(_claudeWorkRoot, "assistant"), RulesIndex), null);
+                : new AssistantAvailability(new ClaudeCodeTableAssistant(_cli, executable, settings.Model, Path.Combine(_claudeWorkRoot, "assistant"), RulesIndex, _rules.Manuals), null);
         }
 
         var key = _keys.GetApiKey();
         return key is null
             ? new AssistantAvailability(null, "Falta la API key. Cargala en Configuración.")
-            : new AssistantAvailability(new ApiTableAssistant(new AnthropicDmModelClient(key, settings.Model), RulesIndex), null);
+            : new AssistantAvailability(new ApiTableAssistant(new AnthropicDmModelClient(key, settings.Model), RulesIndex, IdeasIndex), null);
+    }
+
+    public PlannerAvailability CreatePlanner()
+    {
+        var settings = _settings.Load();
+        if (settings.Engine == DmEngine.ClaudeCode)
+        {
+            var executable = _findClaude(settings.ClaudeExecutablePath);
+            return executable is null
+                ? new PlannerAvailability(null, NoClaude)
+                : new PlannerAvailability(new ClaudeCodeCampaignPlanner(_cli, executable, settings.Model, Path.Combine(_claudeWorkRoot, "planner"), Library), null);
+        }
+
+        var key = _keys.GetApiKey();
+        return key is null
+            ? new PlannerAvailability(null, "Falta la API key. Cargala en Configuración.")
+            : new PlannerAvailability(new ApiCampaignPlanner(new AnthropicDmModelClient(key, settings.Model), Library), null);
     }
 }

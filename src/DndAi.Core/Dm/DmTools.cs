@@ -9,10 +9,13 @@ public sealed class DmTools
     public const string LookupSrd = "lookup_srd";
 
     private readonly SrdIndex _srd;
+    private readonly Func<string, string?>? _notebook;
 
-    public DmTools(SrdIndex srd)
+    /// <param name="notebook">Answers a query that starts with "notebook" from the campaign's notebook, read when asked.</param>
+    public DmTools(SrdIndex srd, Func<string, string?>? notebook = null)
     {
         _srd = srd;
+        _notebook = notebook;
     }
 
     /// <summary>The tool list sent with every request. Its order and wording must stay stable for prompt caching.</summary>
@@ -42,7 +45,10 @@ public sealed class DmTools
                 {
                     return new ToolOutcome("lookup_srd needs a non-empty \"query\" string.", true);
                 }
-                return new ToolOutcome(_srd.Lookup(q.GetString()!), false);
+                var query = q.GetString()!.Trim();
+                if (_notebook is not null && query.StartsWith("notebook", StringComparison.OrdinalIgnoreCase) && _notebook(query[8..].Trim()) is { } notes)
+                    return new ToolOutcome(notes, false);
+                return new ToolOutcome(_srd.Lookup(query), false);
             default:
                 return new ToolOutcome($"Unknown tool \"{name}\".", true);
         }

@@ -76,6 +76,11 @@ Tocá **+ Nueva campaña**. El formulario tiene dos pasos: la campaña y el grup
 
 El motor del DM (Claude Code o API) y el modelo salen de **Configuración** y también quedan fijos en la campaña al crearla.
 
+**Preferencias y plan** (opcional)
+
+- **Ajustar preferencias**: ambientación, cuánto combate, exploración e interacción social, estructura, magia, muerte de personajes, largo de las respuestas, temas que sí, líneas y velos, inspiraciones y lo que el DM debe saber de los jugadores.
+- **Que Claude arme el plan de la campaña** (tildado de entrada): al tocar **Crear**, Claude escribe el estado inicial, el arco con sus capítulos, el mundo con sus facciones y los PNJs, con ideas de tu biblioteca. Tarda uno o dos minutos. Si falla, el formulario queda abierto con el error; podés destildarlo y crear igual.
+
 **Paso 2: el grupo**
 
 - En cada personaje elegís quién lo maneja: vos, o el DM como **compañero** del grupo.
@@ -194,6 +199,16 @@ Cada tema se baja la primera vez que suena (entre 1 y 10 MB). En **Configuració
 
 ---
 
+## Cuaderno de campaña
+
+Cada campaña tiene su cuaderno: **Estado**, **Arco y plan**, **Mundo y facciones**, **PNJs**, **Sesiones** y **Preferencias**. El botón **Cuaderno** (en el chat o en tu mesa de DM) lo abre.
+
+- En una campaña con Claude, el plan, el mundo y los PNJs están tapados para no spoilearte (**Leer igual** los muestra). El DM los escribe y actualiza solo, y suma una entrada a **Sesiones** cuando cierra una escena importante. Las campañas viejas empiezan con el cuaderno vacío y el DM lo completa en su próxima respuesta.
+- Si dirigís vos, escribís cada página (se guarda al cambiar de página o con **Guardar**) y el asistente la lee cuando le preguntás.
+- Debajo están las **skills del DM**: la persona, las guías y la configuración fijas de la campaña, y las reglas que se le mandan en cada turno. **Abrir la carpeta** muestra los archivos en `%AppData%\DndAi\cuadernos`.
+
+---
+
 ## 12. Reglas 5e y 5.5e, y tus manuales
 
 Cada campaña juega con unas reglas, que elegís al crearla y quedan fijas:
@@ -203,15 +218,18 @@ Cada campaña juega con unas reglas, que elegís al crearla y quedan fijas:
 
 El armado de personaje sigue las reglas de la campaña: en 5.5e elegís especie (sin bonos de atributo), el trasfondo da los bonos, una dote de origen y dos habilidades, y los rasgos, conjuros preparados y equipo inicial (con su oro) son los de 2024.
 
-**Tus manuales** (solo campañas 5.5e)
+**Tu biblioteca**
 
 El SRD no trae todo (por ejemplo, la mayoría de las subclases). Si tenés los libros:
 
-1. **Configuración → Reglas → Tus manuales de 5.5e → Importar PDF…** y elegí tus libros (PDF con texto, o .md / .txt).
-2. La app los convierte a texto en tu PC. El DM los consulta en todas las campañas 5.5e, también en las que ya empezaste.
-3. **Quitar** saca un libro. Si importás otro con el mismo nombre de archivo, reemplaza al anterior.
+1. Si junto a `DndAi.exe` hay una carpeta `biblioteca`, la app instala sola sus libros al abrirse (PDF, .md o .txt, también en subcarpetas), una sola vez: si después sacás uno, no vuelve.
+2. **Configuración → Biblioteca → Importar libros…** (PDF, .md o .txt) o **Importar carpeta…** (con sus subcarpetas; los que ya estaban se saltean). La app los convierte a texto en tu PC, en `%AppData%\DndAi\reglas-2024\manuales`. Un PDF escaneado se lee con el reconocimiento de texto de Windows; tarda un rato por libro y **Parar** corta la importación.
+3. Cada libro tiene un **tipo** (reglas, guía del DM, monstruos, objetos, aventura, ambientación, otro) y una **edición** (2024, 2014 o cualquiera), que la app adivina por el nombre y podés cambiar. Los de reglas valen solo para las campañas de su edición; los demás dan ideas a todas. Los consultan el DM, el asistente de la mesa y el plan de las campañas nuevas, también en las campañas que ya empezaste.
+4. **Quitar** saca un libro.
 
-Los libros no salen de tu PC, salvo los fragmentos que Claude lee para resolver una regla. Un PDF escaneado (fotos de las páginas) no tiene texto y no se puede importar.
+Los libros no salen de tu PC, salvo los fragmentos que Claude lee.
+
+**📖 Referencias de reglas**: cuando el DM (o el asistente, al preguntarle reglas) decide algo con una regla del SRD o de tu biblioteca, debajo de la respuesta queda un **📖** tenue. Al tocarlo ves cada regla que aplicó, por qué y de qué libro y página. También lo ven los jugadores que se unieron.
 
 Las especies, trasfondos, dotes y subclases que solo están en el Manual del Jugador aparecen por nombre en la creación: sus reglas las aplica el DM con tus manuales.
 

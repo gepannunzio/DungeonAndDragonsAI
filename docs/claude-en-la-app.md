@@ -26,9 +26,9 @@ Para usar la app, ver el [Manual de usuario](manual-de-usuario.md).
 
 - Claude cumple dos papeles: **Dungeon Master** en las campañas que dirige Claude, y **asistente** (reglas, narración, PNJ, resumen, imágenes, encuentros, traducción de criaturas, creación de personajes) en todas.
 - Siempre corre en la PC del **anfitrión**, con su motor y su cuenta. Los jugadores que se unen nunca llaman a Claude: sus pedidos pasan por `LobbyHost` en la PC del anfitrión, con el mismo filtro y con límites.
-- Sus "skills" son texto que la app le da: la **persona del DM**, seis **guías del DM**, seis **prompts de envío** (idioma, hojas, imágenes, música, notas escritas, barreras) y las instrucciones del **tablero**. No usa skills, MCP, hooks ni la configuración personal de Claude Code del usuario.
-- Sus fuentes son: el **SRD 5.1** (5e 2014) o el **SRD 5.2** (5.5e 2024) que vienen con la app, los **manuales que el usuario importa** (solo 5.5e), las **hojas del grupo**, la **conversación** de la campaña y lo que la app le agrega en cada mensaje (notas de la app).
-- Su único acceso a archivos es de **lectura**, y solo a la carpeta de reglas de la campaña y a la carpeta de trabajo de esa campaña. No escribe, no ejecuta, no navega.
+- Sus "skills" son texto que la app le da: la **persona del DM**, seis **guías del DM**, nueve **prompts de envío** (idioma, hojas, imágenes, música, notas escritas, cuaderno, cómo dirigir, referencias de reglas, barreras) más una nota con el cuaderno y la biblioteca y las instrucciones del **tablero**. No usa skills, MCP, hooks ni la configuración personal de Claude Code del usuario.
+- Sus fuentes son: el **SRD 5.1** (5e 2014) o el **SRD 5.2** (5.5e 2024) que vienen con la app, la **biblioteca** del usuario (sus libros convertidos en su PC: los de reglas solo para su edición, el resto para todas), el **cuaderno** de la campaña, las **preferencias** elegidas al crearla, las **hojas del grupo**, la **conversación** de la campaña y lo que la app le agrega en cada mensaje (notas de la app).
+- Su único acceso a archivos es de **lectura**, y solo a la carpeta de reglas de la campaña, al cuaderno de esa campaña, a la biblioteca y a la carpeta de trabajo de esa campaña. No escribe, no ejecuta, no navega.
 
 ---
 
@@ -52,8 +52,9 @@ Para usar la app, ver el [Manual de usuario](manual-de-usuario.md).
 | **Turno del DM** | Campañas con Claude como DM | Una por campaña (`--session-id`, después `--resume`) | `Read,Grep,Glob`, solo en la carpeta de reglas | 8 | `ClaudeCodeDungeonMaster`, `DungeonMaster` |
 | **Crear personaje** | Formulario de campaña, sala online (RPC "generate") | Ninguna (`--no-session-persistence`) | Ninguna (`--tools ""`), salida con `--json-schema` | 3 | `Characters/CharacterGenerator.cs` |
 | **Sugerir equipo y conjuros** | Paso Equipo, sala online (RPC "gear") | Ninguna | Ninguna, `--json-schema` | 3 | `Characters/GearPrompt.cs` |
-| **Asistente de mesa** (Reglas, Narración, Rol, Resumen, Imagen) | DM humano y sus jugadores (RPC "ask") | Ninguna | Ninguna; los fragmentos de reglas van en el prompt | 1 | `Dm/TableAssistant.cs` |
+| **Asistente de mesa** (Reglas, Narración, Rol, Resumen, Imagen) | DM humano y sus jugadores (RPC "ask") | Ninguna | Ninguna para Resumen e Imagen (los fragmentos de reglas van en el prompt); Reglas, Narración y Rol pueden leer la biblioteca con `Read,Grep,Glob`, y piden el bloque `rules` | 1 o pocas | `Dm/TableAssistant.cs` |
 | **Encuentro** | Tablero del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Encounter`, `Combat/Bestiary.cs` |
+| **Plan de campaña** | Formulario de campaña nueva («Que Claude arme el plan») | Ninguna | Con libros, `Read,Grep,Glob` en la biblioteca; si no, ninguna; `--json-schema` | pocas | `Dm/CampaignPlanner.cs` |
 | **Traducir criatura** | Fichas de criaturas del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Translate`, `Combat/CreatureSpanish.cs` |
 
 Todas las llamadas por Claude Code llevan además `--disallowedTools` (todo lo que escribe, ejecuta o navega), `--permission-mode dontAsk`, `--setting-sources project`, `--strict-mcp-config` y `--disable-slash-commands`.
@@ -92,7 +93,11 @@ En orden:
 3. `dm-images.md`: cuándo y cómo pedir una imagen (bloque `image`), retratos del grupo, como mucho una imagen por respuesta, apta para todo público.
 4. `dm-ambience.md`: los climas de la música (bloque `ambience`).
 5. `dm-handouts.md`: cosas escritas para un personaje o para todos (bloque `handout`).
-6. `dm-guardrails.md`: **siempre al final**, para que pese más. Ver [9](#9-barreras-el-dm-solo-juega).
+6. `dm-notebook.md`: cómo mantener el cuaderno de la campaña (bloque `notebook`).
+7. `dm-craft.md`: consejos propios de la app para dirigir (ritmo, encuentros, terror).
+8. `dm-rules.md`: cuándo citar las reglas aplicadas (bloque `rules`).
+9. **Nota de referencia** (`Dm/DmReference.cs`): la carpeta del cuaderno y el catálogo de la biblioteca.
+10. `dm-guardrails.md`: **siempre al final**, para que pese más. Ver [9](#9-barreras-el-dm-solo-juega).
 
 ### 4.3 Lo que la app le agrega a cada mensaje
 
@@ -125,7 +130,7 @@ Argumentos exactos (`ClaudeCodeDungeonMaster.BuildArguments`):
 | `--tools Read,Grep,Glob` | Solo herramientas de lectura y búsqueda. |
 | `--disallowedTools Bash,PowerShell,Write,Edit,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent,TodoWrite,Skill,SlashCommand` | Prohibidas por si una versión de Claude Code ignora `--tools`. |
 | `--permission-mode dontAsk` | Rechaza todo lo que no está preaprobado. Leer dentro de la carpeta de trabajo y de `--add-dir` no necesita aprobación; cualquier otra ruta se rechaza. |
-| `--add-dir <carpeta de reglas>` | La única carpeta extra que puede leer. |
+| `--add-dir <carpeta de reglas>`, `--add-dir <cuaderno>`, `--add-dir <biblioteca>` | Las únicas carpetas extra que puede leer: las reglas de la edición, el cuaderno de la campaña y los libros del usuario. |
 | `--max-turns 8` | Unas pocas consultas al SRD por turno; un bucle largo indica mal uso. |
 | `--setting-sources project`, `--strict-mcp-config`, `--disable-slash-commands` | Deja afuera el CLAUDE.md, los MCP, los hooks y los comandos del usuario. |
 
@@ -145,6 +150,7 @@ El prompt le dice que busque con Grep por el nombre en inglés y lea con Read cu
 Una sola herramienta, `lookup_srd` (`Dm/DmTools.cs`), con un parámetro `query` en inglés. La implementa la app con `SrdIndex`: parte el markdown por títulos y puntúa por palabras clave (los títulos pesan más que el cuerpo), y devuelve hasta 3 secciones y 6000 caracteres.
 
 - En 5e busca en el SRD 5.1.
+- Busca también en la biblioteca (los libros de reglas de la edición de la campaña y los demás) y, con `notebook <sección>`, en el cuaderno de la campaña.
 - En 5.5e busca en el SRD 5.2 **y en los manuales importados**; el índice se rearma cada vez que se abre una campaña (`DungeonMasterFactory.ToolsFor`), así los libros importados después llegan a campañas ya empezadas. En los libros también busca en el cuerpo, porque sus títulos salen del tamaño de letra y pueden faltar.
 - Máximo 8 llamadas al modelo por turno (`DungeonMaster.MaxModelCallsPerTurn`).
 - La lista de herramientas (`DmTools.Specs`) no cambia de orden ni de texto, por el caché de prompts.
@@ -162,6 +168,8 @@ El DM no toca la interfaz directamente: al final de su respuesta escribe bloques
 | `image` | Una escena o un retrato: `kind`, `title` en castellano, `prompt` en inglés, `name` del retrato, `characters` de la escena. | `dm-images.md` | `Images/ImageBlock.cs` |
 | `ambience` | El clima de la música (`tavern`, `town`, `travel`, `dungeon`, `mystery`, `combat`, `boss`, `sad`, `calm`, `victory`, `silence`). | `dm-ambience.md` | `Ambience/AmbienceLibrary.cs` |
 | `handout` | Algo escrito para un personaje (`to`) o para todos: `title` y `text`. | `dm-handouts.md` | `Characters/HandoutBlock.cs` |
+| `notebook` | Secciones del cuaderno que reemplaza (estado, arco, mundo, PNJs) y una entrada de `session` que agrega; `preferences` es de los jugadores y se ignora. Solo en respuestas en vivo. | `dm-notebook.md` | `Notebook/CampaignNotebook.cs` |
+| `rules` | Las reglas que aplicó: `rule`, `why`, `source`, `page`. Se ven con el 📖 debajo de la respuesta. | `dm-rules.md` | `Rules/RulesBlock.cs` |
 
 Las respuestas que se vuelven a leer al abrir una campaña nunca dibujan imágenes ni se leen en voz alta; solo se reproduce la última música.
 
@@ -216,7 +224,8 @@ Recibe la ficha del SRD (nombre, tipo, ataques, rasgos) y devuelve el mismo JSON
 |---|---|---|---|---|
 | SRD 5.1 | Reglas 5e 2014 en markdown | OGL 1.0a | `src/DndAi.Core/Content/Srd` (embebido), copiado a `%AppData%\DndAi\srd` | DM 5e, asistente, bestiario, creación |
 | SRD 5.2 | Reglas 5.5e 2024 en markdown | CC-BY-4.0 | `src/DndAi.Core/Content/Srd2024` (embebido), copiado a `%AppData%\DndAi\reglas-2024\srd-5.2` | DM 5.5e, asistente, bestiario, creación |
-| Manuales del usuario | Sus PDF (o .md/.txt) convertidos a texto con PdfPig en su PC (`ManualLibrary`) | Del usuario; **nunca** se suben al repo ni se distribuyen | `%AppData%\DndAi\reglas-2024\manuales` | DM 5.5e y asistente de reglas 5.5e |
+| Biblioteca del usuario | Sus PDF (o .md/.txt) convertidos a texto en su PC con PdfPig o el OCR de Windows (`ManualLibrary`), cada uno con tipo y edición en `biblioteca.json` | Del usuario; **nunca** se suben al repo ni al artefacto de CI | `%AppData%\DndAi\reglas-2024\manuales` | DM (los de reglas solo en su edición), asistente, plan de campaña |
+| Cuaderno de campaña | Estado, arco, mundo, PNJs, sesiones y preferencias de cada campaña, en markdown | Del usuario | `%AppData%\DndAi\cuadernos\<campaña>` | DM (lo lee y lo escribe con `notebook`), asistente del DM humano |
 | Guías del DM | Seis guías de oficio | MIT | `src/DndAi.Core/Content/DmInstructions` | DM (en el prompt congelado) |
 | Prompts | Persona y prompts de envío | Propios | `src/DndAi.Core/Content/Prompts` | DM |
 | Datos de creación | Clases, especies, trasfondos, conjuros, equipo inicial, progresión (sacados del SRD) | OGL / CC-BY | `Characters/*.cs` | La app; a Claude le llega como listas permitidas |

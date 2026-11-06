@@ -10,6 +10,7 @@ using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
 using DndAi.Core.Images;
+using DndAi.Core.Rules;
 
 namespace DndAi.Core.ViewModels;
 
@@ -26,6 +27,11 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
     public ChatImageViewModel? Image { get; init; }
 
     public bool HasText => Text.Length > 0;
+
+    /// <summary>The rules Claude says it applied in this reply, behind a small button.</summary>
+    public IReadOnlyList<RuleReference> Rules { get; init; } = [];
+
+    public bool HasRules => Rules.Count > 0;
 
     /// <summary>Who wrote it, at a table a person runs ("DM", "Lira (Ana)"); null shows the usual label.</summary>
     public string? Speaker { get; init; }
@@ -67,8 +73,10 @@ public sealed partial class ChatViewModel : ObservableObject
         NarratorViewModel? narrator = null, ImageStudio? images = null,
         LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
         LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null,
-        AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null)
+        AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null, Notebook.NotebookStore? notebook = null)
     {
+        _notebookStore = notebook;
+        Notebook = new NotebookViewModel(notebook, campaign);
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
         _save = save;
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
@@ -329,6 +337,24 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
+    private readonly Notebook.NotebookStore? _notebookStore;
+
+    /// <summary>The campaign's notebook and the DM's skills, shown over the chat.</summary>
+    public NotebookViewModel Notebook { get; }
+
+    [ObservableProperty]
+    private bool _isNotebookOpen;
+
+    [RelayCommand]
+    private void OpenNotebook()
+    {
+        Notebook.Refresh();
+        IsNotebookOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseNotebook() => IsNotebookOpen = false;
+
     /// <summary>How big the full sheet is drawn.</summary>
     public SheetZoomViewModel SheetZoom { get; }
 
@@ -360,7 +386,23 @@ public sealed partial class ChatViewModel : ObservableObject
         var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
         var (withoutMusic, mood) = AmbienceBlock.Extract(withoutPictures);
-        var (narration, handouts) = HandoutBlock.Extract(withoutMusic);
+        var (withoutHandouts, handouts) = HandoutBlock.Extract(withoutMusic);
+        var (withoutNotes, notes) = Core.Notebook.NotebookBlock.Extract(withoutHandouts);
+        var (narration, rules) = RulesBlock.Extract(withoutNotes);
+        // Replayed replies only hide their notebook blocks: the files already hold them.
+        if (live && notes.Count > 0 && _notebookStore is { } store)
+        {
+            try
+            {
+                foreach (var note in notes)
+                    store.Apply(Campaign.Id, note);
+                Notebook.Refresh();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Entries.Add(new ChatEntry(ChatAuthor.System, $"No pude guardar el cuaderno de la campaña: {e.Message}"));
+            }
+        }
         if (mood is not null)
         {
             _mood = mood;
@@ -383,7 +425,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 sheet.Portrait = portrait;
         }
         if (narration.Length > 0 || images.Count > 0)
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault() });
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
         foreach (var extra in images.Skip(1))
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });

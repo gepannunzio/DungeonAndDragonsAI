@@ -26,11 +26,20 @@ public partial class SettingsView : UserControl
             return;
         var dialog = new OpenFileDialog
         {
-            Title = "Importar manuales de D&D 5.5e",
-            Filter = "Manuales (*.pdf;*.md;*.txt)|" + string.Join(";", ManualLibrary.Extensions.Select(x => "*" + x)),
+            Title = "Importar libros de D&D",
+            Filter = "Libros (*.pdf;*.md;*.txt)|" + string.Join(";", ManualLibrary.Extensions.Select(x => "*" + x)),
             Multiselect = true,
         };
         if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             manuals.ImportCommand.Execute(dialog.FileNames);
+    }
+
+    private void OnImportFolder(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel { Manuals: { } manuals } || !manuals.ImportFolderCommand.CanExecute(null))
+            return;
+        var dialog = new OpenFolderDialog { Title = "Importar todos los libros de una carpeta" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+            manuals.ImportFolderCommand.Execute(dialog.FolderName);
     }
 }

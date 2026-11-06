@@ -121,6 +121,13 @@ public static class SystemPromptBuilder
         sb.AppendLine();
         sb.AppendLine($"Write every reply to the player in {s.Language}, including NPC dialogue and rules explanations. Game terms may keep their usual English abbreviations (AC, HP, DC).");
         sb.AppendLine("Pace the story to the campaign length: plan an arc with a clear ending, and steer toward it as the campaign advances.");
+        if (s.Preferences.DescribeForDm() is { Length: > 0 } preferences)
+        {
+            sb.AppendLine();
+            sb.AppendLine(preferences);
+            sb.AppendLine();
+            sb.AppendLine("Follow these preferences in every session; the lines are never crossed.");
+        }
         return sb.ToString().TrimEnd();
     }
 

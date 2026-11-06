@@ -56,6 +56,12 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .entry.system .body { color: var(--muted); font-style: italic; }
 .entry.queued { opacity: .6; border-style: dashed; }
 .entry p { margin: 0 0 8px; } .entry p:last-child { margin: 0; }
+.entry details.rules { margin-top: 4px; font-size: 13px; }
+.entry details.rules summary { cursor: pointer; list-style: none; opacity: .45; width: max-content; font-size: 13px; }
+.entry details.rules summary::-webkit-details-marker { display: none; }
+.entry details.rules[open] summary, .entry details.rules summary:hover { opacity: 1; }
+.entry .rule { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+.entry .rule-name { font-weight: 600; } .entry .rule-why { margin: 2px 0; } .entry .rule-source { color: var(--muted); font-size: 12px; }
 .entry code { background: var(--raised); padding: 1px 4px; border-radius: 3px; }
 #ambience { padding: 6px 20px; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); }
 #ambience a { color: inherit; margin-left: 8px; }
@@ -516,6 +522,22 @@ h3.lab { margin: 14px 0 4px; }
     }, 60);
   }
 
+  // The rules a DM reply cites, folded behind a small book.
+  function rulesBox(rules) {
+    var box = el("details", "rules");
+    var summary = el("summary", null, "📖");
+    summary.title = "Reglas que usó el DM";
+    box.appendChild(summary);
+    rules.forEach(function (r) {
+      var item = el("div", "rule");
+      item.appendChild(el("div", "rule-name", r.rule));
+      if (r.why) item.appendChild(el("div", "rule-why", r.why));
+      item.appendChild(el("div", "rule-source", r.page ? r.source + ", " + r.page : r.source));
+      box.appendChild(item);
+    });
+    return box;
+  }
+
   function renderLog(v) {
     var log = $("log");
     var atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -524,6 +546,7 @@ h3.lab { margin: 14px 0 4px; }
       var box = el("div", "entry " + e.author);
       box.appendChild(el("div", "who", e.author === "dm" ? "DM" : e.author === "player" ? "Jugadores" : "Aviso"));
       box.appendChild(markup(e.text));
+      if (e.rules && e.rules.length) box.appendChild(rulesBox(e.rules));
       log.appendChild(box);
     });
     v.queued.forEach(function (q) {
