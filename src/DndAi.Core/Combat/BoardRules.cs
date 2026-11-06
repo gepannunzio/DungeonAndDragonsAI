@@ -16,6 +16,9 @@ public static class BoardRules
         "stunned", "unconscious", "incapacitated", "incapacitad",
     ];
 
+    /// <summary>Feet between two squares, 5 per square, diagonals like straight lines (the 5e grid rule).</summary>
+    public static int Distance(GridPos a, GridPos b) => Math.Max(Math.Abs(a.Col - b.Col), Math.Abs(a.Row - b.Row)) * 5;
+
     /// <summary>Its walking speed: the DM's, or 30 feet. 0 while a condition holds it in place.</summary>
     public static int SpeedOf(BoardToken token) =>
         token.Conditions.Any(c => Immobile.Any(i => c.Contains(i, StringComparison.OrdinalIgnoreCase))) ? 0 : token.Speed ?? DefaultSpeed;

@@ -655,6 +655,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateSheet(state.Character);
         UpdateRequests(view.RollRequests);
         SetHandouts(view.Sheet?.Handouts);
+        ShowPortrait(view.Sheet?.Portrait, view.Sheet?.PortraitVersion);
+        OnPropertyChanged(nameof(CanAttachImage));
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");
@@ -677,13 +679,16 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         if (character is null)
             Sheet = null;
         else if (Sheet is null || Sheet.Name != character.Name)
+        {
             Sheet = new CharacterSheetViewModel(character);
+            HookOwnPortrait(Sheet);
+        }
         else
             Sheet.Update(character);
     }
 
     /// <summary>A message, or just the rolls made since the last one.</summary>
-    private bool CanSend() => !IsEnded && !IsSending && IsPlaying && (Stage is null || Seat is not null) && (!string.IsNullOrWhiteSpace(Input) || HasPendingRolls);
+    private bool CanSend() => !IsEnded && !IsSending && IsPlaying && (Stage is null || Seat is not null) && (!string.IsNullOrWhiteSpace(Input) || HasPendingRolls || AttachedImage is not null);
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
@@ -693,10 +698,18 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         try
         {
             if (IsHumanDm && SelectedChannel is { Kind: RemoteChannelKind.Whisper, With: { } to })
+            {
+                if (_attachedKey is not null)
+                {
+                    Notice = "Las imágenes no van en los susurros: mandala a la mesa o al DM.";
+                    return;
+                }
                 await _lobby.WhisperAsync(_token, Input.Trim(), to, _stop.Token);
+            }
             else
-                await _lobby.SayAsync(_token, Input.Trim(), IsHumanDm && ToDm, _stop.Token);
+                await _lobby.SayAsync(_token, Input.Trim(), IsHumanDm && ToDm, _stop.Token, _attachedKey);
             Input = "";
+            DropImage();
         }
         catch (LobbyException ex)
         {

@@ -23,7 +23,7 @@
     <SolidColorBrush x:Key="HazardBrush" Color="#E5A89F" />
     <SolidColorBrush x:Key="PartyTokenBrush" Color="#4C7A5E" />
     <SolidColorBrush x:Key="EnemyTokenBrush" Color="#B0463A" />
-    <SolidColorBrush x:Key="NeutralTokenBrush" Color="#8A867E" />
+    <SolidColorBrush x:Key="NeutralTokenBrush" Color="#78746D" />
     <SolidColorBrush x:Key="TokenTextBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TokenStrokeBrush" Color="#1E1F21" />
     <SolidColorBrush x:Key="HitPointsBrush" Color="#4C7A5E" />

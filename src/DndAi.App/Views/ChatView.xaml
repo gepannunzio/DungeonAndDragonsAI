@@ -332,9 +332,9 @@
                           DisplayMemberPath="Name" VerticalAlignment="Center" ToolTip="Ver la hoja de otro personaje"
                           Visibility="{Binding IsAtOpenTable, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Right"
+                    <TextBlock Style="{StaticResource MutedText}" Foreground="{DynamicResource TextBrush}" FontSize="14" TextAlignment="Right"
                                Text="{Binding Dice.LastResult, TargetNullValue='Tocá cualquier número de la hoja para tirarlo.'}" />
-                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextAlignment="Right"
+                    <TextBlock Style="{StaticResource MutedText}" Foreground="{DynamicResource TextBrush}" FontSize="12" TextAlignment="Right" Opacity="0.85"
                                Text="La hoja la lleva el DM: contale en el chat lo que hacés y él la actualiza." />
                 </StackPanel>
             </DockPanel>

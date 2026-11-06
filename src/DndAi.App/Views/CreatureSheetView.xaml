@@ -193,7 +193,10 @@
                             <Button Style="{StaticResource SecondaryButton}" Padding="10,5" HorizontalContentAlignment="Left"
                                     Command="{Binding DataContext.AttackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                     ToolTip="Tirar para pegar (d20 + bonificador), contra el objetivo elegido si hay uno">
-                                <TextBlock><Run Text="⚔ " /><Run Text="{Binding HitLabel, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+                                <StackPanel>
+                                    <TextBlock><Run Text="⚔ " /><Run Text="{Binding HitLabel, Mode=OneWay}" FontWeight="SemiBold" /></TextBlock>
+                                    <TextBlock Text="{Binding ReachLabel}" FontSize="11" Opacity="0.75" Visibility="{Binding HasReach, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
                             </Button>
                         </DockPanel>
                     </DataTemplate>
@@ -205,13 +208,15 @@
                 <Button DockPanel.Dock="Right" Content="+ Ataque" Style="{StaticResource SecondaryButton}" Padding="10,3" FontSize="12" Command="{Binding AddAttackCommand}" />
                 <TextBlock Text="ATAQUES" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
             </DockPanel>
-            <TextBlock Text="Nombre, bonificador, daño (1d6+2) y tipo" Style="{StaticResource MutedText}" FontSize="11" Margin="0,0,0,4" />
+            <TextBlock Text="Nombre, bonificador, daño (1d6+2), tipo, alcance en pies (0 si es solo a distancia) y distancia (80/320, vacía si es cuerpo a cuerpo)" Style="{StaticResource MutedText}" FontSize="11" Margin="0,0,0,4" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding EditAttacks}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <DockPanel Margin="0,0,0,4">
                             <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource SecondaryButton}" Padding="7,2" Margin="4,0,0,0" ToolTip="Sacar este ataque"
                                     Command="{Binding DataContext.RemoveAttackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                            <TextBox DockPanel.Dock="Right" Text="{Binding Range, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" Width="62" Margin="4,0,0,0" MaxLength="9" ToolTip="Distancia en pies, como 80/320 (vacía si es cuerpo a cuerpo)" />
+                            <TextBox DockPanel.Dock="Right" Text="{Binding Reach}" Style="{StaticResource NumberBox}" Width="40" Margin="4,0,0,0" ToolTip="Alcance cuerpo a cuerpo en pies (0 si es solo a distancia)" />
                             <TextBox DockPanel.Dock="Right" Text="{Binding DamageType, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" Width="74" Margin="4,0,0,0" ToolTip="Tipo de daño" />
                             <TextBox DockPanel.Dock="Right" Text="{Binding Damage, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" Width="70" Margin="4,0,0,0" ToolTip="Daño, como 1d6+2" />
                             <TextBox DockPanel.Dock="Right" Text="{Binding Bonus}" Style="{StaticResource NumberBox}" Width="44" Margin="4,0,0,0" ToolTip="Bonificador para pegar" />

@@ -446,11 +446,26 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return view is null ? throw new LobbyException("Tu lugar en la mesa ya no existe.", gone: true) : new RemoteState(view, Host.CharacterOf(token));
     }
 
-    public Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default)
+    public Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default, string? image = null)
     {
         Check();
-        var result = Host.Say(token, text, toDm);
+        var result = Host.Say(token, text, toDm, image: image);
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
+    public Task<string?> UploadAsync(string token, string purpose, byte[] picture, CancellationToken cancellationToken = default)
+    {
+        Check();
+        // In pieces, as the room server carries them.
+        LobbyUpload? result = null;
+        for (var offset = 0; offset < picture.Length; offset += LobbyHost.UploadChunkBytes)
+        {
+            var piece = picture.AsSpan(offset, Math.Min(LobbyHost.UploadChunkBytes, picture.Length - offset)).ToArray();
+            result = Host.Upload(token, purpose, offset, picture.Length, Convert.ToBase64String(piece));
+            if (!result.Ok)
+                throw new LobbyException(result.Error!);
+        }
+        return Task.FromResult(result?.Key);
     }
 
     public Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, RollMode mode = RollMode.Normal,

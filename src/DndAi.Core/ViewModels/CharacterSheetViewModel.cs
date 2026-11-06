@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Characters;
 using DndAi.Core.Dice;
 
@@ -60,6 +61,48 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
     private ChatImageViewModel? _portrait;
 
     public bool HasPortrait => Portrait is not null;
+
+    /// <summary>
+    /// Keeps a picture from this PC (its path) as the character's portrait, and returns why not; null when this app may not
+    /// change it (another player's character, or no campaign folder).
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChooseOwnPortrait))]
+    [NotifyCanExecuteChangedFor(nameof(UseOwnPortraitCommand))]
+    private Func<string, Task<string?>>? _ownPortraitChooser;
+
+    public bool CanChooseOwnPortrait => OwnPortraitChooser is not null;
+
+    /// <summary>"Subiendo la imagen…", or why it could not be used.</summary>
+    [ObservableProperty]
+    private string? _portraitStatus;
+
+    private bool _choosingPortrait;
+
+    private bool CanUseOwnPortrait() => OwnPortraitChooser is not null && !_choosingPortrait;
+
+    [RelayCommand(CanExecute = nameof(CanUseOwnPortrait))]
+    private async Task UseOwnPortraitAsync(string? path)
+    {
+        if (OwnPortraitChooser is not { } choose || string.IsNullOrWhiteSpace(path))
+            return;
+        _choosingPortrait = true;
+        UseOwnPortraitCommand.NotifyCanExecuteChanged();
+        PortraitStatus = "Guardando la imagen…";
+        try
+        {
+            PortraitStatus = await choose(path);
+        }
+        catch (Images.ImageImportException ex)
+        {
+            PortraitStatus = ex.Message;
+        }
+        finally
+        {
+            _choosingPortrait = false;
+            UseOwnPortraitCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     /// <summary>What the DM gave this character to read (letters, inscriptions), oldest first, shown in the story tab.</summary>
     public ObservableCollection<Handout> Handouts { get; } = [];

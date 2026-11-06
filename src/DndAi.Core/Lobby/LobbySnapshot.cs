@@ -193,7 +193,9 @@ public sealed record LobbySheet(
     string Backstory,
     IReadOnlyList<string>? Spells = null,
     IReadOnlyList<Handout>? Handouts = null,
-    IReadOnlyList<string>? MagicItems = null)
+    IReadOnlyList<string>? MagicItems = null,
+    string? Portrait = null,
+    long? PortraitVersion = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -206,7 +208,24 @@ public sealed record LobbySheet(
         s.Attacks.Select(a => new LobbyAttack(a.Name, a.Notes, Roll(a.Hit), Roll(a.Damage), a.DamageText)).ToList(),
         s.Equipment, s.Coins, s.Features, s.PersonalityTraits, s.Ideals, s.Bonds, s.Flaws, s.Backstory, s.Spells,
         s.Handouts.Count > 0 ? s.Handouts.ToList() : null,
-        s.HasMagicItems ? s.MagicItems.Select(i => i.Text).ToList() : null);
+        s.HasMagicItems ? s.MagicItems.Select(i => i.Text).ToList() : null,
+        // The portrait's file, when it is drawn or brought, for the joined player's app to fetch.
+        PortraitFile(s), PortraitFile(s) is null ? null : Version(s.Portrait!.ImagePath!));
+
+    private static string? PortraitFile(CharacterSheetViewModel s) =>
+        s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;
+
+    private static long? Version(string path)
+    {
+        try
+        {
+            return System.IO.File.GetLastWriteTimeUtc(path).Ticks;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private static LobbyRoll Roll(SheetRoll r) =>
         new(r.Name, r.Label, r.Expression.ToString(), r.ModifierText, r.Proficient, r.Detail);

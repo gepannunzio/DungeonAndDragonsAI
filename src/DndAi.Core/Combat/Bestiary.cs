@@ -68,9 +68,51 @@ public sealed record MonsterSkill(string Name, int Bonus)
 /// <summary>An entry of a stat block: a trait or an action ("Acciones", "Nimble Escape", what it does).</summary>
 public sealed record MonsterTrait(string Section, string Name, string Text);
 
-/// <summary>An attack in a stat block: "Scimitar", +4 to hit, 1d6+2 slashing.</summary>
-public sealed record MonsterAttack(string Name, int Bonus, string? Damage, string DamageType)
+/// <summary>An attack in a stat block: "Scimitar", +4 to hit, 1d6+2 slashing, reach 5 ft. or range 80/320 ft.</summary>
+/// <param name="Reach">Melee reach in feet, or null for an attack that is only ranged.</param>
+/// <param name="Range">Ranged distance as the block says it ("80/320", "60"), or null for a melee-only attack.</param>
+public sealed record MonsterAttack(string Name, int Bonus, string? Damage, string DamageType, int? Reach = null, string? Range = null)
 {
+    /// <summary>"alcance 10 pies", "distancia 80/320 pies" or both; empty when the block says neither.</summary>
+    [JsonIgnore]
+    public string ReachLabel => string.Join(" o ", new[]
+    {
+        Reach is { } r ? $"alcance {r} pies" : null,
+        Range is { Length: > 0 } g ? $"distancia {g} pies" : null,
+    }.Where(x => x is not null));
+
+    [JsonIgnore]
+    public bool HasReach => ReachLabel.Length > 0;
+
+    /// <summary>The farthest it reaches in feet: the melee reach, or the long range; null when unknown.</summary>
+    [JsonIgnore]
+    public int? MaxFeet => Math.Max(Reach ?? 0, LongRange ?? 0) is > 0 and var feet ? feet : null;
+
+    /// <summary>The normal range in feet (the first number of "80/320").</summary>
+    [JsonIgnore]
+    public int? NormalRange => Range is { } g && int.TryParse(g.Split('/')[0], out var n) ? n : null;
+
+    /// <summary>The long range in feet (the last number of "80/320").</summary>
+    [JsonIgnore]
+    public int? LongRange => Range is { } g && int.TryParse(g.Split('/')[^1], out var n) ? n : null;
+
+    /// <summary>
+    /// Why an attack at a target this many feet away has a problem: out of reach, out of range, or at disadvantage past the
+    /// normal range; null when it is fine or the block says nothing.
+    /// </summary>
+    public string? DistanceProblem(int feet)
+    {
+        if (Reach is null && Range is null)
+            return null;
+        if (Reach is { } reach && feet <= reach)
+            return null;
+        if (NormalRange is { } normal && feet <= normal)
+            return null;
+        if (LongRange is { } far && feet <= far)
+            return $"a {feet} pies: más allá de su distancia normal, con desventaja";
+        return Range is null ? $"a {feet} pies: fuera de su alcance ({Reach} pies)" : $"a {feet} pies: fuera de su distancia ({Range} pies)";
+    }
+
     /// <summary>"Scimitar: +4 · 1d6+2 slashing".</summary>
     [JsonIgnore]
     public string Label => $"{Name}: {(Bonus >= 0 ? "+" : "")}{Bonus}" + (Damage is null ? "" : $" · {Damage} {DamageType}".TrimEnd());
@@ -169,13 +211,26 @@ public static partial class Bestiary
     [GeneratedRegex(@"\((?<dice>\d+d\d+(?:\s*[+\-−]\s*\d+)?)\)\s*(?<type>[A-Za-z]+)?\s*damage")]
     private static partial Regex DamageDice();
 
+    [GeneratedRegex(@"\breach\s+(?<feet>\d+)\s*ft", RegexOptions.IgnoreCase)]
+    private static partial Regex ReachFeet();
+
+    [GeneratedRegex(@"\brange\s+(?<range>\d+(?:\s*/\s*\d+)?)\s*ft", RegexOptions.IgnoreCase)]
+    private static partial Regex RangeFeet();
+
     /// <summary>The attacks of a block, with their first damage roll.</summary>
     public static IReadOnlyList<MonsterAttack> AttacksIn(string block) => AttackLine().Matches(block).Select(m =>
     {
-        var damage = DamageDice().Match(m.Groups["rest"].Value);
+        var rest = m.Groups["rest"].Value;
+        var damage = DamageDice().Match(rest);
+        // The reach or range comes before "Hit:"; a later "range" is the attack's effect, not where it reaches.
+        var before = rest.Split("Hit:")[0];
+        var reach = ReachFeet().Match(before);
+        var range = RangeFeet().Match(before);
         return new MonsterAttack(m.Groups["name"].Value.Trim(), Signed(m.Groups["bonus"].Value),
             damage.Success ? damage.Groups["dice"].Value.Replace(" ", "").Replace('−', '-') : null,
-            damage.Groups["type"].Value.ToLowerInvariant());
+            damage.Groups["type"].Value.ToLowerInvariant(),
+            reach.Success ? int.Parse(reach.Groups["feet"].Value) : null,
+            range.Success ? range.Groups["range"].Value.Replace(" ", "") : null);
     }).ToList();
 
     [GeneratedRegex(@"^\|?[\s\-|:]+\|?$")]

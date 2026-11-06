@@ -26,6 +26,10 @@ public sealed partial class ChatImageViewModel : ObservableObject
     public static ChatImageViewModel ForFile(string path, string caption) =>
         new(new ImageRequest(ImageKind.Scene, "", caption.Length > 60 ? caption[..60] : caption), path, false, _ => Task.CompletedTask);
 
+    /// <summary>A character's own portrait, a picture the player brought: shown, and used to draw that character in scenes.</summary>
+    public static ChatImageViewModel OwnPortrait(string path, string name) =>
+        new(new ImageRequest(ImageKind.Portrait, "", name.Length > 60 ? name[..60] : name) { Name = name }, path, false, _ => Task.CompletedTask);
+
     /// <summary>The picture has arrived on this PC: show it.</summary>
     public void Refresh() => ImagePath = File.Exists(Path) ? Path : null;
 
@@ -108,9 +112,82 @@ public sealed class ImageStudio
         return image;
     }
 
-    /// <summary>The portrait of a character, by full name or first name ("Bram" for "Bram Hierro"), or null.</summary>
+    /// <summary>The picture the player brought for this character (exact name), or null.</summary>
+    public ChatImageViewModel? OwnPortraitOf(string name) =>
+        name.Trim().Length > 0 && Core.Images.ImageFiles.FindOwnPortrait(_folder, name) is { } path ? ChatImageViewModel.OwnPortrait(path, name.Trim()) : null;
+
+    /// <summary>Keeps a picture the player brought as this character's portrait; it wins over the DM's from now on.</summary>
+    public ChatImageViewModel SetOwnPortrait(string name, byte[] bytes)
+    {
+        Core.Images.ImageFiles.SaveOwnPortrait(_folder, name, bytes);
+        return OwnPortraitOf(name)!;
+    }
+
+    private readonly Dictionary<string, DateTime> _ownShown = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Keeps a joined player's own portrait for their character, called from the room's thread; returns why not, or null.
+    /// The sheets show it on the next <see cref="ShowOwnPortraits"/>.
+    /// </summary>
+    public string? SaveOwnPortraitFor(IEnumerable<string> party, string seat, byte[] bytes)
+    {
+        if (!party.Any(n => string.Equals(n, seat, StringComparison.OrdinalIgnoreCase)))
+            return "No encuentro ese personaje en la campaña.";
+        try
+        {
+            Core.Images.ImageFiles.SaveOwnPortrait(_folder, seat, bytes);
+            return null;
+        }
+        catch (Core.Images.ImageImportException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Puts each character's own portrait on their sheet when it is new or was replaced since the last look. True when one
+    /// changed, so the table shows it to the players.
+    /// </summary>
+    public bool ShowOwnPortraits(IEnumerable<CharacterSheetViewModel> sheets)
+    {
+        var changed = false;
+        foreach (var sheet in sheets)
+        {
+            if (OwnPortraitOf(sheet.Character.Name) is not { } own)
+                continue;
+            DateTime written;
+            try
+            {
+                written = File.GetLastWriteTimeUtc(own.Path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+            if (sheet.Portrait?.Path == own.Path && _ownShown.TryGetValue(sheet.Character.Name, out var seen) && seen == written)
+                continue;
+            _ownShown[sheet.Character.Name] = written;
+            sheet.Portrait = own;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>Keeps a picture someone brought for the chat; returns it to show.</summary>
+    public ChatImageViewModel SaveUpload(byte[] bytes, string caption)
+    {
+        var file = Core.Images.ImageFiles.SaveUpload(_folder, bytes);
+        return ChatImageViewModel.ForFile(System.IO.Path.Combine(_folder, file), caption);
+    }
+
+    /// <summary>
+    /// The portrait of a character, by full name or first name ("Bram" for "Bram Hierro"), or null. A picture the player
+    /// brought comes first.
+    /// </summary>
     public ChatImageViewModel? PortraitOf(string name)
     {
+        if (OwnPortraitOf(name) is { } own)
+            return own;
         var wanted = Weapons.Normalize(name.Trim());
         if (wanted.Length == 0)
             return null;

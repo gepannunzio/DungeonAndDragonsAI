@@ -57,7 +57,8 @@ public static class LobbyRpc
                 "info" => Result(id, host.Info()),
                 "join" => Join(id, host.Join(body.Name, body.Code, body.Seat)),
                 "state" => await StateAsync(id, host, body, cancellationToken),
-                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false, body.Whisper)),
+                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false, body.Whisper, body.Image)),
+                "upload" => Uploaded(id, host.Upload(body.Token, body.Purpose, body.Offset ?? 0, body.Total ?? 0, body.Data)),
                 "image" => Image(id, host.ImageChunk(body.Token, body.Text, body.Offset ?? 0)),
                 "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal, body.Private ?? false, body.RequestId)),
                 "leave" => Leave(id, host, body.Token),
@@ -95,6 +96,9 @@ public static class LobbyRpc
 
     private static string Image(int id, LobbyImageChunk? chunk) =>
         chunk is not null ? Result(id, chunk) : Error(id, "Esa imagen ya no está en la PC del DM.");
+
+    private static string Uploaded(int id, LobbyUpload result) =>
+        result.Ok ? Result(id, new UploadAnswer(result.Key)) : Error(id, result.Error, gone: result.Error == GoneError);
 
     private static string Gear(int id, LobbyGear result) =>
         result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
@@ -154,7 +158,13 @@ public static class LobbyRpc
         AssistantTopic? Topic = null,
         LevelUpChoice? LevelUp = null,
         string? Whisper = null,
-        int? Offset = null);
+        int? Offset = null,
+        string? Image = null,
+        string? Purpose = null,
+        int? Total = null,
+        string? Data = null);
+
+    private sealed record UploadAnswer(string? Key);
 
     private sealed record AnswerText(string Answer);
 
@@ -180,7 +190,14 @@ public interface IRemoteLobby : IAsyncDisposable
     Task<RemoteState> StateAsync(string token, long? since, CancellationToken cancellationToken = default);
 
     /// <param name="toDm">At a table a person runs: only the DM reads it.</param>
-    Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default);
+    /// <param name="image">A picture this player brought with <see cref="UploadAsync"/>, to go with the line.</param>
+    Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default, string? image = null);
+
+    /// <summary>
+    /// Brings a picture from this PC to the host in pieces: "portrait" for this player's character, or "chat" to send in a
+    /// line (returns its name for <see cref="SayAsync"/>).
+    /// </summary>
+    Task<string?> UploadAsync(string token, string purpose, byte[] picture, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The host rolls; everyone at the table sees it, and it goes to the DM with this player's next message. At a table a person
@@ -261,12 +278,29 @@ public sealed class RelayRemoteLobby : IRemoteLobby
         return Read<RemoteState>(await _client.CallAsync(request, LobbyRpc.PollTimeout + CallTimeout, cancellationToken));
     }
 
-    public async Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default)
+    public async Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default, string? image = null)
     {
         var request = new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text };
         if (toDm)
             request["private"] = true;
+        if (image is not null)
+            request["image"] = image;
         await _client.CallAsync(request, CallTimeout, cancellationToken);
+    }
+
+    public async Task<string?> UploadAsync(string token, string purpose, byte[] picture, CancellationToken cancellationToken = default)
+    {
+        JsonNode? result = null;
+        for (var offset = 0; offset < picture.Length; offset += LobbyHost.UploadChunkBytes)
+        {
+            var piece = Convert.ToBase64String(picture, offset, Math.Min(LobbyHost.UploadChunkBytes, picture.Length - offset));
+            result = await _client.CallAsync(new JsonObject
+            {
+                ["op"] = "upload", ["token"] = token, ["purpose"] = purpose, ["offset"] = offset, ["total"] = picture.Length,
+                ["data"] = piece,
+            }, CallTimeout, cancellationToken);
+        }
+        return result?["key"]?.GetValue<string>();
     }
 
     public async Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,

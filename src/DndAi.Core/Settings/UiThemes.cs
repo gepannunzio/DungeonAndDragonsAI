@@ -21,7 +21,7 @@ public static class UiThemes
             ["#F7F6F3", "#FFFFFF", "#1E1F21", "#2F5D8A", "#4C7A5E"]),
         new("mazmorra", "Mazmorra", "Oscuro · frío",
             "Piedra, hierro y una antorcha roja. Para campañas de terror.",
-            ["#0F1114", "#171A1F", "#E2E4E8", "#C8402F", "#7FA3B8"]),
+            ["#0F1114", "#171A1F", "#E2E4E8", "#D9695C", "#7FA3B8"]),
         new("neon", "Neón arcano", "Oscuro · neón",
             "Violeta profundo con trazos que brillan en magenta y cian.",
             ["#0A0718", "#151036", "#F1EDFF", "#FF3EA5", "#2DE2E6"]),

@@ -14,6 +14,9 @@ public class RelaySetupTests
     private sealed class FakeCloudflare : HttpMessageHandler
     {
         public string? MigrationTag { get; init; }
+        /// <summary>The server was made already but the list does not say its migration: Cloudflare refuses a second one.</summary>
+        public bool RefusesMigration { get; init; }
+        public int Uploads { get; private set; }
         public string? Subdomain { get; set; } = "ana";
         public HttpStatusCode AccountsStatus { get; init; } = HttpStatusCode.OK;
         public List<string> Calls { get; } = [];
@@ -44,6 +47,12 @@ public class RelaySetupTests
                         else if (name == "worker.js" && part.Headers.ContentType!.MediaType == "application/javascript+module")
                             Script = await part.ReadAsStringAsync(cancellationToken);
                     }
+                    Uploads++;
+                    if (RefusesMigration && JsonNode.Parse(Metadata!)!["migrations"] is not null)
+                        return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                        {
+                            Content = new StringContent("""{"success":false,"errors":[{"code":10079,"message":"Cannot apply new-sqlite-class migration to class 'Room' that is already depended on by existing Durable Objects"}]}"""),
+                        };
                     return Ok(new JsonObject { ["id"] = "dndai-relay" });
                 case ("GET", "/accounts/acc1/workers/subdomain"):
                     return Subdomain is null
@@ -108,6 +117,18 @@ public class RelaySetupTests
     }
 
     [Fact]
+    public async Task A_server_made_before_is_updated_even_when_cloudflare_does_not_list_its_migration()
+    {
+        var cloudflare = new FakeCloudflare { RefusesMigration = true };
+
+        var url = await new CloudflareRelayDeployer(new HttpClient(cloudflare)).DeployAsync(Token);
+
+        Assert.Equal("https://dndai-relay.ana.workers.dev", url);
+        Assert.Equal(2, cloudflare.Uploads);
+        Assert.Null(JsonNode.Parse(cloudflare.Metadata!)!["migrations"]);
+    }
+
+    [Fact]
     public async Task A_new_account_without_a_workers_address_gets_one()
     {
         var cloudflare = new FakeCloudflare { Subdomain = null };
@@ -123,7 +144,10 @@ public class RelaySetupTests
     {
         var deployer = new CloudflareRelayDeployer(new HttpClient(new FakeCloudflare { AccountsStatus = HttpStatusCode.Forbidden }));
 
-        Assert.Contains("Edit Cloudflare Workers", (await Assert.ThrowsAsync<RelaySetupException>(() => deployer.DeployAsync(Token))).Message);
+        var refused = (await Assert.ThrowsAsync<RelaySetupException>(() => deployer.DeployAsync(Token))).Message;
+        Assert.Contains("Edit Cloudflare Workers", refused);
+        // What Cloudflare said goes with it, to know which permission is missing.
+        Assert.Contains("Authentication error", refused);
         Assert.Contains("no parece de Cloudflare", (await Assert.ThrowsAsync<RelaySetupException>(() => deployer.DeployAsync("corto"))).Message);
     }
 

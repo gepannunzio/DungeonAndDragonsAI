@@ -53,7 +53,16 @@ public sealed class CloudflareRelayDeployer(HttpClient http, string apiBase = Cl
         var migrated = existing?["migration_tag"]?.GetValue<string>() == MigrationTag;
 
         progress?.Report(existing is null ? "Subiendo el servidor de salas..." : "Actualizando el servidor de salas...");
-        await CallAsync(HttpMethod.Put, $"/accounts/{account}/workers/scripts/{ScriptName}", token, Upload(migrated), cancellationToken);
+        try
+        {
+            await CallAsync(HttpMethod.Put, $"/accounts/{account}/workers/scripts/{ScriptName}", token, Upload(migrated), cancellationToken);
+        }
+        catch (RelaySetupException ex) when (!migrated && ex.InnerException is CloudflareError error
+            && error.Message.Contains("migration", StringComparison.OrdinalIgnoreCase))
+        {
+            // The list did not say the server's Durable Object was made already, but Cloudflare did: upload it without the migration.
+            await CallAsync(HttpMethod.Put, $"/accounts/{account}/workers/scripts/{ScriptName}", token, Upload(true), cancellationToken);
+        }
 
         progress?.Report("Activando su dirección...");
         var subdomain = await AccountSubdomainAsync(account, token, cancellationToken);
@@ -144,7 +153,8 @@ public sealed class CloudflareRelayDeployer(HttpClient http, string apiBase = Cl
             throw new RelaySetupException(response.StatusCode switch
             {
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                    "Cloudflare no aceptó el token o le faltan permisos. Crealo con la plantilla «Edit Cloudflare Workers» y pegalo entero.",
+                    "Cloudflare no aceptó el token o le faltan permisos. Crealo con la plantilla «Edit Cloudflare Workers» y pegalo entero."
+                    + (error.Message.Length > 0 ? $" (Cloudflare dice: {error.Message})" : ""),
                 _ => $"Cloudflare respondió con un error: {error.Message}",
             }, error);
         }

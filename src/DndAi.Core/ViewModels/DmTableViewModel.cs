@@ -104,6 +104,20 @@ public sealed partial class DmTableViewModel : ObservableObject
         // The sheets as play left them: every change, level up and handout at the table, in order.
         foreach (var message in campaign.Table)
             Replay(message);
+        // The portraits the players brought; the DM can bring one for any character too.
+        _images.ShowOwnPortraits(Party);
+        if (!ReferenceEquals(_images, ImageStudio.None))
+        {
+            foreach (var sheet in Party)
+            {
+                sheet.OwnPortraitChooser = path =>
+                {
+                    sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, ImageFiles.Read(path));
+                    Publish();
+                    return Task.FromResult<string?>(null);
+                };
+            }
+        }
         SheetEditor = new SheetEditorViewModel(change => Task.FromResult(ApplySheet(change, LobbyHost.DmSpeaker)));
         SheetEditor.Edition = campaign.Settings.Edition;
         _selectedMember = Party.FirstOrDefault();
@@ -250,6 +264,23 @@ public sealed partial class DmTableViewModel : ObservableObject
 
     [RelayCommand]
     private void DropImage() => AttachedImage = null;
+
+    /// <summary>A picture from this PC (its path) to go with the DM's next message.</summary>
+    [RelayCommand]
+    private void AttachFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || ReferenceEquals(_images, ImageStudio.None))
+            return;
+        try
+        {
+            AttachedImage = _images.SaveUpload(ImageFiles.Read(path), System.IO.Path.GetFileNameWithoutExtension(path));
+            Status = null;
+        }
+        catch (ImageImportException ex)
+        {
+            Status = ex.Message;
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanSend))]
     private void Send()
@@ -933,6 +964,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             return;
         // The pictures the DM shares reach the joined players from this campaign's folder.
         _roomHost.ImageFolder = () => _images.Folder;
+        _roomHost.PortraitSaver = (seat, bytes) => _images.SaveOwnPortraitFor(Campaign.Party.Select(c => c.Name).ToList(), seat, bytes);
         // The DM plays no character: there is no seat to pick for the host.
         Lobby!.UseSeats([], null);
         var level = Party.Where(p => !p.IsCompanion).Select(p => p.Character.Level).DefaultIfEmpty(Campaign.Settings.StartingLevel).Max();
@@ -947,6 +979,9 @@ public sealed partial class DmTableViewModel : ObservableObject
         if (Lobby?.Host is { IsOpen: true } host && host != _roomHost)
             AttachRoom(null);
         TakeEvents();
+        // A player may have brought a portrait for their character.
+        if (_images.ShowOwnPortraits(Party))
+            Publish();
         RollFeed.Show(Table?.Rolls);
         OnPropertyChanged(nameof(Players));
         OnPropertyChanged(nameof(HasPlayers));
@@ -1032,6 +1067,8 @@ public sealed partial class DmTableViewModel : ObservableObject
             {
                 Lobby.UseSeats([], null);
                 room.DetachCampaign(this);
+                room.PortraitSaver = null;
+                room.ImageFolder = null;
             }
         }
         await _saving.WaitAsync();

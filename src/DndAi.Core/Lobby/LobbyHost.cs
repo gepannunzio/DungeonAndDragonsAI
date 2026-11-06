@@ -53,6 +53,9 @@ public sealed record LobbyGear(GearSuggestion? Gear, string? Error);
 /// <summary>Claude's answer to a player's question at a table a person runs, or why not.</summary>
 public sealed record LobbyAnswer(string? Answer, string? Error);
 
+/// <summary>A piece of a picture arrived (<see cref="Key"/> once the whole picture is kept), or why not.</summary>
+public sealed record LobbyUpload(bool Ok, string? Key, string? Error);
+
 /// <summary>
 /// A roll made at the table, shown to everyone as it happens. <see cref="Roller"/> is who rolled ("Lira (Ana)", or the host's
 /// character), set by the host and never by the one rolling. <see cref="Dice"/> are the faces as they fell; empty for a total
@@ -409,7 +412,8 @@ public sealed class LobbyHost
     /// at once: to everyone, or only to the DM when <paramref name="toDm"/>.
     /// </summary>
     /// <param name="whisperTo">At a table a person runs, another player's character to whisper to; the DM reads it too.</param>
-    public LobbyResult Say(string? token, string? text, bool toDm = false, string? whisperTo = null)
+    /// <param name="image">At a table a person runs, a picture this participant brought (<see cref="Upload"/>) to go with the line.</param>
+    public LobbyResult Say(string? token, string? text, bool toDm = false, string? whisperTo = null, string? image = null)
     {
         lock (_gate)
         {
@@ -419,8 +423,12 @@ public sealed class LobbyHost
                 return new(false, waiting);
             if (IsHumanDmLocked)
             {
-                if (SayToTable(participant, text, toDm, whisperTo) is { Ok: false } refused)
+                if (SayToTable(participant, text, toDm, whisperTo, image) is { Ok: false } refused)
                     return refused;
+            }
+            else if (image is not null)
+            {
+                return new(false, "Las imágenes en el chat se comparten en mesas con un DM humano.");
             }
             else if (QueueForDm(participant, text) is { Ok: false } refusedForDm)
             {
@@ -1027,8 +1035,10 @@ public sealed class LobbyHost
         : _participants.Where(p => p != participant && p.Seat is not null && !SameSeat(p.Seat, participant.Seat)).Select(p => p.Seat!)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    private LobbyResult SayToTable(Participant participant, string? text, bool toDm, string? whisperTo)
+    private LobbyResult SayToTable(Participant participant, string? text, bool toDm, string? whisperTo, string? image = null)
     {
+        if (image is not null && !participant.Uploads.Contains(image))
+            return new(false, "Esa imagen no la subiste vos en esta sesión.");
         string? to = null;
         if (whisperTo is not null)
         {
@@ -1037,20 +1047,22 @@ public sealed class LobbyHost
                 return new(false, $"{whisperTo} no está en la mesa ahora: no le podés susurrar.");
         }
         var clean = (text ?? "").Replace("\r\n", "\n").Trim();
-        if (clean.Length == 0)
+        if (clean.Length == 0 && image is null)
             return new(false, "El mensaje está vacío.");
         if (clean.Contains("🎲", StringComparison.Ordinal))
             return new(false, TypedRollError);
         if (clean.Length > MaxMessageLength)
             return new(false, $"El mensaje es demasiado largo (máximo {MaxMessageLength} caracteres).");
         // Claude reads the table later (rules help, the session's summary), so it passes the same guard.
-        if (PlayerInputGuard.Check(clean) is { Allowed: false } verdict)
+        if (clean.Length > 0 && PlayerInputGuard.Check(clean) is { Allowed: false } verdict)
             return new(false, verdict.Notice);
+        if (clean.Length == 0)
+            clean = "🖼";
         if (_events.Count(e => e.Speaker == Speaker(participant)) >= MaxWaitingLines)
             return new(false, "Esperá un momento: tus mensajes todavía no llegaron a la mesa.");
         _events.Add(to is not null
-            ? new TableMessage { Speaker = Speaker(participant), Text = clean, WhisperFrom = participant.Seat, WhisperTo = to }
-            : new TableMessage { Speaker = Speaker(participant), Text = clean, Channel = toDm ? participant.Seat : null });
+            ? new TableMessage { Speaker = Speaker(participant), Text = clean, WhisperFrom = participant.Seat, WhisperTo = to, Image = image }
+            : new TableMessage { Speaker = Speaker(participant), Text = clean, Channel = toDm ? participant.Seat : null, Image = image });
         Bump();
         return new(true);
     }
@@ -1254,7 +1266,7 @@ public sealed class LobbyHost
     public Func<string?>? ImageFolder { get; set; }
 
     /// <summary>A file name of a picture, as the DM's app saves them.</summary>
-    private static readonly Regex ImageKey = new(@"^[A-Za-z0-9_-]{1,80}\.png$", RegexOptions.Compiled);
+    private static readonly Regex ImageKey = Images.ImageFiles.FileName();
 
     /// <summary>The room server's frames take about 1 MB: pictures go in pieces under that, as base64.</summary>
     public const int ImageChunkBytes = 300_000;
@@ -1272,7 +1284,9 @@ public sealed class LobbyHost
                 return null;
             var seat = participant.Seat;
             var shared = _snapshot.Entries.Any(e => e.Image == key && e.IsSeenBy(seat))
-                || (seat is not null && _snapshot.Sheets.TryGetValue(seat, out var sheet) && sheet.Handouts?.Any(h => h.Image == key) == true);
+                || participant.Uploads.Contains(key)
+                || (seat is not null && _snapshot.Sheets.TryGetValue(seat, out var sheet)
+                    && (sheet.Handouts?.Any(h => h.Image == key) == true || sheet.Portrait == key));
             if (!shared)
                 return null;
             folder = ImageFolder?.Invoke();
@@ -1293,6 +1307,117 @@ public sealed class LobbyHost
         {
             return null;
         }
+    }
+
+    /// <summary>A picture goes up in pieces of this many bytes, so each request fits the room server's 32 KB as base64.</summary>
+    public const int UploadChunkBytes = 20_000;
+
+    /// <summary>The pictures a participant may bring for the chat in one session.</summary>
+    public const int MaxUploadsPerParticipant = 30;
+
+    /// <summary>
+    /// Keeps a participant's own portrait for a character (the seat's name and the picture), at the host; returns why not, or
+    /// null. Set by the open campaign; without it portraits cannot be brought.
+    /// </summary>
+    public Func<string, byte[], string?>? PortraitSaver { get; set; }
+
+    /// <summary>
+    /// A piece of a picture a participant brings from their PC: <paramref name="purpose"/> "portrait" (their character's
+    /// portrait) or "chat" (to send in a line at a table a person runs). Pieces come in order from <paramref name="offset"/> 0;
+    /// the last one checks the picture (PNG or JPEG, at most <see cref="Images.ImageFiles.MaxBytes"/>) and keeps it.
+    /// </summary>
+    public LobbyUpload Upload(string? token, string? purpose, int offset, int total, string? data)
+    {
+        Func<string, byte[], string?>? saver;
+        string? folder;
+        string seatName;
+        byte[] bytes;
+        Participant participant;
+        lock (_gate)
+        {
+            if (Find(token) is not { } found)
+                return new(false, null, GoneError);
+            participant = found;
+            if (NotPlaying(participant) is { } waiting)
+                return new(false, null, waiting);
+            if (purpose is not ("portrait" or "chat"))
+                return new(false, null, "La app de este jugador es de otra versión. Actualicen los dos a la misma.");
+            if (purpose == "chat" && !IsHumanDmLocked)
+                return new(false, null, "Las imágenes en el chat se comparten en mesas con un DM humano.");
+            if (purpose == "portrait" && participant.Seat is null)
+                return new(false, null, "Primero elegí tu personaje.");
+            if (purpose == "chat" && participant.Uploads.Count >= MaxUploadsPerParticipant)
+                return new(false, null, "Ya compartiste muchas imágenes en esta sesión.");
+            if (total <= 0 || total > Images.ImageFiles.MaxBytes)
+                return new(false, null, $"La imagen es muy grande (máximo {Images.ImageFiles.MaxBytes / 1_000_000} MB). Probá con una más chica.");
+            byte[] piece;
+            try
+            {
+                piece = Convert.FromBase64String(data ?? "");
+            }
+            catch (FormatException)
+            {
+                return new(false, null, "La imagen llegó mal. Probá de nuevo.");
+            }
+            if (piece.Length == 0 || piece.Length > UploadChunkBytes)
+                return new(false, null, "La imagen llegó mal. Probá de nuevo.");
+            if (offset == 0)
+            {
+                participant.Upload = new MemoryStream();
+                participant.UploadPurpose = purpose;
+                participant.UploadTotal = total;
+            }
+            if (participant.Upload is not { } upload || participant.UploadPurpose != purpose || participant.UploadTotal != total
+                || upload.Length != offset || upload.Length + piece.Length > total)
+            {
+                participant.Upload = null;
+                return new(false, null, "La imagen llegó mal. Probá de nuevo.");
+            }
+            upload.Write(piece);
+            if (upload.Length < total)
+                return new(true, null, null);
+            bytes = upload.ToArray();
+            participant.Upload = null;
+            saver = PortraitSaver;
+            folder = ImageFolder?.Invoke();
+            seatName = participant.Seat ?? "";
+        }
+        try
+        {
+            Images.ImageFiles.Check(bytes);
+        }
+        catch (Images.ImageImportException ex)
+        {
+            return new(false, null, ex.Message);
+        }
+        if (purpose == "portrait")
+        {
+            if (saver is null)
+                return new(false, null, "Esta mesa no guarda retratos.");
+            if (saver(seatName, bytes) is { } refused)
+                return new(false, null, refused);
+            lock (_gate)
+            {
+                _notes.Add($"{participant.Name} puso un retrato nuevo para {seatName}.");
+                Bump();
+            }
+            Changed?.Invoke();
+            return new(true, Images.ImageFiles.OwnPortraitStem(seatName), null);
+        }
+        if (folder is null)
+            return new(false, null, "Esta mesa no guarda imágenes.");
+        string key;
+        try
+        {
+            key = Images.ImageFiles.SaveUpload(folder, bytes);
+        }
+        catch (Images.ImageImportException ex)
+        {
+            return new(false, null, ex.Message);
+        }
+        lock (_gate)
+            participant.Uploads.Add(key);
+        return new(true, key, null);
     }
 
     /// <summary>
@@ -1529,5 +1654,15 @@ public sealed class LobbyHost
         public bool Asking { get; set; }
 
         public int Questions { get; set; }
+
+        /// <summary>A picture arriving in pieces, and what it is for.</summary>
+        public MemoryStream? Upload { get; set; }
+
+        public string? UploadPurpose { get; set; }
+
+        public int UploadTotal { get; set; }
+
+        /// <summary>The pictures this participant brought for the chat, which only they may send in a line.</summary>
+        public HashSet<string> Uploads { get; } = [];
     }
 }

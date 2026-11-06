@@ -21,9 +21,9 @@
     <SolidColorBrush x:Key="WaterBrush" Color="#2E4A5C" />
     <SolidColorBrush x:Key="DoorBrush" Color="#7A5530" />
     <SolidColorBrush x:Key="HazardBrush" Color="#6B2E26" />
-    <SolidColorBrush x:Key="PartyTokenBrush" Color="#3E8C7E" />
+    <SolidColorBrush x:Key="PartyTokenBrush" Color="#398174" />
     <SolidColorBrush x:Key="EnemyTokenBrush" Color="#C4513B" />
-    <SolidColorBrush x:Key="NeutralTokenBrush" Color="#807A70" />
+    <SolidColorBrush x:Key="NeutralTokenBrush" Color="#7B756B" />
     <SolidColorBrush x:Key="TokenTextBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="TokenStrokeBrush" Color="#120F0C" />
     <SolidColorBrush x:Key="HitPointsBrush" Color="#7FBF6A" />
