@@ -42,6 +42,8 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
     private readonly string _claudeWorkRoot;
     private readonly Func<string?, string?> _findClaude;
     private readonly Notebook.NotebookStore? _notebooks;
+    private readonly object _indexLock = new();
+    private readonly Dictionary<RulesEdition, (string Books, SrdIndex Index)> _indexes = [];
 
     public DungeonMasterFactory(
         ApiKeyProvider keys,
@@ -93,12 +95,8 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
     /// lookup_srd for the campaign: its edition's SRD, the player's books it reads (built each time, so books imported since the
     /// last time are found) and its notebook.
     /// </summary>
-    internal DmTools ToolsFor(Campaign campaign)
-    {
-        var books = Library.Read(campaign.Settings.Edition);
-        var index = books.Count == 0 && campaign.Settings.Edition == RulesEdition.Classic2014 ? _srd2014 : new SrdIndex(_content.ChaptersFor(campaign.Settings.Edition), books);
-        return new DmTools(index, _notebooks is { } notebooks ? section => notebooks.Lookup(campaign.Id, section) : null);
-    }
+    internal DmTools ToolsFor(Campaign campaign) =>
+        new(RulesIndex(campaign.Settings.Edition), _notebooks is { } notebooks ? section => notebooks.Lookup(campaign.Id, section) : null);
 
     public GeneratorAvailability CreateGenerator()
     {
@@ -117,18 +115,33 @@ public sealed class DungeonMasterFactory : IDungeonMasterFactory, ICharacterGene
             : new GeneratorAvailability(new ApiCharacterGenerator(new AnthropicDmModelClient(key, settings.Model)), null);
     }
 
-    /// <summary>The rules for an edition; the 2024 one with the player's books, read again so books imported since show up.</summary>
+    /// <summary>
+    /// The rules for an edition with the player's books it reads. A big library takes a while to index, so the index is kept
+    /// until a book is added, removed or classified again (checked from the file list, which is cheap).
+    /// </summary>
     private SrdIndex RulesIndex(RulesEdition edition)
     {
-        var books = Library.Read(edition);
-        return books.Count == 0 && edition == RulesEdition.Classic2014 ? _srd2014 : new SrdIndex(_content.ChaptersFor(edition), books);
+        var books = Library.List().Where(m => m.IsFor(edition)).ToList();
+        if (books.Count == 0 && edition == RulesEdition.Classic2014)
+            return _srd2014;
+        var key = string.Join("\n", books.Select(b => $"{b.FileName}|{b.Bytes}|{b.Kind}|{b.Edition}"));
+        lock (_indexLock)
+        {
+            if (_indexes.TryGetValue(edition, out var cached) && cached.Books == key)
+                return cached.Index;
+        }
+        var names = books.Select(b => b.FileName).ToHashSet();
+        var index = new SrdIndex(_content.ChaptersFor(edition), Library.Read(edition, m => names.Contains(m.FileName)));
+        lock (_indexLock)
+            _indexes[edition] = (key, index);
+        return index;
     }
 
     /// <summary>The player's books other than rules, for ideas; null when there are none.</summary>
     private SrdIndex? IdeasIndex(RulesEdition edition)
     {
-        var books = Library.Read(edition, m => m.Kind != BookKind.Rules);
-        return books.Count == 0 ? null : new SrdIndex([], books);
+        var ideas = Library.List().Where(m => m.IsFor(edition) && m.Kind != BookKind.Rules).Select(m => m.FileName).ToHashSet();
+        return ideas.Count == 0 ? null : RulesIndex(edition).Where(s => s.FromBook && ideas.Contains(s.Chapter));
     }
 
     public AssistantAvailability CreateAssistant()

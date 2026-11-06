@@ -23,6 +23,11 @@ public sealed class SrdIndex
             _sections.AddRange(books.SelectMany(b => Parse(b.Key, b.Value)).Select(s => s with { FromBook = true }));
     }
 
+    private SrdIndex(List<SrdSection> sections) => _sections = sections;
+
+    /// <summary>A smaller index over some of these sections, sharing their text (the books but the rules, for ideas).</summary>
+    public SrdIndex Where(Func<SrdSection, bool> keep) => new(_sections.Where(keep).ToList());
+
     public IReadOnlyList<SrdSection> Sections => _sections;
 
     public IReadOnlyList<SrdSection> Search(string query, int maxResults = 3)

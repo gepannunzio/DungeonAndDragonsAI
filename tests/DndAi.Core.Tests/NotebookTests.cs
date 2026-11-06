@@ -310,6 +310,28 @@ public sealed class NotebookTests : IDisposable
         Assert.Equal(0, await library.InstallBundledAsync(Path.Combine(_root, "nada")));
     }
 
+    [Fact]
+    public async Task A_changed_bundle_index_reclassifies_books_installed_before_but_keeps_the_players_own_choices()
+    {
+        var bundle = Directory.CreateDirectory(Path.Combine(_root, "app", ManualLibrary.BundleFolderName)).FullName;
+        foreach (var name in new[] { "Guia de Xanathar Para Todo", "Tomo de las Bestias" })
+            File.WriteAllText(Path.Combine(bundle, name + ".txt"), string.Join(" ", Enumerable.Repeat("Texto del libro para el DM.", 40)));
+        var library = Library();
+        await library.InstallBundledAsync(bundle);
+        library.Classify("Tomo de las Bestias.md", BookKind.Other, BookEdition.Any);
+
+        File.WriteAllText(Path.Combine(bundle, ManualLibrary.IndexFile),
+            """{"Guia de Xanathar Para Todo.md":{"Kind":"Rules","Edition":"Classic2014"}}""");
+        await library.InstallBundledAsync(bundle);
+        Assert.Equal(BookEdition.Classic2014, library.List().Single(b => b.Title == "Guia de Xanathar Para Todo").Edition);
+        Assert.Equal(BookKind.Other, library.List().Single(b => b.Title == "Tomo de las Bestias").Kind);
+
+        // Applied once: the player's later change stays.
+        library.Classify("Guia de Xanathar Para Todo.md", BookKind.Rules, BookEdition.Any);
+        await library.InstallBundledAsync(bundle);
+        Assert.Equal(BookEdition.Any, library.List().Single(b => b.Title == "Guia de Xanathar Para Todo").Edition);
+    }
+
     private static byte[] EmptyPdf()
     {
         var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();

@@ -185,6 +185,9 @@ public sealed class ManualLibrary
     /// <summary>The bundled books already installed once (a book the player removes later does not come back).</summary>
     public const string InstalledFile = "instalados.txt";
 
+    /// <summary>The bundle's kinds and editions as last applied, so a changed one reaches books installed before.</summary>
+    public const string AppliedBundleIndexFile = "biblioteca-paquete.json";
+
     /// <summary>
     /// Installs the books that came with the app: every PDF, .md and .txt in <paramref name="bundleFolder"/> and its subfolders
     /// (already converted books, or a downloaded Drive folder dropped there) that was not installed before. A
@@ -229,7 +232,44 @@ public sealed class ManualLibrary
             installed.Add(key);
             SaveInstalled(installed);
         }
+        ApplyChangedEntries(bundleIndex);
         return added;
+    }
+
+    /// <summary>
+    /// Gives the books already in the library the kind and edition the bundle's index now says, for every entry that is new or
+    /// changed since the last start; what the player chose in Configuración stays until the bundle changes that same book.
+    /// </summary>
+    private void ApplyChangedEntries(Dictionary<string, BookEntry> bundleIndex)
+    {
+        if (bundleIndex.Count == 0)
+            return;
+        try
+        {
+            var appliedPath = Path.Combine(Directory, AppliedBundleIndexFile);
+            var applied = File.Exists(appliedPath)
+                ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, BookEntry>>(File.ReadAllText(appliedPath), IndexJson) ?? []
+                : [];
+            var index = LoadIndex();
+            var changed = false;
+            foreach (var (fileName, entry) in bundleIndex)
+            {
+                if (applied.TryGetValue(fileName, out var before) && before == entry)
+                    continue;
+                if (File.Exists(Path.Combine(Directory, fileName)) && (!index.TryGetValue(fileName, out var current) || current != entry))
+                {
+                    index[fileName] = entry;
+                    changed = true;
+                }
+            }
+            if (changed)
+                SaveIndex(index);
+            System.IO.Directory.CreateDirectory(Directory);
+            File.WriteAllText(appliedPath, System.Text.Json.JsonSerializer.Serialize(bundleIndex, IndexJson));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+        }
     }
 
     private HashSet<string> LoadInstalled()
