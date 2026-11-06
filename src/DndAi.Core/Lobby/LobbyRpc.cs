@@ -57,7 +57,8 @@ public static class LobbyRpc
                 "info" => Result(id, host.Info()),
                 "join" => Join(id, host.Join(body.Name, body.Code, body.Seat)),
                 "state" => await StateAsync(id, host, body, cancellationToken),
-                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false, body.Whisper)),
+                "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false, body.Whisper, body.Image)),
+                "upload" => Uploaded(id, host.Upload(body.Token, body.Purpose, body.Offset ?? 0, body.Total ?? 0, body.Data)),
                 "image" => Image(id, host.ImageChunk(body.Token, body.Text, body.Offset ?? 0)),
                 "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal, body.Private ?? false, body.RequestId)),
                 "leave" => Leave(id, host, body.Token),
@@ -69,6 +70,7 @@ public static class LobbyRpc
                 "levelup" => Line(id, host.RequestLevelUp(body.Token, body.LevelUp)),
                 "ask" => Answered(id, await host.AskAsync(body.Token, body.Topic ?? AssistantTopic.Rules, body.Text, cancellationToken)),
                 "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
+                "dm" => DmAnswer(id, await host.DmCommandAsync(body.Token, body.Dm, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
         }
@@ -96,8 +98,14 @@ public static class LobbyRpc
     private static string Image(int id, LobbyImageChunk? chunk) =>
         chunk is not null ? Result(id, chunk) : Error(id, "Esa imagen ya no está en la PC del DM.");
 
+    private static string Uploaded(int id, LobbyUpload result) =>
+        result.Ok ? Result(id, new UploadAnswer(result.Key)) : Error(id, result.Error, gone: result.Error == GoneError);
+
     private static string Gear(int id, LobbyGear result) =>
         result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string DmAnswer(int id, LobbyDmResult result) =>
+        result.Error is { } error ? Error(id, error, gone: error == GoneError) : Result(id, result);
 
     private static string Leave(int id, LobbyHost host, string? token)
     {
@@ -154,7 +162,14 @@ public static class LobbyRpc
         AssistantTopic? Topic = null,
         LevelUpChoice? LevelUp = null,
         string? Whisper = null,
-        int? Offset = null);
+        int? Offset = null,
+        string? Image = null,
+        string? Purpose = null,
+        int? Total = null,
+        string? Data = null,
+        LobbyDmCommand? Dm = null);
+
+    private sealed record UploadAnswer(string? Key);
 
     private sealed record AnswerText(string Answer);
 
@@ -180,7 +195,14 @@ public interface IRemoteLobby : IAsyncDisposable
     Task<RemoteState> StateAsync(string token, long? since, CancellationToken cancellationToken = default);
 
     /// <param name="toDm">At a table a person runs: only the DM reads it.</param>
-    Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default);
+    /// <param name="image">A picture this player brought with <see cref="UploadAsync"/>, to go with the line.</param>
+    Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default, string? image = null);
+
+    /// <summary>
+    /// Brings a picture from this PC to the host in pieces: "portrait" for this player's character, or "chat" to send in a
+    /// line (returns its name for <see cref="SayAsync"/>).
+    /// </summary>
+    Task<string?> UploadAsync(string token, string purpose, byte[] picture, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The host rolls; everyone at the table sees it, and it goes to the DM with this player's next message. At a table a person
@@ -220,6 +242,58 @@ public interface IRemoteLobby : IAsyncDisposable
 
     /// <summary>In a room, has Claude suggest equipment and spells on the host's PC for the character this player is making.</summary>
     Task<GearSuggestion> SuggestGearAsync(string token, string concept, Character draft, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// For the player the host made DM: does something on the host's app, which keeps the campaign (a line, a roll, an
+    /// approval, the notebook, a question to Claude). Throws with the host's reason when it could not.
+    /// </summary>
+    Task<LobbyDmResult> DmAsync(string token, LobbyDmCommand command, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Where a player's app sends its requests: the room server, or the host's own table on the same PC.</summary>
+internal interface IRpcChannel : IAsyncDisposable
+{
+    event Action? Closed;
+
+    /// <summary>Sends a request and returns its "result", or throws a <see cref="LobbyException"/> with its "error".</summary>
+    Task<JsonNode?> CallAsync(JsonObject request, TimeSpan timeout, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// The host's own app playing at the host's table, while someone else runs the game: the same requests as a joined
+/// player's, answered by <see cref="LobbyRpc"/> right here, so the host gets exactly what any player gets.
+/// </summary>
+internal sealed class LocalRpcChannel(LobbyHost host) : IRpcChannel
+{
+    private int _nextId;
+
+    public event Action? Closed
+    {
+        add { }
+        remove { }
+    }
+
+    public async Task<JsonNode?> CallAsync(JsonObject request, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        request["id"] = Interlocked.Increment(ref _nextId);
+        string? answer;
+        try
+        {
+            answer = await LobbyRpc.HandleAsync(host, request.ToJsonString(), cancellationToken).WaitAsync(timeout, cancellationToken);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new LobbyException("La mesa no responde.", ex);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (answer is null || JsonNode.Parse(answer) is not JsonObject reply)
+            throw new LobbyException("La mesa no responde.");
+        if (reply["error"]?.ToString() is { } error)
+            throw new LobbyException(error, gone: reply["gone"]?.GetValue<bool>() == true);
+        return reply["result"];
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
 /// <summary>Connects to the table an invite points to.</summary>
@@ -230,9 +304,9 @@ public sealed class RelayRemoteLobby : IRemoteLobby
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(15);
 
-    private readonly RelayClient _client;
+    private readonly IRpcChannel _client;
 
-    private RelayRemoteLobby(RelayClient client)
+    private RelayRemoteLobby(IRpcChannel client)
     {
         _client = client;
         _client.Closed += () => Closed?.Invoke();
@@ -242,6 +316,18 @@ public sealed class RelayRemoteLobby : IRemoteLobby
 
     public static async Task<IRemoteLobby> ConnectAsync(string relay, string code, RelayConnector? connect = null, CancellationToken cancellationToken = default) =>
         new RelayRemoteLobby(await RelayClient.ConnectAsync(relay, code, connect, cancellationToken));
+
+    /// <summary>The host's own table, for the host to play at it from their app while someone else runs the game.</summary>
+    public static IRemoteLobby Local(LobbyHost host) => new RelayRemoteLobby(new LocalRpcChannel(host));
+
+    public async Task<LobbyDmResult> DmAsync(string token, LobbyDmCommand command, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject { ["op"] = "dm", ["token"] = token, ["dm"] = JsonSerializer.SerializeToNode(command, LobbyRpc.Json) };
+        if (request.ToJsonString().Length > LobbyRpc.MaxRequestChars)
+            throw new LobbyException("Es demasiado texto para mandarlo de una vez. Acortalo.");
+        var wait = command.Action == "assist" ? LobbyRpc.GenerateTimeout : CallTimeout;
+        return Read<LobbyDmResult>(await _client.CallAsync(request, wait, cancellationToken));
+    }
 
     public async Task<LobbyInfo> InfoAsync(CancellationToken cancellationToken = default) =>
         Read<LobbyInfo>(await _client.CallAsync(new JsonObject { ["op"] = "info" }, CallTimeout, cancellationToken));
@@ -261,12 +347,29 @@ public sealed class RelayRemoteLobby : IRemoteLobby
         return Read<RemoteState>(await _client.CallAsync(request, LobbyRpc.PollTimeout + CallTimeout, cancellationToken));
     }
 
-    public async Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default)
+    public async Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default, string? image = null)
     {
         var request = new JsonObject { ["op"] = "say", ["token"] = token, ["text"] = text };
         if (toDm)
             request["private"] = true;
+        if (image is not null)
+            request["image"] = image;
         await _client.CallAsync(request, CallTimeout, cancellationToken);
+    }
+
+    public async Task<string?> UploadAsync(string token, string purpose, byte[] picture, CancellationToken cancellationToken = default)
+    {
+        JsonNode? result = null;
+        for (var offset = 0; offset < picture.Length; offset += LobbyHost.UploadChunkBytes)
+        {
+            var piece = Convert.ToBase64String(picture, offset, Math.Min(LobbyHost.UploadChunkBytes, picture.Length - offset));
+            result = await _client.CallAsync(new JsonObject
+            {
+                ["op"] = "upload", ["token"] = token, ["purpose"] = purpose, ["offset"] = offset, ["total"] = picture.Length,
+                ["data"] = piece,
+            }, CallTimeout, cancellationToken);
+        }
+        return result?["key"]?.GetValue<string>();
     }
 
     public async Task<LobbyDiceRoll> RollAsync(string token, string expression, string? label, Dice.RollMode mode = Dice.RollMode.Normal,

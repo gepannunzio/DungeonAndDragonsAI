@@ -32,4 +32,12 @@ public partial class SheetView : UserControl
     }
 
     private void OnPortraitClick(object sender, MouseButtonEventArgs e) => PictureViewer.Open(sender);
+
+    private void OnChooseOwnPortrait(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not Core.ViewModels.CharacterSheetViewModel sheet || !sheet.UseOwnPortraitCommand.CanExecute(null))
+            return;
+        if (ImagePicker.Pick(this, $"Retrato de {sheet.Name}") is { } path)
+            sheet.UseOwnPortraitCommand.Execute(path);
+    }
 }

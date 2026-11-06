@@ -144,6 +144,9 @@ public sealed partial class NotebookViewModel : ObservableObject
     [RelayCommand]
     private void Uncover() => ShowSpoilers = true;
 
+    /// <summary>A page the DM changed was saved: the remote DM's app sends it on to the host's PC.</summary>
+    public event Action<NotebookSection, string>? Saved;
+
     /// <summary>Saves the pages the DM changed.</summary>
     [RelayCommand]
     public void Save()
@@ -152,15 +155,17 @@ public sealed partial class NotebookViewModel : ObservableObject
             return;
         try
         {
-            var saved = 0;
+            var saved = new List<NotebookPageViewModel>();
             foreach (var page in Pages.Where(p => p.IsDirty && p.Section is not null))
             {
                 _store.Write(_campaignId, page.Section!.Value, page.Text);
                 page.IsDirty = false;
-                saved++;
+                saved.Add(page);
             }
-            if (saved > 0)
+            if (saved.Count > 0)
                 Status = "Guardado.";
+            foreach (var page in saved)
+                Saved?.Invoke(page.Section!.Value, page.Text);
         }
         catch (IOException e)
         {

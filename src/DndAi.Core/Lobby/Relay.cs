@@ -347,7 +347,7 @@ public sealed class RelayHost : ILobbyRelay
 }
 
 /// <summary>A player's connection to a table on the room server: requests with an id, answered by the host.</summary>
-public sealed class RelayClient : IAsyncDisposable
+public sealed class RelayClient : IRpcChannel
 {
     private readonly IRelaySocket _socket;
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonNode?>> _pending = new();

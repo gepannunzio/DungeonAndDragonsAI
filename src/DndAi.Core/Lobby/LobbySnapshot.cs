@@ -11,7 +11,7 @@ namespace DndAi.Core.Lobby;
 /// is in (null for everyone). <see cref="Rules"/> are the rules a DM reply cites, for its references button.
 /// </summary>
 public sealed record LobbyEntry(string Author, string Text, string? Speaker = null, string? Channel = null, string? WhisperFrom = null,
-    string? WhisperTo = null, string? Image = null, IReadOnlyList<RuleReference>? Rules = null)
+    string? WhisperTo = null, string? Image = null, IReadOnlyList<RuleReference>? Rules = null, bool? Hidden = null)
 {
     /// <summary>Whether the player with <paramref name="seat"/> reads it at a table a person runs: the open channel, their own private one, their whispers.</summary>
     public bool IsSeenBy(string? seat) => WhisperTo is not null
@@ -140,7 +140,8 @@ public sealed record LobbyView(
     bool HumanDm = false,
     IReadOnlyList<LobbyRollRequest>? RollRequests = null,
     Campaigns.RulesEdition? Edition = null,
-    IReadOnlyList<string>? WhisperTargets = null);
+    IReadOnlyList<string>? WhisperTargets = null,
+    LobbyDmView? Dm = null);
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);
@@ -193,7 +194,9 @@ public sealed record LobbySheet(
     string Backstory,
     IReadOnlyList<string>? Spells = null,
     IReadOnlyList<Handout>? Handouts = null,
-    IReadOnlyList<string>? MagicItems = null)
+    IReadOnlyList<string>? MagicItems = null,
+    string? Portrait = null,
+    long? PortraitVersion = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -206,7 +209,24 @@ public sealed record LobbySheet(
         s.Attacks.Select(a => new LobbyAttack(a.Name, a.Notes, Roll(a.Hit), Roll(a.Damage), a.DamageText)).ToList(),
         s.Equipment, s.Coins, s.Features, s.PersonalityTraits, s.Ideals, s.Bonds, s.Flaws, s.Backstory, s.Spells,
         s.Handouts.Count > 0 ? s.Handouts.ToList() : null,
-        s.HasMagicItems ? s.MagicItems.Select(i => i.Text).ToList() : null);
+        s.HasMagicItems ? s.MagicItems.Select(i => i.Text).ToList() : null,
+        // The portrait's file, when it is drawn or brought, for the joined player's app to fetch.
+        PortraitFile(s), PortraitFile(s) is null ? null : Version(s.Portrait!.ImagePath!));
+
+    private static string? PortraitFile(CharacterSheetViewModel s) =>
+        s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;
+
+    private static long? Version(string path)
+    {
+        try
+        {
+            return System.IO.File.GetLastWriteTimeUtc(path).Ticks;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private static LobbyRoll Roll(SheetRoll r) =>
         new(r.Name, r.Label, r.Expression.ToString(), r.ModifierText, r.Proficient, r.Detail);

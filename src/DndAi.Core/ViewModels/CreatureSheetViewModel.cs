@@ -50,9 +50,18 @@ public sealed partial class EditableAttack : ObservableObject
     [ObservableProperty]
     private string _damageType = "";
 
+    /// <summary>Melee reach in feet; 0 for an attack that is only ranged.</summary>
+    [ObservableProperty]
+    private int _reach;
+
+    /// <summary>Ranged distance ("80/320"), or empty for a melee-only attack.</summary>
+    [ObservableProperty]
+    private string _range = "";
+
     public static EditableAttack From(MonsterAttack attack) => new()
     {
         Name = attack.Name, Bonus = attack.Bonus, Damage = attack.Damage ?? "", DamageType = attack.DamageType,
+        Reach = attack.Reach ?? 0, Range = attack.Range ?? "",
     };
 }
 
@@ -83,6 +92,7 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
     private readonly Func<string, DiceExpression, Task>? _roll;
     private readonly Func<string> _who;
     private readonly Func<string?> _target;
+    private readonly Func<int?> _distance;
     private readonly Func<Monster, string?>? _save;
     private readonly CreatureTranslator? _translator;
     private readonly bool _autoTranslate;
@@ -90,12 +100,15 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
     /// <param name="roll">Rolls with the DM's dice: a label and the dice.</param>
     /// <param name="who">Who rolls: the token's name ("Goblin 2"), or the creature's.</param>
     /// <param name="target">Whom an attack goes at ("Lira (CA 15)"), or null.</param>
+    /// <param name="distance">Feet from this creature's token to the chosen target, or null.</param>
     /// <param name="save">Keeps the DM's version of the creature; returns why not, or null.</param>
     /// <param name="translator">Claude's Spanish for the traits and actions, asked once per creature; null shows them as they are.</param>
     /// <param name="autoTranslate">Asks Claude right away (the DM picked this creature); otherwise «Traducir» asks.</param>
     public CreatureSheetViewModel(Monster monster, Func<string, DiceExpression, Task>? roll = null, Func<string>? who = null,
-        Func<string?>? target = null, Func<Monster, string?>? save = null, CreatureTranslator? translator = null, bool autoTranslate = true)
+        Func<string?>? target = null, Func<Monster, string?>? save = null, CreatureTranslator? translator = null, bool autoTranslate = true,
+        Func<int?>? distance = null)
     {
+        _distance = distance ?? (() => null);
         _autoTranslate = autoTranslate;
         _roll = roll;
         _who = who ?? (() => Shown.Name);
@@ -245,7 +258,11 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
         if (attack is null)
             return Task.CompletedTask;
         var target = _target();
-        return Roll(target is null ? $"{Who}: {attack.Name}" : $"{Who} → {target}: {attack.Name}", new DiceExpression(1, 20, attack.Bonus));
+        // The board knows how far the target is: an attack that does not reach it says so (the DM decides).
+        var problem = target is not null && _distance() is { } feet ? attack.DistanceProblem(feet) : null;
+        Status = problem is null ? null : $"⚠ {attack.Name}: {problem}.";
+        var label = target is null ? $"{Who}: {attack.Name}" : $"{Who} → {target}: {attack.Name}";
+        return Roll(problem is null ? label : $"{label} ({problem})", new DiceExpression(1, 20, attack.Bonus));
     }
 
     [RelayCommand]
@@ -359,7 +376,10 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AddAttack() => EditAttacks.Add(new EditableAttack { Name = "Ataque", Bonus = 3, Damage = "1d6+1" });
+    private void AddAttack() => EditAttacks.Add(new EditableAttack { Name = "Ataque", Bonus = 3, Damage = "1d6+1", Reach = 5 });
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\d{1,4}(/\d{1,4})?$")]
+    private static partial System.Text.RegularExpressions.Regex RangePattern();
 
     [RelayCommand]
     private void RemoveAttack(EditableAttack? attack)
@@ -386,8 +406,12 @@ public sealed partial class CreatureSheetViewModel : ObservableObject
             var damage = a.Damage.Replace(" ", "").Replace('−', '-');
             if (damage.Length > 0 && !DiceExpression.TryParse(damage, out _))
                 return (null, $"El daño de «{attackName}» tiene que ser como 1d6+2.");
+            var range = a.Range.Replace(" ", "");
+            if (range.Length > 0 && !RangePattern().IsMatch(range))
+                return (null, $"La distancia de «{attackName}» tiene que ser como 80/320 o 60.");
             attacks.Add(new MonsterAttack(attackName.Length > MaxName ? attackName[..MaxName] : attackName, Math.Clamp(a.Bonus, -10, 30),
-                damage.Length > 0 ? damage : null, a.DamageType.Trim().ToLowerInvariant()));
+                damage.Length > 0 ? damage : null, a.DamageType.Trim().ToLowerInvariant(),
+                a.Reach > 0 ? Math.Clamp(a.Reach, 5, 120) : null, range.Length > 0 ? range : null));
         }
         var old = Monster;
         var scores = EditScores.Select(s => Math.Clamp(s.Value, 1, 30)).ToList();

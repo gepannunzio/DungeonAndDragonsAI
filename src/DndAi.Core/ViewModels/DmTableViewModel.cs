@@ -83,8 +83,11 @@ public sealed partial class DmTableViewModel : ObservableObject
     public DmTableViewModel(Campaign campaign, DiceRoller? roller = null, Func<TimeSpan, Task>? delay = null, LobbyViewModel? room = null,
         IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null, Notes.NotesStore? notes = null,
         SheetZoomViewModel? sheetZoom = null, Func<AssistantRequest, CancellationToken, Task<string>>? assistant = null, ImageStudio? images = null,
-        Combat.CreatureTranslationStore? creatureTranslations = null, Notebook.NotebookStore? notebook = null)
+        Combat.CreatureTranslationStore? creatureTranslations = null, Notebook.NotebookStore? notebook = null,
+        HostPlayerFactory? hostPlayer = null)
     {
+        _ui = SynchronizationContext.Current;
+        _hostPlayerFactory = hostPlayer;
         Campaign = campaign;
         Notebook = new NotebookViewModel(notebook, campaign);
         _notebookStore = notebook;
@@ -104,6 +107,20 @@ public sealed partial class DmTableViewModel : ObservableObject
         // The sheets as play left them: every change, level up and handout at the table, in order.
         foreach (var message in campaign.Table)
             Replay(message);
+        // The portraits the players brought; the DM can bring one for any character too.
+        _images.ShowOwnPortraits(Party);
+        if (!ReferenceEquals(_images, ImageStudio.None))
+        {
+            foreach (var sheet in Party)
+            {
+                sheet.OwnPortraitChooser = path =>
+                {
+                    sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, ImageFiles.Read(path));
+                    Publish();
+                    return Task.FromResult<string?>(null);
+                };
+            }
+        }
         SheetEditor = new SheetEditorViewModel(change => Task.FromResult(ApplySheet(change, LobbyHost.DmSpeaker)));
         SheetEditor.Edition = campaign.Settings.Edition;
         _selectedMember = Party.FirstOrDefault();
@@ -251,6 +268,23 @@ public sealed partial class DmTableViewModel : ObservableObject
     [RelayCommand]
     private void DropImage() => AttachedImage = null;
 
+    /// <summary>A picture from this PC (its path) to go with the DM's next message.</summary>
+    [RelayCommand]
+    private void AttachFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || ReferenceEquals(_images, ImageStudio.None))
+            return;
+        try
+        {
+            AttachedImage = _images.SaveUpload(ImageFiles.Read(path), System.IO.Path.GetFileNameWithoutExtension(path));
+            Status = null;
+        }
+        catch (ImageImportException ex)
+        {
+            Status = ex.Message;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanSend))]
     private void Send()
     {
@@ -282,17 +316,19 @@ public sealed partial class DmTableViewModel : ObservableObject
         }
     }
 
-    private void OnDmRolled(DiceRoll roll, string? label)
+    private void OnDmRolled(DiceRoll roll, string? label) =>
+        PostDmRoll(roll, label, SelectedChannel.Seat, HiddenRoll || (_creatureRoll && !BoardEditor.ShowCreatureRolls));
+
+    /// <summary>A roll of the DM's goes to a channel (null for everyone), or behind the screen when hidden.</summary>
+    private void PostDmRoll(DiceRoll roll, string? label, string? channel, bool hidden)
     {
-        var line = "🎲 " + roll.Describe(label);
-        var hidden = HiddenRoll || (_creatureRoll && !BoardEditor.ShowCreatureRolls);
         Post(new TableMessage
         {
-            Speaker = LobbyHost.DmSpeaker, Text = line, Kind = TableMessageKind.Roll, FromDm = true,
-            Channel = hidden ? null : SelectedChannel.Seat, DmOnly = hidden,
+            Speaker = LobbyHost.DmSpeaker, Text = "🎲 " + roll.Describe(label), Kind = TableMessageKind.Roll, FromDm = true,
+            Channel = hidden ? null : channel, DmOnly = hidden,
         });
         // Open rolls also fly across everyone's screens, as the players' do.
-        if (!hidden && SelectedChannel.IsPublic)
+        if (!hidden && channel is null)
             Table?.RecordHostRoll(roll, label);
     }
 
@@ -317,26 +353,36 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// shows up in their app; the result reaches the table (or only the DM) when they roll it.
     /// </summary>
     [RelayCommand]
-    private void RequestRoll()
+    private void RequestRoll() => Status = RequestRollFor(SelectedChannel.Seat, SelectedAsk, AskPrivately);
+
+    /// <summary>Asks the player of <paramref name="seat"/>'s character for a roll, or every player when null. Returns why not, or null.</summary>
+    private string? RequestRollFor(string? seat, RollAsk? ask, bool privately)
     {
-        if (Table is not { } table || SelectedAsk is not { } ask)
-        {
-            Status = "Los jugadores tienen que estar en la sala online para pedirles tiradas.";
-            return;
-        }
-        var made = table.RequestRoll(SelectedChannel.Seat, ask.Kind, ask.Name, AskPrivately);
+        if (Table is not { } table || ask is null)
+            return "Los jugadores tienen que estar en la sala online para pedirles tiradas.";
+        var made = table.RequestRoll(seat, ask.Kind, ask.Name, privately);
         if (made.Count == 0)
+            return seat is null ? "Nadie juega un personaje todavía." : $"Nadie juega a {seat} ahora.";
+        // A private roll is said only in each asked character's channel with the DM, never in «Mesa».
+        if (privately)
         {
-            Status = SelectedChannel.IsPublic ? "Nadie juega un personaje todavía." : $"Nadie juega a {SelectedChannel.Name} ahora.";
-            return;
+            foreach (var asked in made.Select(r => r.Seat).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                Post(new TableMessage
+                {
+                    Speaker = "", Kind = TableMessageKind.Note, Channel = asked,
+                    Text = $"El DM te pide en privado: {ask.Text} (la ve solo el DM).",
+                });
+            }
+            return null;
         }
-        Status = null;
-        var who = SelectedChannel.IsPublic ? "a todos" : $"a {SelectedChannel.Name}";
+        var who = seat is null ? "a todos" : $"a {seat}";
         Post(new TableMessage
         {
-            Speaker = "", Kind = TableMessageKind.Note, Channel = SelectedChannel.Seat,
-            Text = $"El DM pide {who}: {ask.Text}" + (AskPrivately ? " (la ve solo el DM)." : "."),
+            Speaker = "", Kind = TableMessageKind.Note, Channel = seat,
+            Text = $"El DM pide {who}: {ask.Text}.",
         });
+        return null;
     }
 
     // --- Sheets -------------------------------------------------------------------------------------------------------------
@@ -475,6 +521,8 @@ public sealed partial class DmTableViewModel : ObservableObject
         LevelUps.Remove(LevelUps.FirstOrDefault(l => l.Character == sheet.Name)!);
         LevelUps.Add(new LevelUpRequest(sheet.Name, by, choice, proposal, LevelUp.HasExperience(sheet.Character)));
         OnPropertyChanged(nameof(HasLevelUps));
+        // The remote DM's app lists it too.
+        Publish();
     }
 
     /// <summary>The DM levels up the selected character: the wizard opens with the app's suggestion.</summary>
@@ -691,13 +739,8 @@ public sealed partial class DmTableViewModel : ObservableObject
             return;
         }
         var topic = SelectedTopic.Topic;
-        var lines = Campaign.Table.Where(m => !m.DmOnly)
-            .Where(m => m.Channel is null || (topic != AssistantTopic.Summary && SelectedChannel.Shows(m)))
-            .Select(m => (m.IsNote ? "" : m.Speaker, m.Text));
         Notebook.Save();
-        var request = new AssistantRequest(topic, Question.Trim(), Campaign.Settings.Edition,
-            AssistantPrompt.Scene(lines, topic == AssistantTopic.Summary ? 300 : 60), ForDm: true,
-            Notebook: topic is AssistantTopic.Image ? "" : _notebookStore?.Describe(Campaign.Id) ?? "");
+        var request = DmAssistantRequest(topic, Question.Trim(), SelectedChannel);
         IsAsking = true;
         AssistantStatus = "Claude está pensando...";
         try
@@ -727,6 +770,17 @@ public sealed partial class DmTableViewModel : ObservableObject
         {
             IsAsking = false;
         }
+    }
+
+    /// <summary>What Claude gets for the DM: the open channel and the one the DM has open (never the hidden rolls), and the notebook.</summary>
+    private AssistantRequest DmAssistantRequest(AssistantTopic topic, string question, TableChannelViewModel channel)
+    {
+        var lines = Campaign.Table.Where(m => !m.DmOnly)
+            .Where(m => m.Channel is null || (topic != AssistantTopic.Summary && channel.Shows(m)))
+            .Select(m => (m.IsNote ? "" : m.Speaker, m.Text));
+        return new AssistantRequest(topic, question, Campaign.Settings.Edition,
+            AssistantPrompt.Scene(lines, topic == AssistantTopic.Summary ? 300 : 60), ForDm: true,
+            Notebook: topic is AssistantTopic.Image ? "" : _notebookStore?.Describe(Campaign.Id) ?? "");
     }
 
     private void Draw(string prompt)
@@ -920,6 +974,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             characters[sheet.Name] = sheet.Character;
         }
         table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.IsShown ? BoardEditor.State : null, hideOthers: true)));
+        PublishDm(table);
     }
 
     /// <summary>The characters the players can take: all but the DM's own companions.</summary>
@@ -933,6 +988,7 @@ public sealed partial class DmTableViewModel : ObservableObject
             return;
         // The pictures the DM shares reach the joined players from this campaign's folder.
         _roomHost.ImageFolder = () => _images.Folder;
+        _roomHost.PortraitSaver = (seat, bytes) => _images.SaveOwnPortraitFor(Campaign.Party.Select(c => c.Name).ToList(), seat, bytes);
         // The DM plays no character: there is no seat to pick for the host.
         Lobby!.UseSeats([], null);
         var level = Party.Where(p => !p.IsCompanion).Select(p => p.Character.Level).DefaultIfEmpty(Campaign.Settings.StartingLevel).Max();
@@ -947,10 +1003,14 @@ public sealed partial class DmTableViewModel : ObservableObject
         if (Lobby?.Host is { IsOpen: true } host && host != _roomHost)
             AttachRoom(null);
         TakeEvents();
+        // A player may have brought a portrait for their character.
+        if (_images.ShowOwnPortraits(Party))
+            Publish();
         RollFeed.Show(Table?.Rolls);
         OnPropertyChanged(nameof(Players));
         OnPropertyChanged(nameof(HasPlayers));
         SeatNewPlayers();
+        FollowRemoteDm();
     }
 
     private void TakeEvents()
@@ -1023,6 +1083,12 @@ public sealed partial class DmTableViewModel : ObservableObject
     /// <summary>Leaving the campaign: the notes are saved, and the room waits for the next campaign.</summary>
     public async Task LeaveAsync()
     {
+        await StopHostPlayerAsync();
+        if (Table is { } table)
+        {
+            table.DmHandler = null;
+            table.SetRemoteDm(null);
+        }
         Notebook.Save();
         Notes.Flush();
         if (Lobby is not null)
@@ -1032,6 +1098,8 @@ public sealed partial class DmTableViewModel : ObservableObject
             {
                 Lobby.UseSeats([], null);
                 room.DetachCampaign(this);
+                room.PortraitSaver = null;
+                room.ImageFolder = null;
             }
         }
         await _saving.WaitAsync();

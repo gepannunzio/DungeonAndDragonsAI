@@ -86,8 +86,19 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
             </DockPanel>
+            <!-- A picture from this PC, going with this message -->
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasAttachedImage, Converter={StaticResource BoolToVisibility}}">
+                <Image DockPanel.Dock="Left" Source="{Binding AttachedImage.ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="90" MaxWidth="160" Stretch="Uniform" />
+                <Button DockPanel.Dock="Left" Content="✕ Sacar la imagen" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="10,0,0,0"
+                        VerticalAlignment="Center" Command="{Binding DropImageCommand}" />
+                <TextBlock Text="La imagen va con tu próximo mensaje (no en los susurros)." Style="{StaticResource MutedText}" FontSize="12"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+            </DockPanel>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
+            <Button DockPanel.Dock="Right" Content="📎" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,0" MinHeight="52"
+                    VerticalAlignment="Bottom" Click="OnAttachImage" ToolTip="Mandar una imagen de tu PC (PNG o JPG) con el próximo mensaje"
+                    Visibility="{Binding CanAttachImage, Converter={StaticResource BoolToVisibility}}" />
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
                      AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="160" MaxLength="1000"
                      VerticalScrollBarVisibility="Auto" PreviewKeyDown="OnInputKeyDown"
@@ -325,13 +336,13 @@
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                     <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320" TextWrapping="Wrap"
                                Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Right"
+                    <TextBlock Style="{StaticResource MutedText}" Foreground="{DynamicResource TextBrush}" FontSize="14" TextAlignment="Right"
                                Text="{Binding Dice.LastResult, TargetNullValue='Tocá cualquier número de la hoja para tirarlo.'}" />
-                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextAlignment="Right"
+                    <TextBlock Style="{StaticResource MutedText}" Foreground="{DynamicResource TextBrush}" FontSize="12" TextAlignment="Right" Opacity="0.85"
                                Text="La hoja la lleva el DM: contale en el chat lo que hacés y él la actualiza."
                                Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                 </StackPanel>
@@ -463,6 +474,12 @@
                                        FinishCommand="{Binding DataContext.SubmitCommand, ElementName=Root}"
                                        ReviewHint="La hoja de la derecha es la que vas a tener en la partida. Cuando estés conforme, tocá «Mandar al anfitrión»." />
         </DockPanel>
+    </Grid>
+
+    <!-- The host made this player DM: the DM's screen, over everything a player has -->
+    <Grid Grid.ColumnSpan="2" Panel.ZIndex="30" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding IsDm, Converter={StaticResource BoolToVisibility}}">
+        <views:RemoteDmView DataContext="{Binding Dm}" />
     </Grid>
     </Grid>
 </UserControl>

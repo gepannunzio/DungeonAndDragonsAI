@@ -9,8 +9,8 @@
     <SolidColorBrush x:Key="BorderBrush" Color="#2C313A" />
     <SolidColorBrush x:Key="TextBrush" Color="#E2E4E8" />
     <SolidColorBrush x:Key="MutedTextBrush" Color="#8D939E" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#C8402F" />
-    <SolidColorBrush x:Key="AccentTextBrush" Color="#FFF4F0" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#D9695C" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#1A0805" />
     <SolidColorBrush x:Key="SecondaryBrush" Color="#7FA3B8" />
     <SolidColorBrush x:Key="NoticeBrush" Color="#E07A5F" />
     <SolidColorBrush x:Key="PlayerBubble" Color="#1F232A" />
@@ -35,7 +35,7 @@
     <SolidColorBrush x:Key="SoftRuleBrush" Color="#3A404B" />
     <SolidColorBrush x:Key="InkMutedBrush" Color="#8D939E" />
     <SolidColorBrush x:Key="PenBrush" Color="#E8C9A0" />
-    <SolidColorBrush x:Key="MarkBrush" Color="#C8402F" />
+    <SolidColorBrush x:Key="MarkBrush" Color="#DA6D60" />
     <SolidColorBrush x:Key="HighlightBrush" Color="#44C8402F" />
 
     <FontFamily x:Key="DisplayFont">pack://application:,,,/Fonts/#Alegreya Sans SC</FontFamily>

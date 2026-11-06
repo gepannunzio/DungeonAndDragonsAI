@@ -235,7 +235,7 @@
                                     <Border Style="{StaticResource SheetBox}" Padding="14,10">
                                         <StackPanel>
                                             <RadioButton GroupName="Subclass" IsChecked="{Binding UsesSrdSubclass}" Foreground="{DynamicResource InkBrush}" VerticalContentAlignment="Center">
-                                                <TextBlock Text="{Binding SrdSubclassName}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15" />
+                                                <TextBlock Foreground="{DynamicResource InkBrush}" Text="{Binding SrdSubclassName}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15" />
                                             </RadioButton>
                                             <TextBlock Text="{Binding SrdSubclassSummary}" Style="{StaticResource SheetText}" FontSize="13" Margin="20,4,0,6" TextWrapping="Wrap" />
                                             <ItemsControl ItemsSource="{Binding SrdSubclassFeatures}" Margin="20,0,0,0">
@@ -250,7 +250,7 @@
                                     <Border Grid.Column="2" Style="{StaticResource SheetBox}" Padding="14,10">
                                         <StackPanel>
                                             <RadioButton GroupName="Subclass" IsChecked="{Binding UsesOtherSubclass}" Foreground="{DynamicResource InkBrush}" VerticalContentAlignment="Center">
-                                                <TextBlock Text="Otra subclase" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15" />
+                                                <TextBlock Foreground="{DynamicResource InkBrush}" Text="Otra subclase" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="15" />
                                             </RadioButton>
                                             <TextBox Text="{Binding OtherSubclass, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" Margin="20,8,0,6"
                                                      IsEnabled="{Binding UsesOtherSubclass}" MaxLength="60" ToolTip="Elegí una de la lista de abajo o escribí otra" />

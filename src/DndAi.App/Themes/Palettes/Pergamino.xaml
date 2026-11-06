@@ -8,11 +8,11 @@
     <SolidColorBrush x:Key="InputBackground" Color="#FBF3DF" />
     <SolidColorBrush x:Key="BorderBrush" Color="#A88B57" />
     <SolidColorBrush x:Key="TextBrush" Color="#2A1C0E" />
-    <SolidColorBrush x:Key="MutedTextBrush" Color="#6B5536" />
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#614D31" />
     <SolidColorBrush x:Key="AccentBrush" Color="#8E2A1B" />
     <SolidColorBrush x:Key="AccentTextBrush" Color="#F7EBD0" />
     <SolidColorBrush x:Key="SecondaryBrush" Color="#A87B22" />
-    <SolidColorBrush x:Key="NoticeBrush" Color="#9A3412" />
+    <SolidColorBrush x:Key="NoticeBrush" Color="#913111" />
     <SolidColorBrush x:Key="PlayerBubble" Color="#EEDDB5" />
     <SolidColorBrush x:Key="FloorBrush" Color="#E9D8AE" />
     <SolidColorBrush x:Key="GridLineBrush" Color="#C4A974" />

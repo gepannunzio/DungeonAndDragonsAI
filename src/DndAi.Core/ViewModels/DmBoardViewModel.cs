@@ -76,7 +76,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         _party = party;
         _changed = changed;
         _hurtCharacter = hurtCharacter;
-        Board = new CombatBoardViewModel(_ => true, (_, _) => { }, MoveAsync, isDm: true) { CellClicked = Paint };
+        Board = new CombatBoardViewModel(_ => true, (_, _) => { }, MoveAsync, isDm: true) { CellClicked = Paint, CellDragged = PaintOn };
         Board.TokenPicked += token => SelectedToken = Tokens.FirstOrDefault(t => t.Id == token.Id);
         _selectedTool = Tools[0];
         _selectedDifficulty = Difficulties[1];
@@ -310,10 +310,28 @@ public sealed partial class DmBoardViewModel : ObservableObject
     [ObservableProperty]
     private PaintTool _selectedTool;
 
+    /// <summary>What the stroke started by the last press does: paint its terrain, or clear it (the first square had it).</summary>
+    private TerrainKind? _stroke;
+
+    /// <summary>The press: a square with that terrain is cleared, any other gets it, and the drag that follows does the same.</summary>
     private void Paint(GridPos pos)
     {
-        if (State is { } state && SelectedTool.Kind is { } kind)
-            Set(BoardEdits.Paint(state, pos, kind));
+        _stroke = null;
+        if (State is not { } state || SelectedTool.Kind is not { } kind)
+            return;
+        _stroke = kind == TerrainKind.Open || state.TerrainAt(pos) == kind ? TerrainKind.Open : kind;
+        Set(BoardEdits.Paint(state, pos, kind));
+    }
+
+    /// <summary>The mouse, still down, went over another square: the stroke paints (or clears) it, never toggles it back.</summary>
+    private void PaintOn(GridPos pos)
+    {
+        if (State is not { } state || _stroke is not { } stroke || SelectedTool.Kind is null)
+            return;
+        var now = state.TerrainAt(pos);
+        if (stroke == TerrainKind.Open ? now == TerrainKind.Open : now == stroke)
+            return;
+        Set(BoardEdits.Paint(state, pos, stroke));
     }
 
     // --- Tokens -------------------------------------------------------------------------------------------------------------
@@ -396,7 +414,11 @@ public sealed partial class DmBoardViewModel : ObservableObject
         target: () => AttackTarget is { } target && target.Id != token?.Invoke()?.Id
             ? target.ArmorClass is { } ac ? $"{target.Name} (CA {ac})" : target.Name
             : null,
-        save: edited => KeepCreature(edited, token?.Invoke()), translator: _translator, autoTranslate: autoTranslate);
+        save: edited => KeepCreature(edited, token?.Invoke()), translator: _translator, autoTranslate: autoTranslate,
+        distance: () => token?.Invoke() is { } from && AttackTarget is { } to && to.Id != from.Id
+            && State?.Tokens.FirstOrDefault(t => t.Id == from.Id) is { } a && State.Tokens.FirstOrDefault(t => t.Id == to.Id) is { } b
+            ? BoardRules.Distance(a.Pos, b.Pos)
+            : null);
 
     /// <summary>
     /// Keeps the DM's version of a creature in the campaign (replacing one with the same name), and when it was changed from a

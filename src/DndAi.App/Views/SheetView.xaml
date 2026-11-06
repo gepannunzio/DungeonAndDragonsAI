@@ -60,7 +60,8 @@
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource SheetBox}" CornerRadius="6" Padding="16,8,16,6">
                     <DockPanel>
-                <Grid DockPanel.Dock="Right" Width="96" Height="124" Margin="10,0,0,0" DataContext="{Binding Portrait}"
+                <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0" VerticalAlignment="Bottom">
+                <Grid Width="96" Height="124" DataContext="{Binding Portrait}"
                       Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
                     <Border BorderBrush="{DynamicResource RuleBrush}" BorderThickness="1" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource SoftRuleBrush}">
                         <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="UniformToFill" Cursor="Hand"
@@ -72,6 +73,13 @@
                     <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Bottom" Foreground="{DynamicResource AccentBrush}" Background="Transparent" BorderThickness="0"
                                  Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
+                <!-- A picture of the player's own as the portrait -->
+                <Button Content="📷 Imagen propia" Style="{StaticResource PaperButton}" FontSize="11" Padding="6,2" Margin="0,4,0,0" HorizontalAlignment="Center"
+                        Click="OnChooseOwnPortrait" ToolTip="Usar una imagen tuya (PNG o JPG) como retrato de este personaje"
+                        Visibility="{Binding CanChooseOwnPortrait, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Text="{Binding PortraitStatus}" Style="{StaticResource SheetMutedLabel}" FontSize="10" TextWrapping="Wrap" MaxWidth="120" TextAlignment="Center"
+                           Visibility="{Binding PortraitStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
                     <StackPanel VerticalAlignment="Bottom">
                         <TextBlock Text="{Binding Name}" Style="{StaticResource SheetHand}" FontSize="32" FontWeight="Bold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Padding="0,3,0,0">
@@ -218,7 +226,7 @@
                                         </Rectangle.Style>
                                     </Rectangle>
                                     <TextBlock Text="INSPIRACIÓN" Style="{StaticResource SheetLabel}" VerticalAlignment="Center" />
-                                    <CheckBox IsChecked="{Binding Editor.Inspiration, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
+                                    <CheckBox Foreground="{DynamicResource InkBrush}" IsChecked="{Binding Editor.Inspiration, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                 </StackPanel>
                             </Border>
                         </Border>
@@ -249,7 +257,7 @@
                             <ItemsControl ItemsSource="{Binding Editor.Skills, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
+                                        <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2" Foreground="{DynamicResource InkBrush}">
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource SheetText}" FontSize="13" />
                                         </CheckBox>
                                     </DataTemplate>
@@ -637,8 +645,8 @@
                                                         <TextBox Text="{Binding Kind, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetTextInput}" AcceptsReturn="False" MaxLength="80" FontSize="12" ToolTip="Tipo: objeto maravilloso, anillo, arma..." />
                                                     </DockPanel>
                                                     <WrapPanel Margin="0,3,0,0">
-                                                        <CheckBox IsChecked="{Binding RequiresAttunement}" Margin="0,0,12,0"><TextBlock Text="Requiere sintonización" Style="{StaticResource SheetText}" FontSize="12" /></CheckBox>
-                                                        <CheckBox IsChecked="{Binding Attuned}"><TextBlock Text="Sintonizado" Style="{StaticResource SheetText}" FontSize="12" /></CheckBox>
+                                                        <CheckBox IsChecked="{Binding RequiresAttunement}" Margin="0,0,12,0" Foreground="{DynamicResource InkBrush}"><TextBlock Text="Requiere sintonización" Style="{StaticResource SheetText}" FontSize="12" /></CheckBox>
+                                                        <CheckBox IsChecked="{Binding Attuned}" Foreground="{DynamicResource InkBrush}"><TextBlock Text="Sintonizado" Style="{StaticResource SheetText}" FontSize="12" /></CheckBox>
                                                     </WrapPanel>
                                                     <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetTextInput}" FontSize="12" MinHeight="44" MaxHeight="140" MaxLength="1500" Margin="0,3,0,0" ToolTip="Qué hace" />
                                                 </StackPanel>

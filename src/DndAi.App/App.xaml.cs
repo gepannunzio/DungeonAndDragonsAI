@@ -21,6 +21,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandledException;
+        // Big pictures the player brings (portraits, the chat) are made smaller before they are kept or sent.
+        DndAi.Core.Images.ImageFiles.Shrink = ImageShrinker.Shrink;
 
         var content = GameContent.Load();
         var store = new JsonCampaignStore(JsonCampaignStore.DefaultDirectory);

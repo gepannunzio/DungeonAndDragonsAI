@@ -33,6 +33,13 @@ public partial class DmTableView : UserControl
     private void OnEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
         Dispatcher.BeginInvoke(() => Scroller.ScrollToEnd());
 
+    // A picture from this PC to go with the next message.
+    private void OnAttachImage(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is DmTableViewModel vm && ImagePicker.Pick(this, "Imagen para la mesa") is { } path)
+            vm.AttachFileCommand.Execute(path);
+    }
+
     private void OnInputKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift)

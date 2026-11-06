@@ -77,6 +77,14 @@
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                 </DockPanel>
                 <TextBlock Text="{Binding Players}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <!-- Someone in the room runs the game from their app; the host plays from theirs -->
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding CanGiveDmRole, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Que dirija" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox ItemsSource="{Binding DmCandidates}" SelectedItem="{Binding SelectedDmCandidate}" Width="170" VerticalAlignment="Center" />
+                    <Button Content="🎭 Darle el rol de DM" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="8,0,0,0"
+                            Command="{Binding GiveDmRoleCommand}" VerticalAlignment="Center"
+                            ToolTip="Dirige desde su app, con todo lo que tenés acá menos el tablero; la campaña, la sala y Claude siguen en esta PC y vos jugás como uno más" />
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -113,7 +121,7 @@
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />
-            <!-- A picture Claude drew, going with this message -->
+            <!-- A picture Claude drew or one from this PC, going with this message -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasAttachedImage, Converter={StaticResource BoolToVisibility}}">
                 <Image DockPanel.Dock="Left" Source="{Binding AttachedImage.ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="90" MaxWidth="160" Stretch="Uniform" />
                 <Button DockPanel.Dock="Left" Content="✕ Sacar la imagen" Style="{StaticResource SecondaryButton}" Padding="10,4" Margin="10,0,0,0"
@@ -123,6 +131,8 @@
             </DockPanel>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
+            <Button DockPanel.Dock="Right" Content="📎" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,0" MinHeight="52"
+                    VerticalAlignment="Bottom" Click="OnAttachImage" ToolTip="Mandar una imagen de tu PC (PNG o JPG) con el próximo mensaje" />
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
                      AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="200"
                      VerticalScrollBarVisibility="Auto" PreviewKeyDown="OnInputKeyDown"
@@ -599,11 +609,11 @@
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                     <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
                             Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
-                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="320" TextWrapping="Wrap"
                                Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 </StackPanel>
 
-                <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" HorizontalAlignment="Right"
+                <TextBlock Style="{StaticResource MutedText}" Foreground="{DynamicResource TextBrush}" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" HorizontalAlignment="Right"
                            Text="{Binding Dice.LastResult, TargetNullValue='Tocá cualquier número de la hoja para tirarlo.'}" />
             </DockPanel>
             <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding SelectedMember}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
@@ -619,6 +629,25 @@
             <Border Style="{StaticResource Card}" Padding="20,16">
                 <views:NotebookView DataContext="{Binding Notebook}" />
             </Border>
+        </DockPanel>
+    </Grid>
+
+    <!-- A player runs the game from their app: the host plays from theirs, over the DM's table -->
+    <Grid Grid.ColumnSpan="2" Panel.ZIndex="40" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding HasRemoteDm, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="36,10">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Volver a dirigir yo" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="16,0,0,0"
+                            Command="{Binding TakeDmRoleBackCommand}" VerticalAlignment="Center" ToolTip="Dirigís vos otra vez desde esta mesa; quien dirigía vuelve a la sala" />
+                    <TextBlock Text="{Binding RemoteDmText}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
+            </Border>
+            <Grid>
+                <TextBlock Text="Preparando tu lugar en la mesa…" Style="{StaticResource MutedText}" Margin="36,22,0,0"
+                           Visibility="{Binding HasHostPlayer, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                <views:RemoteTableView DataContext="{Binding HostPlayer}" Visibility="{Binding DataContext.HasHostPlayer, ElementName=Root, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
         </DockPanel>
     </Grid>
     </Grid>

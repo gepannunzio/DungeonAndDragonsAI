@@ -23,6 +23,23 @@ public partial class CombatBoardView : UserControl
         }
     }
 
+    // Keeping the button down paints every square the mouse goes over.
+    private void OnCellMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: BoardCellViewModel cell } || DataContext is not CombatBoardViewModel { TakesCellClicks: true } board)
+            return;
+        if (e.LeftButton == MouseButtonState.Pressed)
+            board.DragCell(cell.Col, cell.Row);
+        else
+            board.EndStroke();
+    }
+
+    private void OnBoardMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is CombatBoardViewModel board)
+            board.EndStroke();
+    }
+
     // Dragging a token: it follows the mouse, then snaps to the square it was dropped on.
     private FrameworkElement? _dragged;
     private Point _dragStart;

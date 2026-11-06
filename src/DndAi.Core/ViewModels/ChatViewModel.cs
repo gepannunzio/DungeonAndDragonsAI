@@ -105,6 +105,8 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         // The music of the mood the game was left in.
         _ = Ambience.SetMoodAsync(_mood);
+        foreach (var sheet in Party)
+            HookOwnPortrait(sheet);
 
         // The host keeps one of the characters the player controls and the others can take the rest; the DM's companions stay with the DM.
         var seats = Seats();
@@ -217,6 +219,8 @@ public sealed partial class ChatViewModel : ObservableObject
         {
             Lobby.UseSeats([], null);
             room.DetachCampaign(this);
+            room.PortraitSaver = null;
+            room.ImageFolder = null;
         }
         return Task.CompletedTask;
     }
@@ -246,8 +250,17 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         UpdateVisibleParty();
         Board.RecheckControl();
+        // A joined player may have brought a portrait for their character.
+        Images.ShowOwnPortraits(Party);
         if (Table is { } table)
+        {
+            if (!ReferenceEquals(Images, ImageStudio.None))
+            {
+                table.ImageFolder = () => Images.Folder;
+                table.PortraitSaver = (seat, bytes) => Images.SaveOwnPortraitFor(Campaign.Party.Select(c => c.Name).ToList(), seat, bytes);
+            }
             RollFeed.Show(table.Rolls);
+        }
         else
             RollFeed.Reset();
         PublishToLobby();
@@ -279,6 +292,7 @@ public sealed partial class ChatViewModel : ObservableObject
                 if (Campaign.Party.Any(c => string.Equals(c.Name, character.Name, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 var sheet = new CharacterSheetViewModel(character);
+                HookOwnPortrait(sheet);
                 if (!room.SeatNewCharacter(participantId, new LobbySeat(character.Name, sheet.Subtitle)))
                     continue;
                 Campaign.Party.Add(character);
@@ -421,7 +435,9 @@ public sealed partial class ChatViewModel : ObservableObject
         var images = pictures.Select(p => Images.Create(p, live)).ToList();
         foreach (var portrait in images.Where(i => i.Request.Name is not null))
         {
-            if (Party.FirstOrDefault(p => SheetBlock.IsFor(new SheetChange(portrait.Request.Name!), p.Character)) is { } sheet)
+            // A picture the player brought stays the character's portrait.
+            if (Party.FirstOrDefault(p => SheetBlock.IsFor(new SheetChange(portrait.Request.Name!), p.Character)) is { } sheet
+                && Images.OwnPortraitOf(sheet.Character.Name) is null)
                 sheet.Portrait = portrait;
         }
         if (narration.Length > 0 || images.Count > 0)
@@ -473,6 +489,25 @@ public sealed partial class ChatViewModel : ObservableObject
         if (Campaign.Party.Count == 0)
             return token.Side == TokenSide.Party;
         return MyCharacters().Any(c => BoardBlock.IsFor(token, c.Name));
+    }
+
+    /// <summary>
+    /// The sheet shows the picture the player brought, if any, and lets the host bring one for the characters they play
+    /// (only their own while the table is open). Claude draws that character in scenes from it.
+    /// </summary>
+    private void HookOwnPortrait(CharacterSheetViewModel sheet)
+    {
+        Images.ShowOwnPortraits([sheet]);
+        if (ReferenceEquals(Images, ImageStudio.None))
+            return;
+        sheet.OwnPortraitChooser = path =>
+        {
+            if (sheet.IsCompanion || (Table is not null && !MyCharacters().Contains(sheet)))
+                return Task.FromResult<string?>("Solo podés cambiar el retrato de tu personaje.");
+            sheet.Portrait = Images.SetOwnPortrait(sheet.Character.Name, Core.Images.ImageFiles.Read(path));
+            PublishToLobby();
+            return Task.FromResult<string?>(null);
+        };
     }
 
     /// <summary>

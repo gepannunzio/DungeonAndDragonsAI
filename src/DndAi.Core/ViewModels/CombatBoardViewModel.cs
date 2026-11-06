@@ -146,12 +146,35 @@ public sealed partial class CombatBoardViewModel : ObservableObject
 
     public bool TakesCellClicks => CellClicked is not null;
 
+    /// <summary>Set by the DM's board editor: the mouse, still pressed, reached another square of the same stroke.</summary>
+    public Action<GridPos>? CellDragged { get; set; }
+
+    private GridPos? _lastStroke;
+
+    /// <summary>A press on a square: it starts a stroke (the DM may keep the button down and drag over more squares).</summary>
     public void ClickCell(int col, int row)
     {
         var pos = new GridPos(col, row);
+        _lastStroke = null;
         if (State?.Contains(pos) == true)
+        {
+            _lastStroke = pos;
             CellClicked?.Invoke(pos);
+        }
     }
+
+    /// <summary>The pressed mouse entered a square: the stroke goes on there (each square once).</summary>
+    public void DragCell(int col, int row)
+    {
+        var pos = new GridPos(col, row);
+        if (_lastStroke is null || _lastStroke == pos || State?.Contains(pos) != true)
+            return;
+        _lastStroke = pos;
+        (CellDragged ?? CellClicked)?.Invoke(pos);
+    }
+
+    /// <summary>The mouse was let go: the next square entered starts nothing.</summary>
+    public void EndStroke() => _lastStroke = null;
 
     /// <summary>The token the DM clicked last, for the editor.</summary>
     public event Action<BoardTokenViewModel>? TokenPicked;

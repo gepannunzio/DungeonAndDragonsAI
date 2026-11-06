@@ -216,6 +216,142 @@ public sealed partial class RemoteTableViewModel
         }).ToList());
     }
 
+    // --- Pictures this player brings -----------------------------------------------------------------------------------------
+
+    /// <summary>The name the host gave the picture to go with the next line.</summary>
+    private string? _attachedKey;
+
+    /// <summary>A picture from this PC, already on the host, to go with the next message (at a table a person runs).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAttachedImage))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private ChatImageViewModel? _attachedImage;
+
+    public bool HasAttachedImage => AttachedImage is not null;
+
+    /// <summary>Pictures go in lines at a table a person runs, not in whispers.</summary>
+    public bool CanAttachImage => IsHumanDm && !IsEnded;
+
+    [ObservableProperty]
+    private bool _isUploading;
+
+    [RelayCommand]
+    private void DropImage()
+    {
+        AttachedImage = null;
+        _attachedKey = null;
+    }
+
+    /// <summary>Takes a picture from this PC (its path) to the host, to go with the next message.</summary>
+    [RelayCommand]
+    private async Task AttachFileAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !CanAttachImage || IsUploading)
+            return;
+        IsUploading = true;
+        Notice = "Subiendo la imagen…";
+        try
+        {
+            var bytes = Images.ImageFiles.Read(path);
+            var key = await _lobby.UploadAsync(_token, "chat", bytes, _stop.Token);
+            if (key is null || !Images.ImageFiles.FileName().IsMatch(key))
+                throw new LobbyException("El anfitrión no guardó la imagen. Actualicen los dos a la misma versión.");
+            // This player's own copy, so the line shows it without bringing it back.
+            Directory.CreateDirectory(_imageFolder);
+            await File.WriteAllBytesAsync(Path.Combine(_imageFolder, key), bytes, _stop.Token);
+            _attachedKey = key;
+            AttachedImage = ChatImageViewModel.ForFile(Path.Combine(_imageFolder, key), Path.GetFileNameWithoutExtension(path));
+            Notice = null;
+        }
+        catch (Images.ImageImportException ex)
+        {
+            Notice = ex.Message;
+        }
+        catch (LobbyException ex)
+        {
+            Notice = ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notice = $"No pude guardar la imagen: {ex.Message}";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            IsUploading = false;
+        }
+    }
+
+    /// <summary>This player brings a picture of their own as their character's portrait; the host keeps it and sends it back.</summary>
+    private void HookOwnPortrait(CharacterSheetViewModel sheet)
+    {
+        sheet.OwnPortraitChooser = async path =>
+        {
+            if (IsEnded)
+                return "Ya no estás en la mesa.";
+            try
+            {
+                await _lobby.UploadAsync(_token, "portrait", Images.ImageFiles.Read(path), _stop.Token);
+                return "Retrato enviado: en un momento aparece.";
+            }
+            catch (LobbyException ex)
+            {
+                return ex.Message;
+            }
+        };
+        ShowPortrait(_portraitKey, _portraitVersion);
+    }
+
+    private string? _portraitKey;
+    private long? _portraitVersion;
+
+    /// <summary>The portrait the host has for this player's character, brought to this PC once per version.</summary>
+    private void ShowPortrait(string? key, long? version)
+    {
+        _portraitKey = key;
+        _portraitVersion = version;
+        if (Sheet is not { } sheet || key is null || !Images.ImageFiles.FileName().IsMatch(key))
+            return;
+        // Each version of the portrait is its own file here, so a new one is fetched and not the old one shown.
+        var local = Path.Combine(_imageFolder, $"{Path.GetFileNameWithoutExtension(key)}-{version ?? 0}{Path.GetExtension(key)}");
+        if (File.Exists(local))
+        {
+            if (sheet.Portrait?.Path != local)
+            {
+                sheet.Portrait = ChatImageViewModel.OwnPortrait(local, sheet.Name);
+                sheet.PortraitStatus = null;
+            }
+            return;
+        }
+        _ = FetchPortraitAsync(key, local, version);
+    }
+
+    private async Task FetchPortraitAsync(string key, string local, long? version)
+    {
+        if (!_fetching.Add(local))
+            return;
+        try
+        {
+            var bytes = await _lobby.ImageAsync(_token, key, _stop.Token);
+            if (bytes is null)
+                return;
+            Directory.CreateDirectory(_imageFolder);
+            await File.WriteAllBytesAsync(local, bytes, _stop.Token);
+        }
+        catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            _fetching.Remove(local);
+        }
+        if (_portraitKey == key && _portraitVersion == version)
+            ShowPortrait(key, version);
+    }
+
     // --- The board ----------------------------------------------------------------------------------------------------------
 
     /// <summary>The board, big, over the chat, as the DM has it, with the list of tokens under it.</summary>
