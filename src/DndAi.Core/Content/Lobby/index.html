@@ -626,6 +626,7 @@ h3.lab { margin: 14px 0 4px; }
       p.appendChild(el("div", "hand", value));
     }
     text("Equipo", s.equipment);
+    if (s.magicItems) text("Objetos mágicos", s.magicItems.join("\n\n"));
     if (s.spells) text("Conjuros", s.spells.join("\n"));
     p.appendChild(el("h3", "lab", "Monedas"));
     var coins = el("div", "coins");

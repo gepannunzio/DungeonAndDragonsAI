@@ -116,6 +116,12 @@ public sealed record Character
 
     public Coins Coins { get; init; } = Coins.None;
 
+    /// <summary>Magic items the character carries; older saves have none.</summary>
+    public IReadOnlyList<MagicItem> MagicItems { get; init; } = [];
+
+    /// <summary>The attacks table changed or added by hand (see <see cref="AttackEdit"/>); older saves have none.</summary>
+    public IReadOnlyList<AttackEdit> AttackEdits { get; init; } = [];
+
     // What changes at the table. Older saves have none of it, which reads as a fresh, unhurt character.
 
     /// <summary>Current hit points; null means at full health.</summary>

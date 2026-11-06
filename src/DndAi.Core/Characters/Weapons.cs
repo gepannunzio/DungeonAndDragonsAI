@@ -20,6 +20,36 @@ public enum WeaponProperty
 /// <summary>A row of the attacks table on the sheet: "Espada larga +5, 1d8+3 cortante".</summary>
 public sealed record Attack(string Name, int AttackBonus, DiceExpression Damage, string DamageType, string Notes);
 
+/// <summary>
+/// A row of the attacks table changed by hand (a magic sword, a better bonus, another damage type) or added by hand. A row
+/// of a weapon in the equipment keeps following the sheet in whatever it leaves null.
+/// </summary>
+public sealed record AttackEdit
+{
+    public const int MaxEdits = 20;
+
+    /// <summary>The weapon row it changes, by the name the sheet gives it ("Espada larga"); null for a row of its own.</summary>
+    public string? Of { get; init; }
+
+    public required string Name { get; init; }
+
+    /// <summary>Added to the attack and to the damage (a +1 weapon).</summary>
+    public int MagicBonus { get; init; }
+
+    /// <summary>The attack bonus before the magic bonus; null follows the sheet.</summary>
+    public int? AttackBonus { get; init; }
+
+    /// <summary>The damage before the magic bonus, such as "1d8+3"; null follows the sheet.</summary>
+    public string? Damage { get; init; }
+
+    public string? DamageType { get; init; }
+
+    public string? Notes { get; init; }
+
+    /// <summary>The weapon row is left off the sheet.</summary>
+    public bool Hidden { get; init; }
+}
+
 /// <summary>The SRD weapons, so the sheet can turn the equipment text into attacks.</summary>
 public static class Weapons
 {
@@ -130,22 +160,60 @@ public static class Weapons
         return found.OrderBy(f => f.Index).Select(f => f.Weapon).ToList();
     }
 
-    /// <summary>The attack rows for a character's weapons: finesse uses the better of FUE and DES, ranged weapons use DES.</summary>
+    /// <summary>The attack rows the sheet shows: the weapons in the equipment, with the DM's changes, then the rows added by hand.</summary>
     public static IReadOnlyList<Attack> AttacksFor(Character character)
     {
+        var edits = character.AttackEdits;
         var attacks = new List<Attack>();
-        foreach (var weapon in FindIn(character.Equipment))
+        foreach (var row in WeaponAttacks(character))
         {
-            var str = character.Abilities.ModifierOf(Ability.Strength);
-            var dex = character.Abilities.ModifierOf(Ability.Dexterity);
-            var mod = weapon.Properties.HasFlag(WeaponProperty.Ranged) ? dex
-                : weapon.Properties.HasFlag(WeaponProperty.Finesse) ? Math.Max(str, dex)
-                : str;
-            var trained = IsTrained(character, weapon);
-            var bonus = mod + (trained ? character.ProficiencyBonus : 0);
-            attacks.Add(new Attack(weapon.Name, bonus, new DiceExpression(weapon.DiceCount, weapon.DieSides, mod), weapon.DamageType, Notes(weapon, trained)));
+            var edit = edits.FirstOrDefault(e => e.Of is { } of && string.Equals(of.Trim(), row.Name, StringComparison.OrdinalIgnoreCase));
+            if (edit is null)
+                attacks.Add(row);
+            else if (!edit.Hidden)
+                attacks.Add(Apply(row, edit));
         }
+        foreach (var edit in edits.Where(e => e.Of is null && !e.Hidden))
+            attacks.Add(Apply(BaseFor(character, edit.Name), edit));
         return attacks;
+    }
+
+    /// <summary>The attack rows for the weapons in the equipment text: finesse uses the better of FUE and DES, ranged weapons use DES.</summary>
+    public static IReadOnlyList<Attack> WeaponAttacks(Character character) =>
+        FindIn(character.Equipment).Select(w => AttackWith(character, w)).ToList();
+
+    /// <summary>What a row added by hand starts from: the SRD weapon its name says ("Daga de plata"), or a bare +0, 1d4.</summary>
+    public static Attack BaseFor(Character character, string name) =>
+        FindIn(name) is [var weapon] ? AttackWith(character, weapon) with { Name = name.Trim() } : new Attack(name.Trim(), 0, new DiceExpression(1, 4), "", "");
+
+    /// <summary>The attacks table for the DM: "Espada larga +1 +6, 1d8+4 cortante (mágica +1); Daga +5, 1d4+3 perforante".</summary>
+    public static string DmText(Character character) => string.Join("; ", AttacksFor(character).Select(a =>
+        $"{a.Name} {(a.AttackBonus >= 0 ? "+" : "")}{a.AttackBonus}, {ViewModels.CharacterSheetViewModel.Written(a.Damage)} {a.DamageType}".TrimEnd() + (a.Notes.Length > 0 ? $" ({a.Notes})" : "")));
+
+    private static Attack AttackWith(Character character, WeaponInfo weapon)
+    {
+        var str = character.Abilities.ModifierOf(Ability.Strength);
+        var dex = character.Abilities.ModifierOf(Ability.Dexterity);
+        var mod = weapon.Properties.HasFlag(WeaponProperty.Ranged) ? dex
+            : weapon.Properties.HasFlag(WeaponProperty.Finesse) ? Math.Max(str, dex)
+            : str;
+        var trained = IsTrained(character, weapon);
+        var bonus = mod + (trained ? character.ProficiencyBonus : 0);
+        return new Attack(weapon.Name, bonus, new DiceExpression(weapon.DiceCount, weapon.DieSides, mod), weapon.DamageType, Notes(weapon, trained));
+    }
+
+    private static Attack Apply(Attack row, AttackEdit edit)
+    {
+        var damage = edit.Damage is { } text && DiceExpression.TryParse(text, out var parsed) ? parsed : row.Damage;
+        var notes = edit.Notes ?? row.Notes;
+        if (edit.MagicBonus != 0)
+            notes = string.Join(", ", new[] { $"mágica {(edit.MagicBonus > 0 ? "+" : "")}{edit.MagicBonus}", notes }.Where(n => n.Trim().Length > 0));
+        return new Attack(
+            edit.Name.Trim().Length > 0 ? edit.Name.Trim() : row.Name,
+            (edit.AttackBonus ?? row.AttackBonus) + edit.MagicBonus,
+            damage with { Modifier = damage.Modifier + edit.MagicBonus },
+            edit.DamageType ?? row.DamageType,
+            notes);
     }
 
     private static string Notes(WeaponInfo weapon, bool trained)

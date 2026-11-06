@@ -80,7 +80,7 @@ En orden:
    - `npc-generation.md`: PNJ rápidos por rol y VD, interpretación.
    - `spellcasting.md`: espacios de conjuro por nivel, concentración, componentes.
 4. **La campaña**: nombre, premisa (o "inventá un gancho"), duración, tamaño del grupo y nivel inicial, tono, dificultad, idioma, y que arme un arco con final a la medida de la duración.
-5. **El grupo** (si se armó antes): la hoja de cada personaje (`DescribeCharacter`: raza, clase y subclase, nivel, trasfondo, PV, CA, velocidad, competencia, atributos, salvaciones, habilidades, equipo, conjuros, alineamiento, rasgos, historia y personalidad), quién lo maneja (el jugador o el DM como compañero) y que acepte las tiradas de la bandeja de dados (`🎲 ...`).
+5. **El grupo** (si se armó antes): la hoja de cada personaje (`DescribeCharacter`: raza, clase y subclase, nivel, trasfondo, PV, CA, velocidad, competencia, atributos, salvaciones, habilidades, equipo, conjuros, objetos mágicos y ataques cambiados a mano si los hay, alineamiento, rasgos, historia y personalidad), quién lo maneja (el jugador o el DM como compañero) y que acepte las tiradas de la bandeja de dados (`🎲 ...`).
 6. **Tablero de combate** (`SystemPromptBuilder.BoardInstructions`): el formato del bloque `board`. Solo lo tienen las campañas creadas desde que existe el tablero.
 
 ### 4.2 Prompts de envío (en cada mensaje, no guardados)
@@ -98,7 +98,7 @@ En orden:
 
 Cada mensaje del jugador lleva, además del texto, un bloque de **nota de la app** (`StoredBlock.AppNote`). El modelo lo lee; el chat lo oculta (`DisplayText` sin nota, `ModelText` con nota). Puede incluir:
 
-- **Las hojas como las ve el jugador** (`SheetBlock.StatusNote`): PV, PV temporales, dados de golpe usados, salvaciones de muerte, inspiración, PX, monedas, equipo, conjuros y "portrait: none" si un personaje no tiene retrato. Sirve para que el DM corrija diferencias.
+- **Las hojas como las ve el jugador** (`SheetBlock.StatusNote`): PV, PV temporales, dados de golpe usados, salvaciones de muerte, inspiración, PX, monedas, equipo, conjuros, objetos mágicos (nombre, rareza, sintonización y el comienzo de la descripción) y la tabla de ataques si se cambió a mano, y "portrait: none" si un personaje no tiene retrato. Sirve para que el DM corrija diferencias.
 - **La mesa abierta** (`LobbyHost.TableNote`): quién juega a quién, qué personajes no juega nadie (los lleva el DM) y que actúe solo con las palabras y tiradas de cada jugador.
 - **Un personaje nuevo de la sala** (`SystemPromptBuilder.DescribeCharacter`): su hoja, hasta que un turno sale bien.
 
@@ -223,6 +223,7 @@ Recibe la ficha del SRD (nombre, tipo, ataques, rasgos) y devuelve el mismo JSON
 | Hojas del grupo | `Campaign.Party` y los cambios en juego | — | La campaña | DM (prompt congelado y nota de la app) |
 | Conversación / mesa | `Campaign.Transcript`, `Campaign.Table` | — | `%AppData%\DndAi\campaigns` | DM (sesión o historial), asistente (escena) |
 | Nombres de criaturas | Traducción de los nombres de los dos SRD | Las del SRD | `Content/Bestiary/nombres-es.tsv` | La app |
+| Objetos mágicos | Los del capítulo de objetos mágicos de cada SRD (nombre, tipo, rareza, sintonización, descripción en inglés) y sus nombres en castellano (traducidos una vez con Claude) | Las del SRD | `Characters/MagicItems.cs`, `Content/MagicItems/nombres-es.tsv` | La app (lista del editor de hoja); al DM le llegan los que tenga cada hoja |
 
 El contenido del Manual del Jugador que la app trae por su cuenta (especies, trasfondos, dotes, subclases) son solo **nombres y datos sueltos** con resúmenes propios de una línea; las reglas las lee el DM de los manuales del usuario.
 

@@ -7,7 +7,7 @@ namespace DndAi.Core.Characters;
 /// What one DM reply changes on a party member's sheet. Every value is the new total; a null leaves it as it was.
 /// Items are the exception: they are added to or taken from the equipment text.
 /// </summary>
-public sealed record SheetChange(string Name)
+public sealed partial record SheetChange(string Name)
 {
     public int? HitPoints { get; init; }
 
@@ -85,10 +85,18 @@ public sealed record SheetChange(string Name)
 
     public string? Backstory { get; init; }
 
+    /// <summary>The whole list of magic items, when it changed.</summary>
+    public IReadOnlyList<MagicItem>? MagicItems { get; init; }
+
+    /// <summary>The whole list of hand-made changes to the attacks table, when it changed.</summary>
+    public IReadOnlyList<AttackEdit>? AttackEdits { get; init; }
+
     /// <summary>Every text this change carries, for the input guard.</summary>
     public IEnumerable<string> Texts() =>
         new[] { Race, Class, Subclass, Background, Alignment, Equipment, Features, PersonalityTraits, Ideals, Bonds, Flaws, Backstory }
-            .OfType<string>().Concat(SkillProficiencies ?? []).Concat(Spells ?? []).Concat(AddItems).Concat(RemoveItems);
+            .OfType<string>().Concat(SkillProficiencies ?? []).Concat(Spells ?? []).Concat(AddItems).Concat(RemoveItems)
+            .Concat((MagicItems ?? []).SelectMany(i => new[] { i.Name, i.Kind, i.Rarity, i.Description }))
+            .Concat((AttackEdits ?? []).SelectMany(e => new[] { e.Of, e.Name, e.Damage, e.DamageType, e.Notes }).OfType<string>());
 
     private static string Cut(string text, int max)
     {
@@ -165,8 +173,45 @@ public sealed record SheetChange(string Name)
             Bonds = Bonds is { } b ? Cut(b, MaxText) : c.Bonds,
             Flaws = Flaws is { } fl ? Cut(fl, MaxText) : c.Flaws,
             Backstory = Backstory is { } story ? Cut(story, MaxText) : c.Backstory,
+            MagicItems = MagicItems is { } items ? CleanItems(items) : c.MagicItems,
+            AttackEdits = AttackEdits is { } edits ? CleanEdits(edits) : c.AttackEdits,
         };
     }
+
+    /// <summary>Named items only, inside the length limits, known rarities, attuned only when it needs it and to three at most.</summary>
+    private static List<MagicItem> CleanItems(IReadOnlyList<MagicItem> items)
+    {
+        var attuned = 0;
+        return items.Where(i => i is not null && Cut(i.Name ?? "", MagicItem.MaxName).Length > 0).Take(30).Select(i =>
+        {
+            var attune = i.RequiresAttunement && i.Attuned && attuned < MagicItem.MaxAttuned;
+            if (attune)
+                attuned++;
+            return new MagicItem
+            {
+                Name = Cut(i.Name, MagicItem.MaxName),
+                Kind = Cut(i.Kind ?? "", MaxShortText),
+                Rarity = Characters.MagicItems.Rarities.Any(r => r.Id == i.Rarity) ? i.Rarity : "",
+                RequiresAttunement = i.RequiresAttunement,
+                Attuned = attune,
+                Description = Cut(i.Description ?? "", MagicItem.MaxDescription),
+            };
+        }).ToList();
+    }
+
+    /// <summary>Named rows inside sane numbers; a damage the dice roller cannot read follows the sheet.</summary>
+    private static List<AttackEdit> CleanEdits(IReadOnlyList<AttackEdit> edits) =>
+        edits.Where(e => e is not null && (Cut(e.Name ?? "", MaxShortText).Length > 0 || e.Hidden)).Take(AttackEdit.MaxEdits).Select(e => new AttackEdit
+        {
+            Of = e.Of is { } of && Cut(of, MaxShortText) is { Length: > 0 } o ? o : null,
+            Name = Cut(e.Name ?? "", MaxShortText),
+            MagicBonus = Math.Clamp(e.MagicBonus, -5, 10),
+            AttackBonus = e.AttackBonus is { } a ? Math.Clamp(a, -10, 30) : null,
+            Damage = e.Damage is { } d && Dice.DiceExpression.TryParse(d, out var dice) && dice.KeepHighest is null && dice.Count <= 20 ? ViewModels.CharacterSheetViewModel.Written(dice) : null,
+            DamageType = e.DamageType is { } t ? Cut(t, 40) : null,
+            Notes = e.Notes is { } n ? Cut(n, MaxShortText) : null,
+            Hidden = e.Hidden,
+        }).Where(e => e.Of is not null || !e.Hidden).ToList();
 
     /// <summary>What changed, for the table's log: "PV 12 → 8 · PX 300 → 450 · + Cuerda · − Antorcha". Empty when nothing did.</summary>
     public static string Describe(Character before, Character after)
@@ -220,6 +265,22 @@ public sealed record SheetChange(string Name)
         Compare("pe", before.Coins.Electrum, after.Coins.Electrum);
         Compare("po", before.Coins.Gold, after.Coins.Gold);
         Compare("ppt", before.Coins.Platinum, after.Coins.Platinum);
+        DescribeMagicItems(before, after, parts);
+        if (!before.AttackEdits.SequenceEqual(after.AttackEdits))
+        {
+            var had = before.Attacks();
+            var has = after.Attacks();
+            static string Row(Attack a) => $"{(a.AttackBonus >= 0 ? "+" : "")}{a.AttackBonus}, {ViewModels.CharacterSheetViewModel.Written(a.Damage)} {a.DamageType}".TrimEnd();
+            foreach (var a in has)
+            {
+                var old = had.FirstOrDefault(h => string.Equals(h.Name, a.Name, StringComparison.OrdinalIgnoreCase));
+                if (old is null)
+                    parts.Add($"+ ataque {a.Name} ({Row(a)})");
+                else if (Row(old) != Row(a) || old.Notes != a.Notes)
+                    parts.Add($"ataque {a.Name}: {Row(old)} → {Row(a)}");
+            }
+            parts.AddRange(had.Where(h => has.All(a => !string.Equals(a.Name, h.Name, StringComparison.OrdinalIgnoreCase))).Select(h => "− ataque " + h.Name));
+        }
         if (before.Equipment != after.Equipment)
         {
             var had = Items.Split(before.Equipment);
@@ -228,6 +289,25 @@ public sealed record SheetChange(string Name)
             parts.AddRange(had.Except(has, StringComparer.OrdinalIgnoreCase).Select(i => "− " + i));
         }
         return string.Join(" · ", parts);
+    }
+}
+
+public sealed partial record SheetChange
+{
+    private static void DescribeMagicItems(Character before, Character after, List<string> parts)
+    {
+        foreach (var item in after.MagicItems)
+        {
+            var old = before.MagicItems.FirstOrDefault(i => string.Equals(i.Name, item.Name, StringComparison.OrdinalIgnoreCase));
+            if (old is null)
+                parts.Add("+ objeto mágico " + item.Name);
+            else if (old.Attuned != item.Attuned)
+                parts.Add((item.Attuned ? "se sintoniza con " : "deja de estar sintonizado con ") + item.Name);
+            else if (old != item)
+                parts.Add($"objeto mágico {item.Name} cambiado");
+        }
+        parts.AddRange(before.MagicItems.Where(i => after.MagicItems.All(a => !string.Equals(a.Name, i.Name, StringComparison.OrdinalIgnoreCase)))
+            .Select(i => "− objeto mágico " + i.Name));
     }
 }
 
@@ -317,6 +397,8 @@ public static partial class SheetBlock
                 + $"coins {coins.Copper} cp {coins.Silver} sp {coins.Electrum} ep {coins.Gold} gp {coins.Platinum} pp. "
                 + $"Equipment: {(string.IsNullOrWhiteSpace(c.Equipment) ? "none" : c.Equipment.Replace("\n", ", ").Trim())}"
                 + (c.Spells.Count > 0 ? $" | spells: {SrdSpells.DmText(c.Spells)}" : "")
+                + (c.MagicItems.Count > 0 ? $" | magic items: {string.Join("; ", c.MagicItems.Select(i => i.DmText()))}" : "")
+                + (c.AttackEdits.Count > 0 ? $" | attacks: {Weapons.DmText(c)}" : "")
                 + (hasPortrait is not null && !hasPortrait(c) ? " | portrait: none" : "");
         });
         return "[App note, not written by the player: the party's sheets as the players see them now. "
@@ -363,7 +445,14 @@ internal static class Items
     {
         var wanted = Weapons.Normalize(item).TrimEnd('s');
         var parts = equipment.Split(Separators).Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
-        var index = parts.FindIndex(p => Weapons.Normalize(p).TrimEnd('.').Contains(wanted, StringComparison.Ordinal));
+        // The entry that is the item, else the first that names it as whole words ("arco" does not take out an "arcón").
+        var names = parts.Select(p => Weapons.Normalize(p).TrimEnd('.')).ToList();
+        var index = names.FindIndex(n => n == wanted || n.TrimEnd('s') == wanted);
+        if (index < 0 && wanted.Length > 0)
+        {
+            var words = new Regex(@"\b" + Regex.Escape(wanted) + @"(?:e?s)?\b", RegexOptions.CultureInvariant);
+            index = names.FindIndex(n => words.IsMatch(n));
+        }
         if (index < 0 || wanted.Length == 0)
             return equipment;
         parts.RemoveAt(index);
