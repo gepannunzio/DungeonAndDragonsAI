@@ -29,10 +29,13 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
     private readonly string _model;
     private readonly string _srdDirectory;
     private readonly string _workRoot;
+    private readonly DmReference _reference;
 
+    /// <param name="reference">This campaign's notebook and the player's library, which the DM may read too.</param>
     /// <param name="workRoot">Parent folder for each campaign's working directory. Claude Code keys sessions by folder, so it must stay stable.</param>
-    public ClaudeCodeDungeonMaster(IClaudeCliRunner runner, ICampaignStore store, string executable, string model, string srdDirectory, string workRoot)
+    public ClaudeCodeDungeonMaster(IClaudeCliRunner runner, ICampaignStore store, string executable, string model, string srdDirectory, string workRoot, DmReference? reference = null)
     {
+        _reference = reference ?? DmReference.None;
         _runner = runner;
         _store = store;
         _executable = executable;
@@ -68,7 +71,7 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         var workDir = Path.Combine(_workRoot, campaign.Id.ToString());
         Directory.CreateDirectory(workDir);
         var promptFile = Path.Combine(workDir, "system-prompt.md");
-        var systemPrompt = DmGuardrails.Apply(campaign.SystemPrompt);
+        var systemPrompt = DmGuardrails.Apply(campaign.SystemPrompt, _reference.Describe(campaign, DmEngine.ClaudeCode));
         if (!File.Exists(promptFile) || await File.ReadAllTextAsync(promptFile, cancellationToken) != systemPrompt)
             await File.WriteAllTextAsync(promptFile, systemPrompt, cancellationToken);
 
@@ -76,7 +79,7 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         var resuming = campaign.ClaudeSessionId is not null;
         var sessionId = campaign.ClaudeSessionId ?? Guid.NewGuid();
 
-        var request = new ClaudeCliRequest(_executable, BuildArguments(sessionId, resuming, promptFile), playerMessage.ModelText, workDir);
+        var request = new ClaudeCliRequest(_executable, BuildArguments(sessionId, resuming, promptFile, _reference.Folders(campaign)), playerMessage.ModelText, workDir);
         var result = await _runner.RunAsync(request, cancellationToken);
         var reply = Parse(result);
 
@@ -88,7 +91,7 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         return new DmTurnResult(reply.Text.Trim(), DmStopReason.EndTurn, reply.Usage);
     }
 
-    internal List<string> BuildArguments(Guid sessionId, bool resuming, string promptFile) =>
+    internal List<string> BuildArguments(Guid sessionId, bool resuming, string promptFile, IReadOnlyList<string>? moreFolders = null) =>
     [
         "-p",
         "--output-format", "json",
@@ -102,6 +105,8 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
         // on the computer. No --allowedTools on purpose: "Read" there would open every file.
         "--permission-mode", "dontAsk",
         "--add-dir", _srdDirectory,
+        // The campaign's notebook and the player's books, read-only like the rules.
+        .. (moreFolders ?? []).Where(f => !string.Equals(f, _srdDirectory, StringComparison.OrdinalIgnoreCase)).SelectMany(f => new[] { "--add-dir", f }),
         "--max-turns", MaxTurns.ToString(System.Globalization.CultureInfo.InvariantCulture),
         // Keep the player's own Claude Code setup (CLAUDE.md, MCP servers, commands) out of the game.
         "--setting-sources", "project",

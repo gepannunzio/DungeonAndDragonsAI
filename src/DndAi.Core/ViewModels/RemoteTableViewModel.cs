@@ -5,6 +5,7 @@ using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
+using DndAi.Core.Rules;
 
 namespace DndAi.Core.ViewModels;
 
@@ -400,6 +401,13 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     public bool HasPlayerAnswer => !string.IsNullOrWhiteSpace(PlayerAnswer);
 
+    /// <summary>The rules Claude cites for the last answer, behind a small button.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlayerAnswerRules))]
+    private IReadOnlyList<RuleReference> _playerAnswerRules = [];
+
+    public bool HasPlayerAnswerRules => PlayerAnswerRules.Count > 0;
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AskClaudeCommand))]
     private bool _isAskingClaude;
@@ -417,7 +425,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         ClaudeStatus = "Claude está pensando...";
         try
         {
-            PlayerAnswer = await _lobby.AskAsync(_token, SelectedPlayerTopic.Topic, PlayerQuestion.Trim(), _stop.Token);
+            var (answer, rules) = RulesBlock.Extract(await _lobby.AskAsync(_token, SelectedPlayerTopic.Topic, PlayerQuestion.Trim(), _stop.Token));
+            PlayerAnswerRules = rules;
+            PlayerAnswer = answer;
             ClaudeStatus = null;
         }
         catch (LobbyException ex)

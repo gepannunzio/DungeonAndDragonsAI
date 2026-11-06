@@ -69,6 +69,9 @@ public sealed record CampaignSettings
     /// <summary>Who runs the game, fixed at creation.</summary>
     public DmKind Dm { get; init; } = DmKind.Claude;
 
+    /// <summary>What the players asked for past length, tone and difficulty. Empty for campaigns saved before preferences existed.</summary>
+    public CampaignPreferences Preferences { get; init; } = new();
+
     /// <summary>Language the DM narrates in.</summary>
     public string Language { get; init; } = "Spanish";
 
@@ -82,6 +85,8 @@ public sealed record CampaignSettings
             errors.Add($"El grupo debe tener entre {MinPartySize} y {MaxPartySize} personajes.");
         if (StartingLevel is < 1 or > 20)
             errors.Add("El nivel inicial debe estar entre 1 y 20.");
+        if (Preferences.Texts.Any(t => t.Length > CampaignPreferences.MaxText))
+            errors.Add($"Cada preferencia puede tener hasta {CampaignPreferences.MaxText} caracteres.");
         if (string.IsNullOrWhiteSpace(Language))
             errors.Add("Elegí un idioma para el DM.");
         return errors;

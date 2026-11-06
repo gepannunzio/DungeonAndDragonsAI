@@ -155,6 +155,7 @@ public sealed partial class RemoteTableViewModel
         Speaker = e.Speaker,
         Tag = e.WhisperTo is not null ? $"susurro a {e.WhisperTo}" : e.Channel is null ? null : "privado",
         Image = e.Image is { } key ? Picture(key, e.Text) : null,
+        Rules = e.Rules ?? [],
     };
 
     // --- Pictures -----------------------------------------------------------------------------------------------------------
