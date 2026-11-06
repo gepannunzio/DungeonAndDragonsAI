@@ -70,6 +70,7 @@ public static class LobbyRpc
                 "levelup" => Line(id, host.RequestLevelUp(body.Token, body.LevelUp)),
                 "ask" => Answered(id, await host.AskAsync(body.Token, body.Topic ?? AssistantTopic.Rules, body.Text, cancellationToken)),
                 "gear" => Gear(id, await host.SuggestGearAsync(body.Token, body.Text, body.Character, cancellationToken)),
+                "dm" => DmAnswer(id, await host.DmCommandAsync(body.Token, body.Dm, cancellationToken)),
                 _ => Error(id, "La app de este jugador es de otra versión. Actualicen los dos a la misma."),
             };
         }
@@ -102,6 +103,9 @@ public static class LobbyRpc
 
     private static string Gear(int id, LobbyGear result) =>
         result.Gear is { } gear ? Result(id, gear) : Error(id, result.Error, gone: result.Error == GoneError);
+
+    private static string DmAnswer(int id, LobbyDmResult result) =>
+        result.Error is { } error ? Error(id, error, gone: error == GoneError) : Result(id, result);
 
     private static string Leave(int id, LobbyHost host, string? token)
     {
@@ -162,7 +166,8 @@ public static class LobbyRpc
         string? Image = null,
         string? Purpose = null,
         int? Total = null,
-        string? Data = null);
+        string? Data = null,
+        LobbyDmCommand? Dm = null);
 
     private sealed record UploadAnswer(string? Key);
 
@@ -237,6 +242,58 @@ public interface IRemoteLobby : IAsyncDisposable
 
     /// <summary>In a room, has Claude suggest equipment and spells on the host's PC for the character this player is making.</summary>
     Task<GearSuggestion> SuggestGearAsync(string token, string concept, Character draft, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// For the player the host made DM: does something on the host's app, which keeps the campaign (a line, a roll, an
+    /// approval, the notebook, a question to Claude). Throws with the host's reason when it could not.
+    /// </summary>
+    Task<LobbyDmResult> DmAsync(string token, LobbyDmCommand command, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Where a player's app sends its requests: the room server, or the host's own table on the same PC.</summary>
+internal interface IRpcChannel : IAsyncDisposable
+{
+    event Action? Closed;
+
+    /// <summary>Sends a request and returns its "result", or throws a <see cref="LobbyException"/> with its "error".</summary>
+    Task<JsonNode?> CallAsync(JsonObject request, TimeSpan timeout, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// The host's own app playing at the host's table, while someone else runs the game: the same requests as a joined
+/// player's, answered by <see cref="LobbyRpc"/> right here, so the host gets exactly what any player gets.
+/// </summary>
+internal sealed class LocalRpcChannel(LobbyHost host) : IRpcChannel
+{
+    private int _nextId;
+
+    public event Action? Closed
+    {
+        add { }
+        remove { }
+    }
+
+    public async Task<JsonNode?> CallAsync(JsonObject request, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        request["id"] = Interlocked.Increment(ref _nextId);
+        string? answer;
+        try
+        {
+            answer = await LobbyRpc.HandleAsync(host, request.ToJsonString(), cancellationToken).WaitAsync(timeout, cancellationToken);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new LobbyException("La mesa no responde.", ex);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (answer is null || JsonNode.Parse(answer) is not JsonObject reply)
+            throw new LobbyException("La mesa no responde.");
+        if (reply["error"]?.ToString() is { } error)
+            throw new LobbyException(error, gone: reply["gone"]?.GetValue<bool>() == true);
+        return reply["result"];
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
 /// <summary>Connects to the table an invite points to.</summary>
@@ -247,9 +304,9 @@ public sealed class RelayRemoteLobby : IRemoteLobby
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(15);
 
-    private readonly RelayClient _client;
+    private readonly IRpcChannel _client;
 
-    private RelayRemoteLobby(RelayClient client)
+    private RelayRemoteLobby(IRpcChannel client)
     {
         _client = client;
         _client.Closed += () => Closed?.Invoke();
@@ -259,6 +316,18 @@ public sealed class RelayRemoteLobby : IRemoteLobby
 
     public static async Task<IRemoteLobby> ConnectAsync(string relay, string code, RelayConnector? connect = null, CancellationToken cancellationToken = default) =>
         new RelayRemoteLobby(await RelayClient.ConnectAsync(relay, code, connect, cancellationToken));
+
+    /// <summary>The host's own table, for the host to play at it from their app while someone else runs the game.</summary>
+    public static IRemoteLobby Local(LobbyHost host) => new RelayRemoteLobby(new LocalRpcChannel(host));
+
+    public async Task<LobbyDmResult> DmAsync(string token, LobbyDmCommand command, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject { ["op"] = "dm", ["token"] = token, ["dm"] = JsonSerializer.SerializeToNode(command, LobbyRpc.Json) };
+        if (request.ToJsonString().Length > LobbyRpc.MaxRequestChars)
+            throw new LobbyException("Es demasiado texto para mandarlo de una vez. Acortalo.");
+        var wait = command.Action == "assist" ? LobbyRpc.GenerateTimeout : CallTimeout;
+        return Read<LobbyDmResult>(await _client.CallAsync(request, wait, cancellationToken));
+    }
 
     public async Task<LobbyInfo> InfoAsync(CancellationToken cancellationToken = default) =>
         Read<LobbyInfo>(await _client.CallAsync(new JsonObject { ["op"] = "info" }, CallTimeout, cancellationToken));

@@ -475,5 +475,11 @@
                                        ReviewHint="La hoja de la derecha es la que vas a tener en la partida. Cuando estés conforme, tocá «Mandar al anfitrión»." />
         </DockPanel>
     </Grid>
+
+    <!-- The host made this player DM: the DM's screen, over everything a player has -->
+    <Grid Grid.ColumnSpan="2" Panel.ZIndex="30" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding IsDm, Converter={StaticResource BoolToVisibility}}">
+        <views:RemoteDmView DataContext="{Binding Dm}" />
+    </Grid>
     </Grid>
 </UserControl>

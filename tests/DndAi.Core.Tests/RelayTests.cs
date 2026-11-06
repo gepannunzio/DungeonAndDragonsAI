@@ -453,6 +453,15 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 
+    public async Task<LobbyDmResult> DmAsync(string token, LobbyDmCommand command, CancellationToken cancellationToken = default)
+    {
+        Check();
+        // Through the JSON the room server carries, as the app sends it.
+        var sent = System.Text.Json.JsonSerializer.Deserialize<LobbyDmCommand>(System.Text.Json.JsonSerializer.Serialize(command, LobbyRpc.Json), LobbyRpc.Json);
+        var result = await Host.DmCommandAsync(token, sent, cancellationToken);
+        return result.Error is { } error ? throw new LobbyException(error, gone: error.StartsWith("Tu lugar", StringComparison.Ordinal)) : result;
+    }
+
     public Task<string?> UploadAsync(string token, string purpose, byte[] picture, CancellationToken cancellationToken = default)
     {
         Check();

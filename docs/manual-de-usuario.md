@@ -205,6 +205,7 @@ Cada campaña tiene su cuaderno: **Estado**, **Arco y plan**, **Mundo y faccione
 
 - En una campaña con Claude, el plan, el mundo y los PNJs están tapados para no spoilearte (**Leer igual** los muestra). El DM los escribe y actualiza solo, y suma una entrada a **Sesiones** cuando cierra una escena importante. Las campañas viejas empiezan con el cuaderno vacío y el DM lo completa en su próxima respuesta.
 - Si dirigís vos, escribís cada página (se guarda al cambiar de página o con **Guardar**) y el asistente la lee cuando le preguntás.
+- **Solo lo ve quien dirige**: el anfitrión, o el jugador al que le diste el rol de DM ([14.8](#148-que-dirija-otro-jugador)). Mientras dirige otro, el anfitrión juega como uno más y no lo abre; los jugadores nunca lo ven.
 - Debajo están las **skills del DM**: la persona, las guías y la configuración fijas de la campaña, y las reglas que se le mandan en cada turno. **Abrir la carpeta** muestra los archivos en `%AppData%\DndAi\cuadernos`.
 
 ---
@@ -353,6 +354,17 @@ Con una imagen, los jugadores ven **solo la imagen**, nunca el pedido.
 1. El jugador toca «⬆ Subir de nivel» en su app (o vos, debajo de la hoja elegida).
 2. Elige los **PV** (promedio o tirar el dado de golpe, que tira tu app al aprobar), la **mejora de característica** (+2 a una, +1 a dos, o una dote) cuando el nivel la da, la **subclase** cuando llega su nivel, los **trucos y conjuros nuevos** y, si su clase puede, **cambiar un conjuro**. A la derecha ve cómo queda la hoja.
 3. Te aparece en **Subidas de nivel**: **Revisar** abre lo mismo con lo que eligió, podés cambiarlo y **Aprobar** (la hoja nueva le llega sola) o **Rechazar**.
+
+### 14.8 Que dirija otro jugador
+
+Un jugador de la sala puede dirigir desde su app mientras vos jugás como uno más. **La campaña, la sala y Claude siguen en tu PC**: tu app hace todo lo que el DM pide y tira los dados, así que tiene que quedar abierta.
+
+1. Con la campaña abierta y los jugadores en la sala, arriba aparece **Que dirija** con la lista de jugadores. Elegí uno y tocá **🎭 Darle el rol de DM**.
+2. Ese jugador deja su personaje (queda libre) y su app cambia a la **pantalla del DM**: los canales (Mesa, uno por personaje, 🤫 Susurros), sus dados con **Tirada oculta**, **Pedir una tirada** (con «Que la vea solo yo»), las hojas de todos, **Cambios de hoja pedidos** y **Subidas de nivel** (**Aprobar** como lo mandó el jugador, o **Rechazar**), el **📓 Cuaderno** y **🤖 Claude** (reglas, narración y PNJ, resumen). Puede mandar imágenes de su PC con 📎.
+3. En tu PC, la mesa de DM queda tapada por tu propia app de jugador: elegís un personaje libre (o armás uno) y jugás como cualquiera, con tu canal privado con el DM, tus susurros y tu hoja. La mesa ve «Ana (DM)» y «Anfitrión (Lira)».
+4. **Volver a dirigir yo** (arriba) te devuelve la mesa; también pasa si tocás «Salir de la mesa» en tu app de jugador o si el DM se va de la sala.
+
+Por ahora el **tablero**, el bestiario, **Repartir** escritos, **✏ Editar la hoja**, revisar paso a paso una subida de nivel y las **imágenes de Claude** se manejan solo desde tu mesa: el DM a distancia todavía no los tiene. Mientras dirige otro, los jugadores siguen moviendo su ficha si el tablero estaba a la vista.
 
 La mesa se guarda en la campaña: al volver a abrirla está todo lo que se dijo.
 

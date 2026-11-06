@@ -364,7 +364,11 @@ public sealed partial class MainViewModel : ObservableObject
             // A person runs it: their table follows the online room, open now or later.
             CurrentPage = new DmTableViewModel(campaign, _roller, room: Room, roomSeats: roomSeats, save: c => _store.SaveAsync(c), notes: _notes,
                 sheetZoom: new SheetZoomViewModel(_settings), assistant: AskClaudeAsync,
-                images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)), creatureTranslations: _creatureTranslations, notebook: _notebooks) { Input = input };
+                images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)), creatureTranslations: _creatureTranslations, notebook: _notebooks,
+                // While a player in the room runs it, the host plays from the same app a joined player has.
+                hostPlayer: (lobby, token, first, reconnect) => new RemoteTableViewModel(lobby, token, first, reconnect,
+                    new NarratorViewModel(_speaker, _settings.Load), notes: _notes, ambience: new AmbienceViewModel(_ambienceSource, _music, _settings),
+                    sheetZoom: new SheetZoomViewModel(_settings))) { Input = input };
             await RefreshAsync();
             return;
         }

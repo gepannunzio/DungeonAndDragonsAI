@@ -11,7 +11,7 @@ namespace DndAi.Core.Lobby;
 /// is in (null for everyone). <see cref="Rules"/> are the rules a DM reply cites, for its references button.
 /// </summary>
 public sealed record LobbyEntry(string Author, string Text, string? Speaker = null, string? Channel = null, string? WhisperFrom = null,
-    string? WhisperTo = null, string? Image = null, IReadOnlyList<RuleReference>? Rules = null)
+    string? WhisperTo = null, string? Image = null, IReadOnlyList<RuleReference>? Rules = null, bool? Hidden = null)
 {
     /// <summary>Whether the player with <paramref name="seat"/> reads it at a table a person runs: the open channel, their own private one, their whispers.</summary>
     public bool IsSeenBy(string? seat) => WhisperTo is not null
@@ -140,7 +140,8 @@ public sealed record LobbyView(
     bool HumanDm = false,
     IReadOnlyList<LobbyRollRequest>? RollRequests = null,
     Campaigns.RulesEdition? Edition = null,
-    IReadOnlyList<string>? WhisperTargets = null);
+    IReadOnlyList<string>? WhisperTargets = null,
+    LobbyDmView? Dm = null);
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);

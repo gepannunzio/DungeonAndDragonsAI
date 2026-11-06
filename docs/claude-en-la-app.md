@@ -207,6 +207,7 @@ Prompt común: asiste en una mesa que dirige una persona, nunca dirige, solo ayu
 - La pregunta: máximo 1000 caracteres y pasa por `PlayerInputGuard` (`AssistantPrompt.EnsureAllowed`).
 - Jugadores: solo Reglas y Rol, una pregunta a la vez, máximo 40 por jugador y mesa (`LobbyHost.MaxQuestionsPerParticipant`).
 - La respuesta la ve solo quien preguntó; el DM la puede editar antes de usarla.
+- **DM a distancia** (un jugador al que el anfitrión le dio el rol de DM): pregunta con la operación `dm` acción `assist` de la sala, solo Reglas, Narración y Resumen (Imagen no). La llamada es la misma y corre en la PC del anfitrión (`DmTableViewModel.AssistRemoteDmAsync`, con `ForDm` y el cuaderno), con la escena del canal que ese DM tiene abierto. La pregunta pasa por `PlayerInputGuard` en `LobbyHost.DmCommandAsync` y otra vez en `EnsureAllowed`.
 
 ### 7.4 Encuentro
 
@@ -258,6 +259,7 @@ Límites de la sala (`LobbyHost`): 8 participantes, mensajes de hasta 1000 carac
 - **Internet**.
 - En una mesa con DM humano: el **resumen** no lee canales privados ni tiradas ocultas, y el asistente de un jugador lee **solo lo que ese jugador ve**.
 - Los **manuales** en campañas 5e (2014): ahí solo lee el SRD 5.1.
+- **El cuaderno** lo ve y lo escribe solo quien dirige: el anfitrión o, si le dio el rol, el DM a distancia, que lo trae a una carpeta temporal de su PC mientras lo tiene abierto (se borra al salir) y manda cada página cambiada en partes de 4000 caracteres; la página entera pasa por `PlayerInputGuard`, línea por línea, antes de guardarse en la PC del anfitrión, porque el asistente la lee. Los jugadores nunca lo reciben.
 
 ---
 

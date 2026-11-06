@@ -77,6 +77,14 @@
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                 </DockPanel>
                 <TextBlock Text="{Binding Players}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <!-- Someone in the room runs the game from their app; the host plays from theirs -->
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding CanGiveDmRole, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Que dirija" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox ItemsSource="{Binding DmCandidates}" SelectedItem="{Binding SelectedDmCandidate}" Width="170" VerticalAlignment="Center" />
+                    <Button Content="🎭 Darle el rol de DM" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="8,0,0,0"
+                            Command="{Binding GiveDmRoleCommand}" VerticalAlignment="Center"
+                            ToolTip="Dirige desde su app, con todo lo que tenés acá menos el tablero; la campaña, la sala y Claude siguen en esta PC y vos jugás como uno más" />
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -621,6 +629,25 @@
             <Border Style="{StaticResource Card}" Padding="20,16">
                 <views:NotebookView DataContext="{Binding Notebook}" />
             </Border>
+        </DockPanel>
+    </Grid>
+
+    <!-- A player runs the game from their app: the host plays from theirs, over the DM's table -->
+    <Grid Grid.ColumnSpan="2" Panel.ZIndex="40" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding HasRemoteDm, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="36,10">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Volver a dirigir yo" Style="{StaticResource SecondaryButton}" Padding="12,5" Margin="16,0,0,0"
+                            Command="{Binding TakeDmRoleBackCommand}" VerticalAlignment="Center" ToolTip="Dirigís vos otra vez desde esta mesa; quien dirigía vuelve a la sala" />
+                    <TextBlock Text="{Binding RemoteDmText}" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
+            </Border>
+            <Grid>
+                <TextBlock Text="Preparando tu lugar en la mesa…" Style="{StaticResource MutedText}" Margin="36,22,0,0"
+                           Visibility="{Binding HasHostPlayer, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                <views:RemoteTableView DataContext="{Binding HostPlayer}" Visibility="{Binding DataContext.HasHostPlayer, ElementName=Root, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
         </DockPanel>
     </Grid>
     </Grid>

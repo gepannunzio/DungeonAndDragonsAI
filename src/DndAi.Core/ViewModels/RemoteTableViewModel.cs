@@ -50,6 +50,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Channels.Add(_tableChannel);
         _selectedChannel = _tableChannel;
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
+        _trayDelay = trayDelay;
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
         Dice = new DiceTrayViewModel(new Core.Dice.DiceRoller(), _ => { }, trayDelay, RollOnHostAsync);
@@ -116,7 +117,34 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     public bool NeedsSeat => FreeSeats.Count > 0 && Seat is null;
 
     /// <summary>The chat and the board, once this player has a character in the campaign being played.</summary>
-    public bool ShowTable => IsPlaying && !MustCreate && !NeedsSeat;
+    public bool ShowTable => IsPlaying && !MustCreate && !NeedsSeat && !IsDm;
+
+    /// <summary>The host made this player DM: their app shows the DM's screen instead of a player's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDm), nameof(ShowTable))]
+    private RemoteDmViewModel? _dm;
+
+    public bool IsDm => Dm is not null;
+
+    private Func<TimeSpan, Task>? _trayDelay;
+
+    private void UpdateDm(LobbyDmView? view)
+    {
+        if (view is null)
+        {
+            if (Dm is { } was)
+            {
+                Dm = null;
+                was.Dispose();
+            }
+            return;
+        }
+        Dm ??= new RemoteDmViewModel(
+            command => _lobby.DmAsync(_token, command, _stop.Token),
+            bytes => _lobby.UploadAsync(_token, "chat", bytes, _stop.Token),
+            Picture, _imageFolder, Title, _trayDelay, SheetZoom);
+        Dm.Apply(view);
+    }
 
     /// <summary>This player's character sheet while they make one, filled in like the host's new campaign form.</summary>
     [ObservableProperty]
@@ -651,7 +679,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _edition = view.Edition ?? RulesEdition.Classic2014;
         SheetEditor.Edition = _edition;
         UpdateChannels(view);
-        UpdateEntries(view.Entries, speak);
+        UpdateEntries(view.Entries, speak && view.Dm is null);
+        UpdateDm(view.Dm);
         UpdateSheet(state.Character);
         UpdateRequests(view.RollRequests);
         SetHandouts(view.Sheet?.Handouts);
@@ -787,6 +816,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         if (_stop.IsCancellationRequested)
             return;
         Notes.Flush();
+        Dm?.Dispose();
         _stop.Cancel();
         IsEnded = true;
         Narrator.StopCommand.Execute(null);
