@@ -73,6 +73,7 @@ Tocá **+ Nueva campaña**. El formulario tiene dos pasos: la campaña y el grup
 | Nivel inicial | Los personajes se arman con todo lo de ese nivel. |
 | Reglas | **D&D 5.5e (2024)**, la opción por defecto, o **D&D 5e (2014)**. Queda fija. Ver [Reglas](#12-reglas-5e-y-55e-y-tus-manuales). |
 | ¿Quién dirige? | **Claude** o **Yo soy el DM (Claude me asiste)**. Queda fijo. Ver [Dirigir vos](#14-dirigir-vos-dm-humano). |
+| Dirige desde | Solo con DM humano y la sala online abierta: **Yo, desde esta PC** o un jugador de la sala, que dirige desde su app desde el primer momento (no arma personaje y vos jugás como uno más). Ver [Que dirija otro jugador](#148-que-dirija-otro-jugador). |
 
 El motor del DM (Claude Code o API) y el modelo salen de **Configuración** y también quedan fijos en la campaña al crearla.
 
@@ -103,6 +104,8 @@ La hoja se arma en diez pasos, con la hoja de papel llenándose al costado.
 8. **Conjuros**: trucos y conjuros de la lista del SRD de tu clase, hasta el nivel que alcanzás y en la cantidad que te toca. Los nombres están en castellano y en inglés.
 9. **Personalidad**: rasgos, ideales, vínculos y defectos.
 10. **Revisar**: corregí lo que quieras antes de empezar.
+
+**Retrato**: al costado, debajo de «Tu hoja hasta ahora», **📷 Elegir retrato** pone una imagen de tu PC (PNG o JPG) como retrato del personaje desde la creación; **Quitar** la saca. Se ve entera en la hoja (sin recortes) y queda guardada con la campaña nueva. Un jugador unido lo elige en su app y le llega al anfitrión cuando su personaje entra al grupo.
 
 **Sugerir equipo y conjuros con Claude** arma las dos cosas según tu idea, tu trasfondo y tu historia. En la sala online lo hace el Claude del anfitrión.
 
@@ -147,12 +150,15 @@ En el chat, **Hoja completa** abre la hoja de papel. Tiene tres pestañas:
 
 La tirada aparece en tu mensaje como `🎲 Sigilo: d20+3 = 15 (12+3)` y el DM la acepta tal cual. En una mesa con otros, las tiradas las hace la PC del anfitrión y no se pueden escribir a mano.
 
+En una mesa con otros, **cada tirada que podés ver rueda en tu pantalla** con el resultado, también con el tablero abierto: las de los otros jugadores y las del DM. Las de un jugador muestran sus bonificadores a todos; las de una criatura que el DM muestra, solo el dado y el total («🎲 Garra: 17»): los bonificadores los ve el DM.
+
 ---
 
 ## 8. Tablero de combate
 
 Cuando empieza un combate, el DM arma un mapa arriba del chat: terreno (paredes, terreno difícil, agua, puertas, peligros), fichas, puntos de vida, condiciones, ronda y orden de iniciativa.
 
+- Las criaturas **Grandes** ocupan 2×2 casillas, las **Enormes** 3×3 y las **Gargantuescas** 4×4 (la tabla de tamaños del SRD). Nadie puede terminar en ninguna de sus casillas, y la distancia se cuenta desde su borde.
 - **Arrastrá tu ficha** para moverte. El movimiento se agrega a tu mensaje (`🗺 Bram: B3 → E5 (15 pies)`) y el DM lo aplica con las reglas (velocidad, terreno difícil, ataques de oportunidad).
 - Mientras el DM espera una tirada tuya, no podés mover.
 - Cuando termina el combate, el tablero desaparece.
@@ -300,7 +306,7 @@ Con **📎** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próximo
 ### 14.2 Tiradas
 
 - **Pedir una tirada**: en «Mesa», a todos; en un canal, a ese jugador. Tildá «Que la vea solo yo» para una tirada secreta: el pedido no sale en Mesa, solo en el canal privado de cada jugador al que se lo pediste. Al jugador le aparece como botón arriba de su hoja.
-- Tus dados, con **Tirada oculta** para tirar detrás de la pantalla.
+- Tus dados, con **Tirada oculta** para tirar detrás de la pantalla. Las que no ocultás ruedan en la pantalla de los que las ven (toda la mesa, o solo ese jugador en su canal).
 - Cada jugador elige si tira para toda la mesa o **solo al DM**.
 
 ### 14.3 Hojas
@@ -316,9 +322,9 @@ Con **📎** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próximo
 
 Botón **🗺** arriba, con pestañas a la derecha:
 
-- **Mapa y turnos**: armar un mapa vacío, pinceles (pared, terreno difícil, agua...; manteniendo el botón apretado pintás o borrás todas las casillas por las que pasás), **Mapas guardados** (ponele nombre y «Guardar mapa»; «Usar este mapa» lo vuelve a poner y mueve las fichas que caen en una pared a la casilla libre más cercana), poner al grupo, tirar iniciativa, siguiente turno, terminar combate.
+- **Mapa y turnos**: armar un mapa vacío, pinceles (pared, terreno difícil, agua...; manteniendo el botón apretado pintás o borrás todas las casillas por las que pasás, aunque muevas el mouse rápido; el mapa se guarda y les llega a los jugadores al soltar), **Mapas guardados** (ponele nombre y «Guardar mapa»; «Usar este mapa» lo vuelve a poner y mueve las fichas que caen en una pared a la casilla libre más cercana), poner al grupo, tirar iniciativa, siguiente turno, terminar combate.
 - **Ficha elegida**: renombrar una criatura, daño y curación, estados, iniciativa, sacarla, el **objetivo** de sus ataques y su ficha.
-- **Bestiario**: buscar por nombre, tipo o VD, en castellano o en inglés, leer la ficha y ponerla en el tablero («Tirar los PV» para que entre con PV tirados en vez del promedio).
+- **Bestiario**: buscar por nombre, tipo o VD, en castellano o en inglés, leer la ficha y ponerla en el tablero («Tirar los PV» para que entre con PV tirados en vez del promedio). Entra con su tamaño: un ogro (Grande) ocupa 2×2 casillas.
 - **Encuentro**: contale la situación a Claude y elige criaturas del bestiario sin pasarse del presupuesto de PX, o uno al azar con un tema opcional.
 
 Debajo del mapa están todas las fichas con PV, CA, iniciativa y estados.
@@ -330,7 +336,7 @@ Debajo del mapa están todas las fichas con PV, CA, iniciativa y estados.
 - Están **en castellano**: el nombre, el tipo y los tipos de daño los trae la app; los rasgos y acciones los traduce **Claude una sola vez por criatura** y quedan guardados en tu PC. Si una aparece sola al buscar, tocá «🌐 Traducir con Claude».
 - Tocás el modificador de una característica para una prueba, «Salv.» para la salvación, y cada ataque para el golpe y el daño contra el objetivo elegido. Cada ataque muestra su alcance o su distancia en pies; si el objetivo está más lejos, la app te avisa («a 20 pies: fuera de su alcance (5 pies)»).
 - **✏ Personalizar**: la misma ficha se vuelve recuadros (nombre, tipo, CA, PV, velocidad, VD, PX, características, ataques con su alcance y distancia, rasgos, notas). **Guardar** la deja en tu bestiario con ★; con el mismo nombre reemplaza a la del SRD en esta campaña.
-- Las tiradas de las criaturas las ves **solo vos**, salvo que tildes «Que los jugadores vean las tiradas de las criaturas».
+- Las tiradas de las criaturas las ves **solo vos**, salvo que tildes «Que los jugadores vean las tiradas de las criaturas». Aun así, los jugadores ven el dado y el total, no los bonificadores (en tu chat la ves completa).
 
 ### 14.6 Claude te asiste
 
@@ -358,14 +364,15 @@ Con una imagen, los jugadores ven **solo la imagen**, nunca el pedido.
 
 ### 14.8 Que dirija otro jugador
 
-Un jugador de la sala puede dirigir desde su app mientras vos jugás como uno más. **La campaña, la sala y Claude siguen en tu PC**: tu app hace todo lo que el DM pide y tira los dados, así que tiene que quedar abierta.
+Un jugador de la sala puede dirigir desde su app mientras vos jugás como uno más. **La campaña, la sala y Claude siguen en tu PC**: tu app guarda todo lo que hace el DM, se lo muestra a los jugadores y responde por Claude, así que tiene que quedar abierta.
 
-1. Con la campaña abierta y los jugadores en la sala, arriba aparece **Que dirija** con la lista de jugadores. Elegí uno y tocá **🎭 Darle el rol de DM**.
-2. Ese jugador deja su personaje (queda libre) y su app cambia a la **pantalla del DM**: los canales (Mesa, uno por personaje, 🤫 Susurros), sus dados con **Tirada oculta**, **Pedir una tirada** (con «Que la vea solo yo»), las hojas de todos, **Cambios de hoja pedidos** y **Subidas de nivel** (**Aprobar** como lo mandó el jugador, o **Rechazar**), el **📓 Cuaderno** y **🤖 Claude** (reglas, narración y PNJ, resumen). Puede mandar imágenes de su PC con 📎.
-3. En tu PC, la mesa de DM queda tapada por tu propia app de jugador: elegís un personaje libre (o armás uno) y jugás como cualquiera, con tu canal privado con el DM, tus susurros y tu hoja. La mesa ve «Ana (DM)» y «Anfitrión (Lira)».
-4. **Volver a dirigir yo** (arriba) te devuelve la mesa; también pasa si tocás «Salir de la mesa» en tu app de jugador o si el DM se va de la sala.
+1. Con la campaña abierta, en la sala online de la barra lateral hacé **clic derecho en el nombre del jugador → 🎭 Darle el rol de DM**. También se puede elegir al crear la campaña, en **Dirige desde** (ese jugador no arma personaje).
+2. Ese jugador deja su personaje (queda libre) y su app abre **la misma mesa de DM que tenés vos**, con una copia de la campaña: los canales, los dados con **Tirada oculta**, **Pedir una tirada**, las hojas de todos con **✏ Editar la hoja**, **Cambios de hoja pedidos** y **Subidas de nivel** (con el asistente para revisarlas), **Repartir**, el **🗺 Tablero** completo (mapas, bestiario, fichas de criaturas, encuentros, turnos, mostrarlo a los jugadores), el **📓 Cuaderno** y **🤖 Claude** con todos los temas, la imagen incluida. Lo que necesita Claude o el motor de imágenes corre en tu PC.
+3. **Los permisos sobre los jugadores pasan con el rol**: los cambios de hoja y las subidas de nivel que te habían pedido y todavía esperaban van al nuevo DM, y los movimientos en el tablero los revisa su mesa.
+4. En tu PC, la mesa de DM queda tapada por tu propia app de jugador: elegís un personaje libre (o armás uno) y jugás como cualquiera. La mesa ve «Ana (DM)» y «Anfitrión (Lira)».
+5. **Volver a dirigir yo** (arriba) te devuelve la mesa; también pasa si el DM toca **Dejar de dirigir** en su mesa, si tocás «Salir de la mesa» en tu app de jugador o si el DM se va de la sala. Lo que el DM a distancia todavía no había aprobado vuelve a tu mesa.
 
-Por ahora el **tablero**, el bestiario, **Repartir** escritos, **✏ Editar la hoja**, revisar paso a paso una subida de nivel y las **imágenes de Claude** se manejan solo desde tu mesa: el DM a distancia todavía no los tiene. Mientras dirige otro, los jugadores siguen moviendo su ficha si el tablero estaba a la vista.
+Las dos apps tienen que tener la misma versión.
 
 La mesa se guarda en la campaña: al volver a abrirla está todo lo que se dijo.
 

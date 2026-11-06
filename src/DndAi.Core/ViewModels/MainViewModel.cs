@@ -263,7 +263,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         NewCampaignViewModel? form = null;
         form = new NewCampaignViewModel(_store, _campaignFactory, _generators, _roller,
-            campaign => OpenNewCampaignAsync(campaign, form!.RoomSeats), GoHome, Room,
+            campaign => OpenNewCampaignAsync(campaign, form!.RoomSeats, form.OwnPortraits, form.DmParticipantId), GoHome, Room,
             planners: _generators as ICampaignPlannerFactory, notebooks: _notebooks);
         CurrentPage = form;
     }
@@ -348,10 +348,26 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void GoHome() => CurrentPage = null;
 
-    private async Task OpenNewCampaignAsync(Campaign campaign, IReadOnlyDictionary<string, string> roomSeats)
+    private async Task OpenNewCampaignAsync(Campaign campaign, IReadOnlyDictionary<string, string> roomSeats,
+        IReadOnlyDictionary<string, byte[]>? portraits = null, string? dmParticipant = null)
     {
+        // The portraits picked while making the characters go in the campaign's pictures, where the sheets find them.
+        foreach (var (name, bytes) in portraits ?? new Dictionary<string, byte[]>())
+        {
+            try
+            {
+                ImageFiles.SaveOwnPortrait(ImageFolder(campaign.Id), name, bytes);
+            }
+            catch (ImageImportException)
+            {
+                // The sheet can still take one later from «📷 Imagen propia».
+            }
+        }
         await RefreshAsync();
         await OpenChatAsync(campaign, roomSeats);
+        // The host left it to a player in the room from the start: they run it from their app, and the host plays.
+        if (dmParticipant is not null && CurrentPage is DmTableViewModel table && await table.GiveDmRoleToAsync(dmParticipant) is { } refused)
+            table.Status = refused;
     }
 
     /// <summary>Each campaign keeps its pictures in its own folder.</summary>

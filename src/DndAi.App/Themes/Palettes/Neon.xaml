@@ -36,6 +36,7 @@
     <SolidColorBrush x:Key="InkMutedBrush" Color="#A59CD3" />
     <SolidColorBrush x:Key="PenBrush" Color="#2DE2E6" />
     <SolidColorBrush x:Key="MarkBrush" Color="#FF3EA5" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#26FFFFFF" />
     <SolidColorBrush x:Key="HighlightBrush" Color="#44FF3EA5" />
 
     <FontFamily x:Key="DisplayFont">pack://application:,,,/Fonts/#Chakra Petch</FontFamily>

@@ -219,8 +219,6 @@
         </ScrollViewer>
     </DockPanel>
 
-    <!-- Rolls at the shared table, as they happen -->
-    <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" />
 
     <!-- Side panel: this player's sheet and dice rolled by the host -->
     <Border Grid.Column="1" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
@@ -319,6 +317,9 @@
             <views:CombatBoardView DataContext="{Binding Board}" />
         </DockPanel>
     </Grid>
+
+    <!-- Rolls at the shared table, as they happen: over the chat and over the board, so everyone sees the dice roll -->
+    <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" Panel.ZIndex="5" />
 
     <!-- The full sheet over the chat and the board -->
     <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
@@ -479,7 +480,10 @@
     <!-- The host made this player DM: the DM's screen, over everything a player has -->
     <Grid Grid.ColumnSpan="2" Panel.ZIndex="30" Background="{DynamicResource WindowBackground}"
           Visibility="{Binding IsDm, Converter={StaticResource BoolToVisibility}}">
-        <views:RemoteDmView DataContext="{Binding Dm}" />
+        <!-- The same DM's table the host would have, over the copy of the campaign (MainWindow's template draws it) -->
+        <TextBlock Text="Trayendo la campaña de la PC del anfitrión…" Style="{StaticResource MutedText}" Margin="36,22,0,0"
+                   Visibility="{Binding IsLoadingDm, Converter={StaticResource BoolToVisibility}}" />
+        <ContentControl Content="{Binding DmTable}" Focusable="False" />
     </Grid>
     </Grid>
 </UserControl>

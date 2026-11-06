@@ -325,7 +325,7 @@ public sealed class RelayRemoteLobby : IRemoteLobby
         var request = new JsonObject { ["op"] = "dm", ["token"] = token, ["dm"] = JsonSerializer.SerializeToNode(command, LobbyRpc.Json) };
         if (request.ToJsonString().Length > LobbyRpc.MaxRequestChars)
             throw new LobbyException("Es demasiado texto para mandarlo de una vez. Acortalo.");
-        var wait = command.Action == "assist" ? LobbyRpc.GenerateTimeout : CallTimeout;
+        var wait = command.Action is "assist" or "assist-raw" or "draw" or "chunk" ? LobbyRpc.GenerateTimeout : CallTimeout;
         return Read<LobbyDmResult>(await _client.CallAsync(request, wait, cancellationToken));
     }
 

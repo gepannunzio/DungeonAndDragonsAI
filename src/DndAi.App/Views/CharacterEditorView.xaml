@@ -717,6 +717,17 @@
             <Border Grid.Column="2" BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="1.5,0,0,0" Padding="16">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="TU HOJA HASTA AHORA" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,8" />
+                    <!-- A picture of the player's own as the character's portrait, kept with the sheet when the campaign starts -->
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <WrapPanel>
+                            <Button Content="📷 Elegir retrato" Style="{StaticResource PaperButton}" Padding="8,3" Margin="0,0,6,0" Click="OnChoosePortrait"
+                                    ToolTip="Una imagen tuya (PNG o JPG) como retrato del personaje: aparece en la hoja y Claude la usa al dibujar escenas" />
+                            <Button Content="Quitar" Style="{StaticResource PaperButton}" Padding="8,3" Command="{Binding ClearPortraitCommand}"
+                                    Visibility="{Binding HasPortrait, Converter={StaticResource BoolToVisibility}}" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding PortraitStatus}" Style="{StaticResource SheetText}" FontSize="12" Foreground="{DynamicResource MarkBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Visibility="{Binding PortraitStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                    </StackPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <views:MiniSheetView DataContext="{Binding Preview}" />
                     </ScrollViewer>

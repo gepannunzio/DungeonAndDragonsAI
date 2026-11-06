@@ -24,6 +24,25 @@ public sealed record Monster(string Name, string Kind, int ArmorClass, int HitPo
     /// <summary>The SRD's stat block as plain text, for the DM to read.</summary>
     public string Block { get; init; } = "";
 
+    /// <summary>
+    /// Squares per side it takes up on the board, from the size in <see cref="Kind"/>: Large 2 (10 by 10 feet), Huge 3, Gargantuan
+    /// 4 (20 by 20 feet or more), everything smaller 1 (the SRD's «Size Categories» table).
+    /// </summary>
+    [JsonIgnore]
+    public int Squares => SquaresFor(Kind);
+
+    public static int SquaresFor(string kind)
+    {
+        var first = kind.TrimStart().Split([' ', ',', '('], 2)[0].ToLowerInvariant();
+        return first switch
+        {
+            "large" or "grande" => 2,
+            "huge" or "enorme" => 3,
+            "gargantuan" or "gargantuesco" or "gargantuesca" => 4,
+            _ => 1,
+        };
+    }
+
     /// <summary>The attacks in the block, to roll from it.</summary>
     public IReadOnlyList<MonsterAttack> Attacks { get; init; } = [];
 

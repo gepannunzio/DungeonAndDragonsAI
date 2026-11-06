@@ -159,6 +159,7 @@ public static class SystemPromptBuilder
         - Squares are 5 feet. Columns are letters from A (left), rows are numbers from 1 (top); the map is at most 26 by 26. An `area` is one square ("C4") or a rectangle between two corners ("A1:L1").
         - Terrain kinds: `wall`, `difficult`, `water`, `door`, `hazard`. Every other square is open floor.
         - Sides: `party` for the player characters and companions, `enemy`, `neutral`. Use the characters' names exactly as on their sheets.
+        - A creature bigger than Medium takes up more squares: add `"size": 2` for Large (10 by 10 feet), 3 for Huge, 4 for Gargantuan; `pos` is its top-left square.
         - `turn` is the id of the creature acting now. List every creature on the map in each block, with current hit points and conditions. You may leave out `map` when it has not changed since the last block.
         - The player moves their tokens on the map; the app then adds a line such as `🗺 Bram: B3 → E5 (15 pies)` to their message. Treat it as the move they declare, and apply the rules (speed, difficult terrain, opportunity attacks).
         - When you ask the player for a roll (attack, damage, save, check), add `"awaiting_roll": true` to that block; the app does not let them move until you answer the roll.

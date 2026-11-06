@@ -416,6 +416,29 @@ public sealed partial class LobbyViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Set by the open campaign a person runs while it may give the DM's role to someone in the room (the room's menu on a
+    /// participant offers it); null otherwise.
+    /// </summary>
+    public Func<string, Task>? DmRoleGiver
+    {
+        get => _dmRoleGiver;
+        set
+        {
+            if (SetProperty(ref _dmRoleGiver, value))
+                OnPropertyChanged(nameof(CanGiveDmRole));
+        }
+    }
+
+    private Func<string, Task>? _dmRoleGiver;
+
+    public bool CanGiveDmRole => DmRoleGiver is not null;
+
+    /// <summary>Gives the DM's role to this participant: they run the open campaign from their app, and the host plays.</summary>
+    [RelayCommand]
+    private Task GiveDmRoleAsync(LobbyParticipantRow? row) =>
+        row is not null && DmRoleGiver is { } give ? give(row.Id) : Task.CompletedTask;
+
     [RelayCommand]
     private void Kick(LobbyParticipantRow? row)
     {

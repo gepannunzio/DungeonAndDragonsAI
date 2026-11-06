@@ -36,6 +36,7 @@
     <SolidColorBrush x:Key="InkMutedBrush" Color="#66635C" />
     <SolidColorBrush x:Key="PenBrush" Color="#2F5D8A" />
     <SolidColorBrush x:Key="MarkBrush" Color="#2F5D8A" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#17000000" />
     <SolidColorBrush x:Key="HighlightBrush" Color="#332F5D8A" />
 
     <FontFamily x:Key="DisplayFont">pack://application:,,,/Fonts/#Inter</FontFamily>

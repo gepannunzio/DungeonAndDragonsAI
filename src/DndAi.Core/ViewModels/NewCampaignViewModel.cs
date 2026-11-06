@@ -87,9 +87,38 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         _roomHost = null;
     }
 
+    /// <summary>The portraits picked on this PC while making the characters, by character name, to keep with the new campaign.</summary>
+    public IReadOnlyDictionary<string, byte[]> OwnPortraits =>
+        Party.Where(p => !p.IsRemote && p.PortraitBytes is not null && !string.IsNullOrWhiteSpace(p.Name))
+            .GroupBy(p => p.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().PortraitBytes!, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Who in the room plays which new character, by participant id, for the table the campaign opens.</summary>
     public IReadOnlyDictionary<string, string> RoomSeats =>
-        Party.Where(p => p.IsRemote && p.IsRemoteReady).ToDictionary(p => p.RemoteId!, p => p.RemoteCharacter!.Name);
+        InParty.Where(p => p.IsRemote && p.IsRemoteReady).ToDictionary(p => p.RemoteId!, p => p.RemoteCharacter!.Name);
+
+    public const string HostRuns = "Yo, desde esta PC";
+
+    /// <summary>Who runs a campaign a person runs: the host, or someone in the room from their own app.</summary>
+    public ObservableCollection<string> DmRunners { get; } = [HostRuns];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DmRunnerHint))]
+    private string _dmRunner = HostRuns;
+
+    /// <summary>The room is open and a person runs the campaign: the host can leave it to a player from the start.</summary>
+    public bool CanPickDmRunner => IsHumanDm && IsInRoom;
+
+    public string DmRunnerHint => DmParticipantId is null
+        ? "Dirigís vos desde esta PC."
+        : $"{DmRunner} dirige desde su app, con la misma mesa que tendrías vos; la campaña, la sala y Claude quedan en esta PC y vos jugás como uno más. Su personaje no entra al grupo.";
+
+    /// <summary>The participant who will run the new campaign from their app, or null for the host.</summary>
+    public string? DmParticipantId =>
+        CanPickDmRunner && DmRunner != HostRuns ? Party.FirstOrDefault(p => p.IsRemote && p.RemotePlayer == DmRunner)?.RemoteId : null;
+
+    /// <summary>The characters that go in the party: all but the slot of whoever runs the game from the room.</summary>
+    private IEnumerable<CharacterEditorViewModel> InParty => Party.Where(p => DmParticipantId is not { } dm || p.RemoteId != dm);
 
     /// <summary>The room is open and its participants make characters for this campaign.</summary>
     public bool IsInRoom => _roomHost is not null;
@@ -142,7 +171,18 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         Renumber();
         if (SelectedMember is not null && !Party.Contains(SelectedMember))
             SelectedMember = Party.FirstOrDefault();
+        var runners = Party.Where(p => p.IsRemote).Select(p => p.RemotePlayer!).Prepend(HostRuns).ToList();
+        if (!runners.SequenceEqual(DmRunners))
+        {
+            DmRunners.Clear();
+            foreach (var runner in runners)
+                DmRunners.Add(runner);
+        }
+        if (!DmRunners.Contains(DmRunner))
+            DmRunner = HostRuns;
         OnPropertyChanged(nameof(IsInRoom));
+        OnPropertyChanged(nameof(CanPickDmRunner));
+        OnPropertyChanged(nameof(DmRunnerHint));
         OnPropertyChanged(nameof(RoomHint));
         OnPropertyChanged(nameof(PartySizeLabel));
         OnPropertyChanged(nameof(HasNextMember));
@@ -193,7 +233,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     /// <summary>Who runs the game. A person running it plays no character; the room's players bring theirs.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PartySizeOptions), nameof(IsHumanDm), nameof(PartySizeLabel))]
+    [NotifyPropertyChangedFor(nameof(PartySizeOptions), nameof(IsHumanDm), nameof(PartySizeLabel), nameof(CanPickDmRunner), nameof(DmRunnerHint))]
     private Option<DmKind> _dm;
 
     public bool IsHumanDm => Dm.Value == DmKind.Human;
@@ -448,8 +488,8 @@ public sealed partial class NewCampaignViewModel : ObservableObject
 
     public IReadOnlyList<string> ValidateParty()
     {
-        var errors = Party.Where(p => p.IsRemote && !p.IsRemoteReady).Select(p => $"Falta que {p.RemotePlayer} termine su personaje y lo mande.").ToList();
-        var characters = Party.Where(p => !p.IsRemote || p.IsRemoteReady).Select(p => p.ToCharacter()).ToList();
+        var errors = InParty.Where(p => p.IsRemote && !p.IsRemoteReady).Select(p => $"Falta que {p.RemotePlayer} termine su personaje y lo mande.").ToList();
+        var characters = InParty.Where(p => !p.IsRemote || p.IsRemoteReady).Select(p => p.ToCharacter()).ToList();
         errors.AddRange(characters.SelectMany(c => c.Validate()));
         if (IsHumanDm && characters.Count == 0)
             errors.Add("El grupo no tiene personajes. Armá alguno acá o esperá a que los jugadores de la sala manden el suyo.");
@@ -466,7 +506,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     private async Task CreateAsync()
     {
         // The room's characters count too.
-        var settings = ToSettings() with { PartySize = Party.Count };
+        var settings = ToSettings() with { PartySize = InParty.Count() };
         Errors.Clear();
         foreach (var error in settings.Validate().Concat(ValidateParty()))
             Errors.Add(error);
@@ -481,7 +521,7 @@ public sealed partial class NewCampaignViewModel : ObservableObject
         if (Errors.Count > 0 || Party.Any(p => p.IsBusy))
             return;
 
-        var party = Party.Select(p => p.ToCharacter()).ToList();
+        var party = InParty.Select(p => p.ToCharacter()).ToList();
         IReadOnlyDictionary<Notebook.NotebookSection, string>? plan = null;
         if (PlanWithClaude && CanPlan)
         {

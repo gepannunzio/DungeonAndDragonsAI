@@ -45,6 +45,12 @@
                 <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
                            Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}"
                            Text="Vos sos el DM: no jugás ningún personaje. Los jugadores entran por la sala online (barra lateral) con su app; los personajes de abajo son para ellos." />
+                <StackPanel Visibility="{Binding CanPickDmRunner, Converter={StaticResource BoolToVisibility}}">
+                    <Label Content="Dirige desde" />
+                    <ComboBox ItemsSource="{Binding DmRunners}" SelectedItem="{Binding DmRunner}"
+                              ToolTip="Podés dejarle el rol de DM a alguien de la sala desde el principio: dirige desde su app y vos jugás como uno más." />
+                    <TextBlock Text="{Binding DmRunnerHint}" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
+                </StackPanel>
 
                 <Label Content="Idea o premisa (opcional; si la dejás vacía, el DM inventa una)" />
                 <TextBox Text="{Binding Premise, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />

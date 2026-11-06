@@ -512,12 +512,21 @@ public sealed partial class LobbyHost
     }
 
     /// <summary>Shows everyone a roll the host made in their own app. It reaches the DM in the host's message, as before.</summary>
-    public LobbyDiceRoll RecordHostRoll(DiceRoll roll, string? label)
+    /// <param name="hideDetail">A creature's roll: the players see the dice and the total, never its bonuses.</param>
+    /// <param name="toSeat">A roll in a character's private channel: only that character's player (and the DM) sees it fly.</param>
+    public LobbyDiceRoll? RecordHostRoll(DiceRoll roll, string? label, bool hideDetail = false, string? toSeat = null)
     {
         LobbyDiceRoll made;
         lock (_gate)
         {
-            made = AddRoll(HostRoller(), roll, CleanLabel(label));
+            string? privateTo = null;
+            if (toSeat is not null)
+            {
+                if (_participants.FirstOrDefault(p => SameSeat(p.Seat, toSeat)) is not { } player)
+                    return null;
+                privateTo = player.Id;
+            }
+            made = AddRoll(HostRoller(), roll, CleanLabel(label), privateTo, hideDetail);
             Bump();
         }
         Changed?.Invoke();
@@ -535,9 +544,11 @@ public sealed partial class LobbyHost
     }
 
     /// <param name="privateTo">The participant who alone sees it, besides the host; null shows it to everyone.</param>
-    private LobbyDiceRoll AddRoll(string roller, DiceRoll roll, string? label, string? privateTo = null)
+    private LobbyDiceRoll AddRoll(string roller, DiceRoll roll, string? label, string? privateTo = null, bool hideDetail = false)
     {
         var made = LobbyDiceRoll.From(++_lastRollId, roller, roll, label, privateTo is not null);
+        if (hideDetail)
+            made = made with { Line = "🎲 " + roll.DescribeTotal(label) };
         _rolls.Add(made);
         if (privateTo is not null)
             _rollOwners[made.Id] = privateTo;
