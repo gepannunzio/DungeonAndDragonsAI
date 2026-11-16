@@ -69,13 +69,15 @@ public class NotesTests : IDisposable
 
         notes.Text = "Pis";
         notes.Text = "Pistas";
-        Assert.Equal(2, gate.Waiting.Count);
+        // Writing with no note open starts one (that is a change too), then each keystroke waits again.
+        Assert.Equal(3, gate.Waiting.Count);
         Assert.True(gate.Waiting[0].Task.IsCanceled);
-        Assert.Equal("", store.Load("k"));
+        Assert.True(gate.Waiting[1].Task.IsCanceled);
+        Assert.Empty(store.LoadAll("k"));
 
-        gate.Waiting[1].SetResult();
+        gate.Waiting[2].SetResult();
         await notes.Saving;
-        Assert.Equal("Pistas", store.Load("k"));
+        Assert.Equal("Pistas", store.LoadAll("k").Single().Text);
         Assert.Null(notes.Error);
         Assert.Equal("Pistas", new NotesViewModel(store, "k").Text);
     }
@@ -88,11 +90,11 @@ public class NotesTests : IDisposable
         var notes = new NotesViewModel(store, "k", gate.Delay);
 
         notes.Flush();
-        Assert.False(File.Exists(Path.Combine(_root, "k.txt")));
+        Assert.False(File.Exists(Path.Combine(_root, "k.notas.json")));
 
         notes.Text = "El mapa está en la torre.";
         notes.Flush();
-        Assert.Equal("El mapa está en la torre.", store.Load("k"));
+        Assert.Equal("El mapa está en la torre.", store.LoadAll("k").Single().Text);
         Assert.True(gate.Waiting[0].Task.IsCanceled);
     }
 
@@ -125,7 +127,7 @@ public class NotesTests : IDisposable
         chat.Notes.Text = "Nadie confía en el alcalde.";
         await chat.LeaveAsync();
 
-        Assert.Equal("Nadie confía en el alcalde.", store.Load(NotesStore.CampaignKey(campaign.Id)));
+        Assert.Equal("Nadie confía en el alcalde.", store.LoadAll(NotesStore.CampaignKey(campaign.Id)).Single().Text);
         Assert.Equal("Nadie confía en el alcalde.", new ChatViewModel(campaign, new FakeDmFactory(() => null), notes: store).Notes.Text);
     }
 
@@ -146,6 +148,72 @@ public class NotesTests : IDisposable
         table.Notes.Text = "Lo de la vez pasada\nEl lobo era un druida.";
         await table.LeaveCommand.ExecuteAsync(null);
 
-        Assert.Equal("Lo de la vez pasada\nEl lobo era un druida.", store.Load(NotesStore.TableKey("La cripta", "Lira")));
+        Assert.Equal("Lo de la vez pasada\nEl lobo era un druida.", store.LoadAll(NotesStore.TableKey("La cripta", "Lira")).Single().Text);
+    }
+
+    [Fact]
+    public void The_old_single_text_becomes_the_first_note()
+    {
+        var store = new NotesStore(_root);
+        store.Save("k", "Deuda: 5 po a Gruk.");
+
+        var notes = new NotesViewModel(store, "k");
+
+        Assert.Equal("Notas", notes.Title);
+        Assert.Equal("Deuda: 5 po a Gruk.", notes.Text);
+        Assert.Single(notes.Items);
+    }
+
+    [Fact]
+    public async Task The_player_keeps_several_notes_finds_them_and_brings_back_a_deleted_one()
+    {
+        var store = new NotesStore(_root);
+        var notes = new NotesViewModel(store, "k", (_, _) => Task.CompletedTask);
+        Assert.False(notes.HasNotes);
+        Assert.Equal("", notes.Text);
+
+        notes.AddNoteCommand.Execute(null);
+        notes.Title = "Pnjs";
+        notes.Text = "El alcalde miente.\nGruk me debe 5 po.";
+        notes.AddNoteCommand.Execute(null);
+        notes.Title = "";
+        notes.Text = "La torre del norte tiene una puerta secreta.";
+        await notes.Saving;
+
+        // The newest goes first; one without a title shows its first line.
+        Assert.Equal(["La torre del norte tiene una puerta secr…", "Pnjs"], notes.Shown.Select(n => n.Label));
+        Assert.Equal(2, store.LoadAll("k").Count);
+
+        notes.Search = "alcalde";
+        Assert.Equal(["Pnjs"], notes.Shown.Select(n => n.Label));
+        // The open note stays open while it is not among the results.
+        Assert.StartsWith("La torre", notes.Text);
+        Assert.Null(notes.ListSelection);
+        notes.ListSelection = notes.Shown[0];
+        notes.ListSelection = null;
+        Assert.Equal("Pnjs", notes.Title);
+
+        notes.Search = "";
+        notes.DeleteNoteCommand.Execute(null);
+        Assert.Single(notes.Items);
+        Assert.StartsWith("La torre", notes.Text);
+        Assert.Contains("Pnjs", notes.UndoText);
+        notes.UndoDeleteCommand.Execute(null);
+        Assert.Equal("Pnjs", notes.Title);
+        await notes.Saving;
+
+        var again = new NotesViewModel(store, "k");
+        Assert.Equal(["Pnjs", "La torre del norte tiene una puerta secr…"], again.Shown.Select(n => n.Label));
+        Assert.Equal("El alcalde miente.\nGruk me debe 5 po.", again.Text);
+    }
+
+    [Fact]
+    public void A_damaged_list_falls_back_to_the_old_notes()
+    {
+        var store = new NotesStore(_root);
+        store.Save("k", "Lo viejo");
+        File.WriteAllText(Path.Combine(_root, "k.notas.json"), "{ esto no es json");
+
+        Assert.Equal("Lo viejo", store.LoadAll("k").Single().Text);
     }
 }

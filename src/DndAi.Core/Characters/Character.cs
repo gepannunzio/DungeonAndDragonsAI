@@ -88,6 +88,15 @@ public sealed record Character
     /// <summary>Skill ids from <see cref="Srd5e.Skills"/>.</summary>
     public IReadOnlyList<string> SkillProficiencies { get; init; } = [];
 
+    /// <summary>Skill ids, of the proficient ones, where the proficiency bonus counts double (the rogue's and bard's Expertise).</summary>
+    public IReadOnlyList<string> Expertise { get; init; } = [];
+
+    /// <summary>
+    /// Armor, weapons, tools and languages, one line each (see <see cref="ProficiencyRules.Default"/>). Empty for older
+    /// saves, whose sheet then shows what the race, background and class give.
+    /// </summary>
+    public string Proficiencies { get; init; } = "";
+
     public string Equipment { get; init; } = "";
 
     /// <summary>Spells known, prepared or in the spellbook, cantrips first, by their SRD English name (see <see cref="SrdSpells"/>).</summary>
@@ -152,7 +161,7 @@ public sealed record Character
     public IReadOnlyList<Attack> Attacks() => Weapons.AttacksFor(this);
 
     public int SkillModifier(Srd5e.SkillInfo skill) =>
-        Abilities.ModifierOf(skill.Ability) + (SkillProficiencies.Contains(skill.Id) ? ProficiencyBonus : 0);
+        Abilities.ModifierOf(skill.Ability) + (SkillProficiencies.Contains(skill.Id) ? ProficiencyBonus * (Expertise.Contains(skill.Id) ? 2 : 1) : 0);
 
     public int SavingThrowModifier(Ability ability) =>
         Abilities.ModifierOf(ability) + (Srd5e.ClassById(Class)?.SavingThrows.Contains(ability) == true ? ProficiencyBonus : 0);

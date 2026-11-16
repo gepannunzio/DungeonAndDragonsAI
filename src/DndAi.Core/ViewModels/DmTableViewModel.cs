@@ -67,7 +67,7 @@ public sealed record AssistantTopicOption(AssistantTopic Topic, string Name, str
 /// a private channel with each character, every sheet, and the dice. The players sit at the online room; what they say and
 /// roll reaches this page through <see cref="LobbyHost.TakeTableEvents"/> and is kept in <see cref="Campaign.Table"/>.
 /// </summary>
-public sealed partial class DmTableViewModel : ObservableObject
+public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
 {
     private readonly Func<Campaign, Task>? _save;
     private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
@@ -944,7 +944,15 @@ public sealed partial class DmTableViewModel : ObservableObject
     private bool _isSheetOpen;
 
     [RelayCommand]
-    private void OpenSheet() => IsSheetOpen = SelectedMember is not null;
+    private void OpenSheet() => ShowSheet(SelectedMember is not null);
+
+    private void ShowSheet(bool show)
+    {
+        // Again while it is open: the window comes to the front.
+        if (show && IsSheetOpen)
+            OnPropertyChanged(nameof(IsSheetOpen));
+        IsSheetOpen = show;
+    }
 
     /// <summary>Opens the chosen character's sheet ready to change it right on it.</summary>
     [RelayCommand]

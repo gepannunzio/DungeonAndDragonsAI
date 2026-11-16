@@ -1517,7 +1517,8 @@ public sealed partial class LobbyHost
             return (null, "Usá solo letras, números y espacios en el nombre del personaje.");
         if (c.MaxHitPoints > 20 * level)
             return (null, "Los puntos de vida no cuadran con el nivel del personaje.");
-        var texts = new[] { name, c.Subclass, c.Background, c.Equipment, c.Backstory, c.Alignment, c.PersonalityTraits, c.Ideals, c.Bonds, c.Flaws, c.Features };
+        var texts = new[] { name, c.Subclass, c.Background, c.Equipment, c.Backstory, c.Alignment, c.PersonalityTraits, c.Ideals, c.Bonds, c.Flaws, c.Features,
+            c.Proficiencies };
         if (texts.Any(t => (t ?? "").Length > (t == c.Features ? MaxCharacterField * 3 : MaxCharacterField)))
             return (null, $"Algún texto del personaje es demasiado largo (máximo {MaxCharacterField} caracteres).");
         foreach (var text in texts.Where(t => !string.IsNullOrWhiteSpace(t)))
@@ -1535,6 +1536,9 @@ public sealed partial class LobbyHost
             Experience = Srd5e.ExperienceAtLevel(level),
             Speed = Srd5e.RaceById(c.Race, settings.Edition)?.Speed ?? 30,
             SkillProficiencies = c.SkillProficiencies.Where(k => Srd5e.SkillById(k) is not null).Distinct().ToList(),
+            Expertise = (c.Expertise ?? []).Where(k => c.SkillProficiencies.Contains(k) && Srd5e.SkillById(k) is not null).Distinct()
+                .Take(ProficiencyRules.ExpertiseCount(c.Class, level, settings.Edition)).ToList(),
+            Proficiencies = c.Proficiencies ?? "",
             // Only SRD spells, by their English name, so nothing but a known name reaches the DM.
             Spells = (c.Spells ?? []).Select(SrdSpells.Find).OfType<SrdSpells.SpellInfo>().Select(s => s.Name).Distinct().Take(60).ToList(),
             Coins = Coins.None with { Gold = Math.Clamp(c.Coins.Gold, 0, 1000) },

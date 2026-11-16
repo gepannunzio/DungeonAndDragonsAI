@@ -49,11 +49,14 @@ public sealed record LevelUpChoice
     public string ReplacedSpell { get; init; } = "";
     public string ReplacementSpell { get; init; } = "";
 
+    /// <summary>Skill ids that gain expertise at this level (the rogue's at 6, the bard's at 10 or 9...).</summary>
+    public IReadOnlyList<string> Expertise { get; init; } = [];
+
     public const int MaxTextLength = 80;
     public const int MaxSpells = 12;
 
     /// <summary>Every text the player typed, for the input guard.</summary>
-    public IEnumerable<string> Texts => new[] { Feat, Subclass, ReplacedSpell, ReplacementSpell }.Concat(NewCantrips).Concat(NewSpells);
+    public IEnumerable<string> Texts => new[] { Feat, Subclass, ReplacedSpell, ReplacementSpell }.Concat(NewCantrips).Concat(NewSpells).Concat(Expertise ?? []);
 }
 
 /// <summary>What the next level offers a character: what is fixed by the rules and what is the player's to pick.</summary>
@@ -68,8 +71,14 @@ public sealed record LevelUpPlan(
     IReadOnlyList<ClassProgression.SubclassInfo> HandbookSubclasses,
     int NewCantrips,
     int MaxSpellLevel,
-    bool CanReplaceSpell)
+    bool CanReplaceSpell,
+    int NewExpertise = 0)
 {
+    /// <summary>The proficient skills without expertise yet that this level's expertise can go to.</summary>
+    public IReadOnlyList<string> ExpertiseOptions => Character.SkillProficiencies
+        .Where(s => !Character.Expertise.Contains(s) && ProficiencyRules.ExpertiseAllowed(Character.Class, s, Edition) && Srd5e.SkillById(s) is not null)
+        .ToList();
+
     /// <summary>The average hit points the level adds before the Constitution modifier.</summary>
     public int AverageDie => HitDie / 2 + 1;
 
@@ -119,7 +128,8 @@ public static class LevelUp
             ClassProgression.HandbookSubclassOptions(c.Class, edition),
             Math.Max(0, SrdSpells.Cantrips(c.Class, level) - SrdSpells.Cantrips(c.Class, c.Level)),
             maxSpell,
-            swaps);
+            swaps,
+            Math.Max(0, ProficiencyRules.ExpertiseCount(c.Class, level, edition) - ProficiencyRules.ExpertiseCount(c.Class, c.Level, edition)));
     }
 
     /// <summary>
@@ -138,6 +148,9 @@ public static class LevelUp
             First = open.Count > 0 ? first : null,
             Second = !plusTwo && open.Count > 1 ? open[1] : null,
             Subclass = plan.SubclassDue ? plan.SrdSubclass?.Name ?? "" : "",
+            Expertise = plan.NewExpertise > 0
+                ? ProficiencyRules.SuggestExpertise(plan.Character with { SkillProficiencies = plan.ExpertiseOptions }, plan.NewExpertise, plan.Edition)
+                : [],
         };
     }
 
@@ -190,6 +203,11 @@ public static class LevelUp
         }
         if (plan.SubclassDue && choice.Subclass.Trim().Length == 0)
             return "Elegí tu subclase.";
+        var expertise = choice.Expertise ?? [];
+        if (expertise.Count > plan.NewExpertise)
+            return $"Este nivel da pericia en {plan.NewExpertise} habilidad(es).";
+        if (expertise.Distinct().Count() != expertise.Count || expertise.Any(s => !plan.ExpertiseOptions.Contains(s)))
+            return "La pericia va en habilidades en las que ya sos competente y que todavía no la tienen.";
         if (choice.NewCantrips.Count > plan.NewCantrips)
             return $"Este nivel da {plan.NewCantrips} truco(s) nuevo(s).";
         var cantrips = plan.CantripOptions.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -294,6 +312,11 @@ public static class LevelUp
         if (choice.NewSpells.Count > 0)
             changes.Add("Conjuros nuevos: " + string.Join(", ", choice.NewSpells.Select(SrdSpells.Display)));
         spells.AddRange(choice.NewCantrips.Concat(choice.NewSpells).Select(Stored));
+        var newExpertise = (choice.Expertise ?? []).Where(plan.ExpertiseOptions.Contains).Distinct().Take(plan.NewExpertise).ToList();
+        if (newExpertise.Count > 0)
+            changes.Add("Pericia en: " + string.Join(", ", newExpertise.Select(s => Srd5e.SkillById(s)!.Name)));
+        if (plan.NewExpertise > newExpertise.Count)
+            changes.Add($"Queda por elegir: pericia en {plan.NewExpertise - newExpertise.Count} habilidad(es)");
         var missingCantrips = plan.NewCantrips - choice.NewCantrips.Count;
         var missingSpells = plan.NewSpells(abilities) - choice.NewSpells.Count;
         if (missingCantrips > 0 || missingSpells > 0)
@@ -308,6 +331,7 @@ public static class LevelUp
             CurrentHitPoints = c.CurrentHitPoints is { } hp ? hp + gain : null,
             Features = features,
             Spells = spells.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            Expertise = c.Expertise.Concat(newExpertise).Distinct().ToList(),
             Experience = Math.Max(c.Experience, Srd5e.ExperienceAtLevel(level)),
         };
         return new LevelUpProposal(next, changes);

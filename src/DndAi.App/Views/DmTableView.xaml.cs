@@ -14,6 +14,7 @@ public partial class DmTableView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        SheetWindowHost.Attach(this, "SheetPanel", "Hoja de personaje");
         Loaded += (_, _) =>
         {
             Scroller.ScrollToEnd();

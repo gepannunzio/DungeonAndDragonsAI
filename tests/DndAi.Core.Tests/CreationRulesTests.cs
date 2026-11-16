@@ -86,7 +86,8 @@ public class CreationRulesTests
     {
         Assert.Equal(13, Srd5e.SuggestedHitPoints("fighter", 1, 14, null, New, "dwarf"));
         Assert.Equal(15, Srd5e.SuggestedHitPoints("fighter", 1, 14, null, New, "dwarf", "Granjero"));
-        Assert.Equal(12, Srd5e.SuggestedHitPoints("fighter", 1, 14, null, Old, "dwarf", "Granjero"));
+        // The 2014 hill dwarf (the SRD's) has its own toughness; the Tough feat is 2024's.
+        Assert.Equal(13, Srd5e.SuggestedHitPoints("fighter", 1, 14, null, Old, "dwarf", "Granjero"));
         // d6 sorcerer, CON 10: 6 + 4 + 4 = 14 at level 3, plus 3 from Draconic Resilience; nothing at level 2.
         Assert.Equal(17, Srd5e.SuggestedHitPoints("sorcerer", 3, 10, "", New));
         Assert.Equal(10, Srd5e.SuggestedHitPoints("sorcerer", 2, 10, "", New));
@@ -283,7 +284,7 @@ public class CreationRulesTests
         Assert.Equal(35, c.Speed);
         Assert.Equal(17, c.Abilities.Intelligence);
         Assert.Equal(15, c.Abilities.Constitution);
-        Assert.Equal(["investigation", "medicine", "arcana", "history"], c.SkillProficiencies);
+        Assert.Equal(["arcana", "history", "investigation", "medicine"], c.SkillProficiencies);
         Assert.Equal("Adivinador", c.Subclass);
         Assert.Contains("Fire Bolt", c.Spells);
         Assert.Contains("Dote de origen: Iniciado en la magia (mago)", c.Features);

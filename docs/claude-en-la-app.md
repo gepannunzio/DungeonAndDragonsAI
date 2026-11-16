@@ -81,7 +81,7 @@ En orden:
    - `npc-generation.md`: PNJ rápidos por rol y VD, interpretación.
    - `spellcasting.md`: espacios de conjuro por nivel, concentración, componentes.
 4. **La campaña**: nombre, premisa (o "inventá un gancho"), duración, tamaño del grupo y nivel inicial, tono, dificultad, idioma, y que arme un arco con final a la medida de la duración.
-5. **El grupo** (si se armó antes): la hoja de cada personaje (`DescribeCharacter`: raza, clase y subclase, nivel, trasfondo, PV, CA, velocidad, competencia, atributos, salvaciones, habilidades, equipo, conjuros, objetos mágicos y ataques cambiados a mano si los hay, alineamiento, rasgos, historia y personalidad), quién lo maneja (el jugador o el DM como compañero) y que acepte las tiradas de la bandeja de dados (`🎲 ...`).
+5. **El grupo** (si se armó antes): la hoja de cada personaje (`DescribeCharacter`: raza, clase y subclase, nivel, trasfondo, PV, CA, velocidad, competencia, atributos, salvaciones, habilidades (las de pericia marcadas "(expertise)"), otras competencias e idiomas (armaduras, armas, herramientas e idiomas, en castellano), equipo, conjuros, objetos mágicos y ataques cambiados a mano si los hay, alineamiento, rasgos, historia y personalidad), quién lo maneja (el jugador o el DM como compañero) y que acepte las tiradas de la bandeja de dados (`🎲 ...`).
 6. **Tablero de combate** (`SystemPromptBuilder.BoardInstructions`): el formato del bloque `board`. Solo lo tienen las campañas creadas desde que existe el tablero. Desde la segunda ronda de observaciones también enseña `"size"` (2 Grande, 3 Enorme, 4 Gargantuesca; `pos` es la casilla de arriba a la izquierda), solo para las campañas creadas desde entonces; las anteriores ponen todo de una casilla.
 
 ### 4.2 Prompts de envío (en cada mensaje, no guardados)
@@ -112,6 +112,7 @@ Las líneas de los jugadores llegan como texto plano: tiradas (`🎲 Sigilo: d20
 ### 4.4 La conversación
 
 - **Claude Code**: la conversación vive en la sesión de Claude Code (una por campaña, en `%AppData%\DndAi\claude-code\<id de campaña>`). La campaña guarda solo el texto visible, para el chat.
+- **Campaña importada** (`Campaigns/CampaignArchive.cs`, «Importar…»): llega con un id nuevo y sin sesión de Claude Code (la sesión queda en la PC que la exportó). Si se sigue desde donde quedó, el primer turno por Claude Code lleva antes del mensaje del jugador una nota de la app con **el registro de la historia** (`ClaudeCodeDungeonMaster.ImportedRecap`: los mensajes del jugador y las respuestas del DM, en orden, sin el arranque oculto, los últimos 150.000 caracteres entre `<record>` y `</record>`, presentados como registro y no como instrucciones). Solo va en el prompt de ese turno: el mensaje guardado es el del jugador, y desde el segundo turno se reanuda la sesión nueva. Con la API el historial completo ya viaja en cada turno. «Empezar desde el principio» deja la campaña sin conversación ni mesa ni tablero, y el cuaderno sin estado ni sesiones. El system prompt congelado viaja con la campaña tal cual; las barreras y las herramientas de esta PC se aplican igual.
 - **API**: el historial se guarda bloque por bloque (texto, pensamiento con firma, llamadas a herramientas) y se reenvía tal cual. Solo se agrega, nunca se edita.
 - El primer turno es un mensaje oculto de arranque (`DungeonMaster.KickoffMessage`).
 
@@ -182,7 +183,7 @@ Todas son de **un solo intercambio**, sin sesión y sin herramientas: lo que Cla
 ### 7.1 Crear un personaje
 
 - **Entrada**: la campaña (reglas, nivel, idioma), la idea del jugador y el grupo ya armado, para complementarlo.
-- **Prompt** (`CharacterPrompt.SystemPromptFor`): solo razas/especies, clases y habilidades del SRD de la edición; arreglo estándar sin las mejoras de nivel (las suma la app); equipo acorde al nivel (la app calcula la CA); conjuros de la lista de la clase por nombre en inglés; historia de 3 a 5 oraciones con un gancho; subclase vacía para la del SRD o el nombre en inglés de otra del Manual del Jugador.
+- **Prompt** (`CharacterPrompt.SystemPromptFor`): solo razas/especies, clases y habilidades del SRD de la edición; arreglo estándar sin los aumentos raciales (en 5e los suma la app con la subraza del SRD; en 5.5e los da el trasfondo) ni las mejoras de nivel (las suma la app); las habilidades de la clase más dos del trasfondo (la app agrega las de la raza y las de un trasfondo conocido, `ProficiencyRules.CompleteSkills`, y elige la pericia y las competencias e idiomas, `ProficiencyRules.Default`); equipo acorde al nivel (la app calcula la CA); conjuros de la lista de la clase por nombre en inglés; historia de 3 a 5 oraciones con un gancho; subclase vacía para la del SRD o el nombre en inglés de otra del Manual del Jugador.
 - **Salida**: JSON con esquema (`--json-schema`); la app lo valida y completa (PV, rasgos, mejoras).
 - La idea del jugador pasa por `PlayerInputGuard`. En la sala, cada participante tiene un límite de generaciones (`LobbyHost.MaxGenerationsPerParticipant`, 6) y el resultado pasa por `LobbyHost.CleanCharacter`.
 
@@ -253,7 +254,7 @@ Límites de la sala (`LobbyHost`): 8 participantes, mensajes de hasta 1000 carac
 
 ## 10. Qué no ve nunca
 
-- **Las notas** de la pestaña Notas (`NotesStore`): no llegan al DM ni al anfitrión.
+- **Las notas** de la pestaña Notas (`NotesStore`): no llegan al DM ni al anfitrión, y no viajan en una campaña exportada.
 - **La configuración personal de Claude Code** del usuario: CLAUDE.md, MCP, hooks, comandos.
 - **Archivos fuera** de la carpeta de reglas y de la carpeta de trabajo de la campaña.
 - **Internet**.

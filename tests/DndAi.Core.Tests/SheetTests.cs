@@ -25,12 +25,13 @@ public sealed class SheetTests
     {
         var scores = new AbilityScores(15, 14, 13, 12, 10, 8);
 
-        Assert.Equal(new AbilityScores(0, 0, 2, 0, 0, 0), Srd5e.RacialBonuses("dwarf", scores));
+        // With the SRD's subrace: the hill dwarf adds +1 Wisdom.
+        Assert.Equal(new AbilityScores(0, 0, 2, 0, 1, 0), Srd5e.RacialBonuses("dwarf", scores));
         Assert.Equal(new AbilityScores(1, 1, 1, 1, 1, 1), Srd5e.RacialBonuses("human", scores));
         Assert.Equal(new AbilityScores(2, 0, 0, 0, 0, 1), Srd5e.RacialBonuses("dragonborn", scores));
         // Half-elves: +2 Charisma and +1 to the two highest of the rest.
         Assert.Equal(new AbilityScores(1, 1, 0, 0, 0, 2), Srd5e.RacialBonuses("half-elf", scores));
-        Assert.Equal("+2 CON", Srd5e.RacialBonusText("dwarf"));
+        Assert.Equal("+2 CON, +1 SAB", Srd5e.RacialBonusText("dwarf"));
         Assert.Equal("+2 FUE, +1 CON", Srd5e.RacialBonusText("half-orc"));
     }
 

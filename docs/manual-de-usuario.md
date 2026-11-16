@@ -51,7 +51,13 @@ En la pestaña **Actions** del repositorio, abrí la última corrida verde del w
 - **Menú de cada campaña**: clic derecho o el botón **⋯**.
   - **Abrir**.
   - **Renombrar** (también F2): cambia solo el nombre que ves en la lista. La partida y el DM siguen igual.
+  - **Exportar para compartir…**: guarda la campaña en un archivo `.dndai` para pasársela a un amigo (ver abajo).
   - **Borrar** (también Supr).
+- **Importar…** (arriba de la lista): suma una campaña que te pasaron.
+- **Compartir una campaña con amigos**:
+  - **Exportar** arma un archivo `.dndai` con la campaña (configuración, grupo, la conversación con el DM o la mesa, mapas y criaturas propias), sus imágenes y el cuaderno del DM. **Tus notas personales no van.** Ojo: el archivo trae la historia y el cuaderno, con los secretos del DM.
+  - **Importar…** pregunta si la seguís **desde donde quedó** o la empezás **desde el principio** (el mismo mundo, los mismos personajes como se crearon y el mismo plan del cuaderno, sin lo que pasó). La campaña entra como una nueva (si ya tenés una con ese nombre, se llama «… (importada)») y se abre.
+  - Si la siguen desde donde quedó con Claude Code, el primer mensaje le pasa al DM lo que pasó hasta ahí, porque la sesión de Claude Code quedó en la otra PC. Una campaña creada con la API key necesita una API key en la PC que la importa (el motor de cada campaña no cambia).
 - La primera vez que abrís la app sin servidor de salas, te ofrece **Jugar online con tus amigos** (ver [A distancia](#132-a-distancia-cada-uno-con-su-app)). Si tocás **Ahora no**, no te lo vuelve a preguntar.
 
 ---
@@ -98,12 +104,14 @@ La hoja se arma en diez pasos, con la hoja de papel llenándose al costado.
 2. **Raza** (5e) o **Especie** (5.5e).
 3. **Clase**. Si el nivel inicial ya llega a la subclase, la elegís acá: la del SRD (trae sus rasgos), otra del Manual del Jugador de la lista (solo el nombre y una línea; sus reglas las aplica el DM) o una que escribas.
 4. **Atributos**: tirá los dados como en la mesa o usá el arreglo estándar. Las **mejoras de característica** de los niveles altos se muestran aparte; la app las reparte en lo que más usa la clase y las movés con «−» y «+».
-5. **Trasfondo**. En 5.5e elegís uno de la lista o escribís el tuyo: la app marca sus dos habilidades, suma la dote de origen y te deja repartir **+2/+1** o **+1/+1/+1** en "Bonos del trasfondo".
-6. **Habilidades**: las competencias de tu clase.
+5. **Trasfondo**. En 5.5e elegís uno de la lista o escribís el tuyo: la app marca sus dos habilidades, suma la dote de origen y te deja repartir **+2/+1** o **+1/+1/+1** en "Bonos del trasfondo". En 5e también hay una lista (Acólito, Soldado, Criminal, Sabio, Noble y más) con sus dos habilidades, herramientas e idiomas.
+6. **Habilidades**: las que te dan la raza y el trasfondo ya vienen marcadas (por ejemplo Percepción del elfo o Intimidación del semiorco); vos elegís las de tu clase, más las que te toquen de la raza (semielfo, humano en 5.5e). Si cambiás de raza o de trasfondo, la app saca las que había marcado ella y pone las nuevas, sin tocar las que elegiste vos. Los pícaros (y los bardos y otras clases en el nivel en que les toca) marcan su **pericia** con la ★ al lado de cada habilidad: suma el doble del bonificador de competencia.
 7. **Equipo**: el equipo inicial de tu clase, con el arma que quieras cuando dice «un arma marcial». La **CA** se calcula sola con la armadura, el escudo y tu Destreza (o la defensa sin armadura del bárbaro y el monje). Si escribís otro número, queda hasta que tocás **Recalcular**.
 8. **Conjuros**: trucos y conjuros de la lista del SRD de tu clase, hasta el nivel que alcanzás y en la cantidad que te toca. Los nombres están en castellano y en inglés.
 9. **Personalidad**: rasgos, ideales, vínculos y defectos.
-10. **Revisar**: corregí lo que quieras antes de empezar.
+10. **Revisar**: corregí lo que quieras antes de empezar. Acá también están las **Competencias e idiomas** (armaduras, armas, herramientas e idiomas de tu raza, clase y trasfondo), que la app arma sola; si las cambiás, **Recalcular** vuelve a las de la app.
+
+**Raza en 5e**: la app usa la subraza del SRD de cada raza (enano de las colinas, alto elfo, mediano piesligeros, gnomo de las rocas), con sus dos aumentos de característica y sus rasgos (el enano de las colinas suma 1 PV por nivel).
 
 **Retrato**: al costado, debajo de «Tu hoja hasta ahora», **📷 Elegir retrato** pone una imagen de tu PC (PNG o JPG) como retrato del personaje desde la creación; **Quitar** la saca. Se ve entera en la hoja (sin recortes) y queda guardada con la campaña nueva. Un jugador unido lo elige en su app y le llega al anfitrión cuando su personaje entra al grupo.
 
@@ -128,11 +136,11 @@ Si la campaña empieza en un nivel mayor que 1, cada personaje (a mano o hecho p
 
 ## 6. La hoja de personaje
 
-En el chat, **Hoja completa** abre la hoja de papel. Tiene tres pestañas:
+En el chat, **Hoja completa** abre la hoja de papel **en una ventana aparte**, con los dados al costado: la podés llevar a un segundo monitor y seguir jugando en la ventana principal. Se cierra con la ✕ de la ventana, y la próxima vez se abre donde la dejaste (mientras la app esté abierta). Si ya está abierta, **Hoja completa** la trae al frente. Tiene tres pestañas:
 
-- **Hoja**: atributos, salvaciones, habilidades, ataques con sus tiradas, CA, velocidad, puntos de vida, dados de golpe, salvaciones de muerte, inspiración, monedas, equipo, conjuros (con tu CD y tu bonificador de ataque), rasgos y retrato.
+- **Hoja**: atributos, salvaciones, habilidades (★ marca la pericia), ataques con sus tiradas, CA, velocidad, puntos de vida, dados de golpe, salvaciones de muerte, inspiración, monedas, equipo, conjuros (con tu CD y tu bonificador de ataque), rasgos, competencias e idiomas, y retrato.
 - **Historia**: la historia y la personalidad del personaje, y las notas que te dio el DM.
-- **Notas**: tus notas de la campaña, con la letra del chat. Se guardan solas un segundo después de que dejás de escribir. Quedan en tu PC y **el DM no las lee**.
+- **Notas**: tus notas de la campaña, todas las que quieras, con la letra del chat. **+ Nueva nota** suma una arriba de la lista; cada una tiene su título y la buscás con el buscador (busca en los títulos y en el texto). **Borrar nota** la saca, y la podés recuperar hasta que borres otra. Se guardan solas un segundo después de que dejás de escribir. Quedan en tu PC y **el DM no las lee**. (Si tenías notas de antes, quedan como una nota llamada «Notas».)
 
 **Tocá cualquier número para preparar su tirada** en la bandeja de dados; se tira con **Tirar**.
 
@@ -161,6 +169,7 @@ Cuando empieza un combate, el DM arma un mapa arriba del chat: terreno (paredes,
 - Las criaturas **Grandes** ocupan 2×2 casillas, las **Enormes** 3×3 y las **Gargantuescas** 4×4 (la tabla de tamaños del SRD). Nadie puede terminar en ninguna de sus casillas, y la distancia se cuenta desde su borde.
 - **Arrastrá tu ficha** para moverte. El movimiento se agrega a tu mensaje (`🗺 Bram: B3 → E5 (15 pies)`) y el DM lo aplica con las reglas (velocidad, terreno difícil, ataques de oportunidad).
 - Mientras el DM espera una tirada tuya, no podés mover.
+- **▾ Minimizar** (arriba a la derecha del tablero) lo achica a una línea con la ronda y el turno; **Abrir tablero** lo vuelve a abrir. Un combate nuevo lo abre grande otra vez.
 - Cuando termina el combate, el tablero desaparece.
 
 Solo las campañas creadas desde que existe el tablero lo usan.
@@ -254,7 +263,7 @@ Con la mesa abierta **sos un jugador más**: hablás, tirás, movés y ves la ho
 1. En el chat de una campaña tocá **Abrir lobby**, elegí **En la misma red (LAN)** y con qué personaje jugás vos, y tocá **Abrir lobby** de nuevo.
 2. La app muestra una dirección (por ejemplo `http://192.168.0.12:5180/?c=K7QM2X`) y un código de seis letras. La primera vez, Windows puede preguntar si la app usa la red: aceptá para **redes privadas**.
 3. Los demás, en el mismo Wi-Fi, abren esa dirección en el navegador del celular o la PC, ponen su nombre y eligen personaje.
-4. Cada uno ve el chat, su hoja (con tiradas en un clic), una fila de dados, el tablero en vivo y sus propias notas (guardadas en su navegador).
+4. Cada uno ve el chat, su hoja (con tiradas en un clic), una fila de dados, el tablero en vivo (con **Minimizar** / **Abrir tablero**) y sus propias notas, varias con título (**+ Nueva**, **Borrar** y la lista para elegir), guardadas en su navegador.
 5. En el panel del lobby ves quién está y podés **Sacar** a alguien. **Cerrar lobby**, salir de la campaña o cerrar la app lo terminan. Si alguien cierra la página, vuelve a entrar con el mismo nombre y recupera su personaje.
 
 ### 13.2 A distancia (cada uno con su app)
@@ -312,7 +321,7 @@ Con **📎** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próximo
 ### 14.3 Hojas
 
 - Vos ves las hojas de todo el grupo.
-- **✏ Editar la hoja**: cada campo de esa misma hoja se vuelve un recuadro (clase, nivel, subclase, raza, trasfondo, experiencia, características, habilidades, CA, velocidad, PV, dados de golpe, salvaciones de muerte, monedas, equipo, conjuros, rasgos, personalidad; la historia en la pestaña **Historia**). **Guardar cambios** los aplica.
+- **✏ Editar la hoja**: cada campo de esa misma hoja se vuelve un recuadro (clase, nivel, subclase, raza, trasfondo, experiencia, características, habilidades (con la ★ de pericia), CA, velocidad, PV, dados de golpe, salvaciones de muerte, monedas, equipo, conjuros, rasgos, competencias e idiomas, personalidad; la historia en la pestaña **Historia**). **Guardar cambios** los aplica. La hoja completa se abre en su propia ventana, como en el chat.
 - **Objetos mágicos**: con la hoja en edición aparece el recuadro **Objetos mágicos** (arriba del equipo). Buscá en **Buscar en el SRD** (en castellano o en inglés, como «bolsa» o «cloak»), elegilo en la lista y tocá **Agregar**: trae el nombre en castellano, el tipo, la rareza, si requiere sintonización y la descripción del SRD (en inglés; podés reescribirla). **+ Escribir uno propio** agrega uno en blanco. Tildá **Sintonizado** cuando el personaje se sintoniza (como mucho 3 a la vez); la hoja muestra «Sintonizados: 1 de 3». **✕** lo saca.
 - **Armas y ataques**: en edición, el recuadro **Ataques y conjuros** muestra cada arma con su nombre, **Mág.** (bonificador mágico, se suma al ataque y al daño), **Ataq.**, **Daño** (como «1d8+3»), **Tipo** y una línea de notas (alcance, propiedades, «+1d6 fuego»). Lo que no cambies sigue calculándose solo (si sube la Fuerza, sube el ataque). **+ Agregar ataque** suma uno a mano (si el nombre es de un arma del SRD, como «Daga de plata», arranca con sus números); **✕** saca un arma de la hoja y **Recalcular las armas** borra los cambios a mano y vuelve a las armas del equipo.
 - Cada jugador puede hacer lo mismo con la suya («✏ Editar mi hoja»), pero su cambio **espera tu aprobación** en **Cambios de hoja pedidos** (**Aprobar** o **Rechazar**). Si cerrás la campaña antes de decidir, los pedidos se pierden.
@@ -330,6 +339,8 @@ Botón **🗺** arriba, con pestañas a la derecha:
 Debajo del mapa están todas las fichas con PV, CA, iniciativa y estados.
 
 **Los jugadores no ven el tablero hasta que tocás «👁 Mostrar a los jugadores»** (y lo podés ocultar otra vez). Cuando lo ven, cada uno arrastra su ficha **en su turno**: cada casilla son 5 pies (también en diagonal), el terreno difícil y el agua cuestan el doble, las paredes y los enemigos cortan el paso (los aliados no), y no puede terminar en una casilla ocupada ni pasarse de su velocidad. Si corre, lo movés vos. Los jugadores no ven los PV ni la CA de las criaturas.
+
+En la app del jugador, el tablero que mostrás **se le abre grande** sobre el chat (salvo que esté leyendo una respuesta de Claude). Con **▾ Minimizar tablero** vuelve al chat y le queda una barra arriba con la ronda y el turno; **Abrir tablero** lo abre otra vez.
 
 ### 14.5 Fichas de criaturas
 
@@ -359,7 +370,7 @@ Con una imagen, los jugadores ven **solo la imagen**, nunca el pedido.
 ### 14.7 Subir de nivel
 
 1. El jugador toca «⬆ Subir de nivel» en su app (o vos, debajo de la hoja elegida).
-2. Elige los **PV** (promedio o tirar el dado de golpe, que tira tu app al aprobar), la **mejora de característica** (+2 a una, +1 a dos, o una dote) cuando el nivel la da, la **subclase** cuando llega su nivel, los **trucos y conjuros nuevos** y, si su clase puede, **cambiar un conjuro**. A la derecha ve cómo queda la hoja.
+2. Elige los **PV** (promedio o tirar el dado de golpe, que tira tu app al aprobar), la **mejora de característica** (+2 a una, +1 a dos, o una dote) cuando el nivel la da, la **subclase** cuando llega su nivel, la **pericia** cuando su clase la gana en ese nivel (pícaro, bardo y otras), los **trucos y conjuros nuevos** y, si su clase puede, **cambiar un conjuro**. A la derecha ve cómo queda la hoja.
 3. Te aparece en **Subidas de nivel**: **Revisar** abre lo mismo con lo que eligió, podés cambiarlo y **Aprobar** (la hoja nueva le llega sola) o **Rechazar**.
 
 ### 14.8 Que dirija otro jugador
@@ -410,8 +421,9 @@ Todo queda en tu PC, en `%AppData%\DndAi`:
 | Carpeta | Qué hay |
 |---|---|
 | `campaigns` | Una campaña por archivo JSON: configuración, grupo, conversación, mesa, mapas y criaturas propias. |
-| `notas` | Tus notas, una por campaña o por mesa a la que te uniste. |
+| `notas` | Tus notas, un archivo por campaña o por mesa a la que te uniste (`.notas.json`, con todas tus notas y sus títulos). |
 | `imagenes` | Las imágenes de cada campaña. |
+| `cuadernos` | El cuaderno del DM de cada campaña. |
 | `mesas-imagenes` | Las imágenes que te mandó el anfitrión de una mesa. |
 | `criaturas` | Las traducciones de las fichas de criaturas. |
 | `srd`, `reglas-2024` | Las reglas que lee el DM (5e; 5.5e con `srd-5.2` y tus `manuales`). |

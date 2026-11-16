@@ -199,7 +199,8 @@ public sealed record LobbySheet(
     IReadOnlyList<Handout>? Handouts = null,
     IReadOnlyList<string>? MagicItems = null,
     string? Portrait = null,
-    long? PortraitVersion = null)
+    long? PortraitVersion = null,
+    IReadOnlyList<string>? Proficiencies = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -214,7 +215,8 @@ public sealed record LobbySheet(
         s.Handouts.Count > 0 ? s.Handouts.ToList() : null,
         s.HasMagicItems ? s.MagicItems.Select(i => i.Text).ToList() : null,
         // The portrait's file, when it is drawn or brought, for the joined player's app to fetch.
-        PortraitFile(s), PortraitFile(s) is null ? null : Version(s.Portrait!.ImagePath!));
+        PortraitFile(s), PortraitFile(s) is null ? null : Version(s.Portrait!.ImagePath!),
+        s.HasProficiencies ? s.ProficiencyLines : null);
 
     private static string? PortraitFile(CharacterSheetViewModel s) =>
         s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;

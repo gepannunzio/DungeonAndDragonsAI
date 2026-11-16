@@ -25,8 +25,9 @@ public static class CharacterPrompt
 {
     public const string SystemPrompt =
         "You create player characters for Dungeons & Dragons 5th Edition using only the races, classes and skills of the System Reference Document. " +
-        "Build a legal, effective character for the requested level: assign the standard array (15, 14, 13, 12, 10, 8) to the abilities that suit the class, " +
-        "then add the racial ability score increases, and stop there: the app adds the ability score improvements of higher levels itself. Pick the class's skill proficiencies plus two from a background. " +
+        "Build a legal, effective character for the requested level: assign the standard array (15, 14, 13, 12, 10, 8) to the abilities that suit the class, and stop there: " +
+        "the app adds the racial ability score increases (with the SRD subrace: hill dwarf, high elf, lightfoot halfling, rock gnome) and the ability score improvements of higher levels itself. " +
+        "Pick the class's skill proficiencies plus two for the background (a half-elf picks two more); the app adds the race's own skills (the elf's Perception, the half-orc's Intimidation) and a known background's. " +
         "Give equipment as a short list that fits the level (a seasoned adventurer carries better gear and more supplies than a beginner); the app works out the armor class from the armor in it. " +
         "Pick the cantrips and spells a character of that class and level knows or has prepared, from the class's SRD spell list, by their English names. " +
         "Keep the backstory to three to five sentences with a hook the Dungeon Master can use. " +
@@ -158,18 +159,18 @@ public static class CharacterPrompt
             var known = revised ? Rules2024.FindBackground(background) : null;
             if (known is not null)
                 background = known.Name;
-            var skills = root.TryGetProperty("skills", out var list) && list.ValueKind == JsonValueKind.Array
-                ? list.EnumerateArray().Select(s => s.GetString()).Where(s => Srd5e.SkillById(s) is not null).Select(s => s!).Distinct()
-                    .Take(cls.SkillChoices + (known is null ? 2 : 0)).ToList()
+            var classic = revised ? null : ProficiencyRules.FindBackground2014(background);
+            if (classic is not null)
+                background = classic.Name;
+            var picks = root.TryGetProperty("skills", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().Select(s => s.GetString()).Where(s => Srd5e.SkillById(s) is not null).Select(s => s!).Distinct().ToList()
                 : [];
-            if (known is not null)
-                skills = skills.Union(known.Skills).ToList();
-            if (revised)
-            {
-                var origin = Rules2024.DefaultOrigin(background, cls.Id);
-                foreach (var ability in Enum<Ability>())
-                    abilities = abilities.With(ability, Math.Min(20, abilities[ability] + origin[ability]));
-            }
+            // The race's and the background's own skills, then the model's picks up to the count, filled from the class's list.
+            var skills = ProficiencyRules.CompleteSkills(picks, race.Id, background, cls.Id, edition);
+            // The app adds the increases itself: the background's in 2024, the race's (with the SRD subrace) in 2014.
+            var increases = revised ? Rules2024.DefaultOrigin(background, cls.Id) : Srd5e.RacialBonuses(race.Id, abilities);
+            foreach (var ability in Enum<Ability>())
+                abilities = abilities.With(ability, Math.Min(20, abilities[ability] + increases[ability]));
             var level = Math.Clamp(request.Campaign.StartingLevel, 1, 20);
             var srdSubclass = ClassProgression.SrdSubclass(cls.Id, edition);
             var writtenSubclass = Text("subclass");
@@ -191,6 +192,8 @@ public static class CharacterPrompt
                 .. GearPrompt.PickSpells(root, "spells", leveled, SrdSpells.SpellsToPick(cls.Id, level, abilities, edition), edition),
             ];
 
+            var expertiseCount = ProficiencyRules.ExpertiseCount(cls.Id, level, edition);
+            var draft = new Character { Name = name, Race = race.Id, Class = cls.Id, Abilities = abilities, SkillProficiencies = skills };
             return new Character
             {
                 Name = name,
@@ -205,6 +208,8 @@ public static class CharacterPrompt
                 ArmorClass = StartingGear.ArmorClass(cls.Id, subclass, level, abilities, equipment, edition).ArmorClass,
                 Speed = race.Speed,
                 SkillProficiencies = skills,
+                Expertise = expertiseCount > 0 ? ProficiencyRules.SuggestExpertise(draft, expertiseCount, edition) : [],
+                Proficiencies = ProficiencyRules.Default(race.Id, cls.Id, background, level, subclass, edition),
                 Equipment = equipment,
                 Spells = spells,
                 Backstory = Text("backstory"),

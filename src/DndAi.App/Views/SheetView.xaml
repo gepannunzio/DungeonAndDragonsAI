@@ -245,6 +245,27 @@
                             <TextBlock Text="TIRADAS DE SALVACIÓN" Style="{StaticResource BottomCaption}" />
                         </StackPanel>
                     </Border>
+                    <!-- Armor, weapons, tools and languages, as on the paper sheet's bottom-left box -->
+                    <Border DockPanel.Dock="Bottom" Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="8,6,8,4">
+                        <Border.Visibility>
+                            <MultiBinding Converter="{StaticResource AnyTrueToVisibility}">
+                                <Binding Path="HasProficiencies" />
+                                <Binding Path="Editor.IsEditing" RelativeSource="{RelativeSource AncestorType=UserControl}" FallbackValue="False" />
+                            </MultiBinding>
+                        </Border.Visibility>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Bottom" Text="COMPETENCIAS E IDIOMAS" Style="{StaticResource BottomCaption}" />
+                            <TextBox DockPanel.Dock="Top" Text="{Binding Editor.Proficiencies, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetTextInput}" MinHeight="80" MaxHeight="220"
+                                     ToolTip="Armaduras, armas, herramientas e idiomas, uno por línea" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
+                            <ItemsControl ItemsSource="{Binding ProficiencyLines}" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" Style="{StaticResource SheetText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,3" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </Border>
                     <Border DockPanel.Dock="Bottom" Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="6,5">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding PassivePerception}" Style="{StaticResource SheetNumber}" FontSize="15" Margin="2,0,8,0" />
@@ -259,9 +280,15 @@
                             <ItemsControl ItemsSource="{Binding Editor.Skills, RelativeSource={RelativeSource AncestorType=UserControl}}" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2" Foreground="{DynamicResource InkBrush}">
-                                            <TextBlock Text="{Binding Name}" Style="{StaticResource SheetText}" FontSize="13" />
-                                        </CheckBox>
+                                        <DockPanel>
+                                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsExpert}" Margin="6,2,0,2" Foreground="{DynamicResource InkBrush}" ToolTip="Pericia: el doble de competencia"
+                                                      IsEnabled="{Binding IsChecked}">
+                                                <TextBlock Text="★" Style="{StaticResource SheetText}" FontSize="13" />
+                                            </CheckBox>
+                                            <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2" Foreground="{DynamicResource InkBrush}">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource SheetText}" FontSize="13" />
+                                            </CheckBox>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
