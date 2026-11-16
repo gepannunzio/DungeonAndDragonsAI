@@ -176,7 +176,8 @@ public class ProgressionTests
         var ilse = CharacterPrompt.Parse(json, request);
 
         Assert.Equal(20, ilse.Abilities.Wisdom);
-        Assert.Equal(16, ilse.Abilities.Constitution);
+        // 15 + 2 (dwarf) = 17, and the second improvement takes it to 19.
+        Assert.Equal(19, ilse.Abilities.Constitution);
         Assert.Equal(34000, ilse.Experience);
         Assert.Contains("Golpe divino (1d8 radiante)", ilse.Features);
         Assert.Contains("Espacios de conjuro por descanso largo: 4 de 1.º, 3 de 2.º, 3 de 3.º, 2 de 4.º", ilse.Features);

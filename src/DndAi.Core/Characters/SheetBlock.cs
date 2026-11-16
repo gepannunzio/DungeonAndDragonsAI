@@ -67,6 +67,12 @@ public sealed partial record SheetChange(string Name)
     /// <summary>The whole list of skill ids the character is proficient in.</summary>
     public IReadOnlyList<string>? SkillProficiencies { get; init; }
 
+    /// <summary>The whole list of skill ids with expertise (only proficient ones count).</summary>
+    public IReadOnlyList<string>? Expertise { get; init; }
+
+    /// <summary>Armor, weapons, tools and languages, one per line.</summary>
+    public string? Proficiencies { get; init; }
+
     /// <summary>The whole list of spells (SRD English names, or the name as written).</summary>
     public IReadOnlyList<string>? Spells { get; init; }
 
@@ -93,8 +99,8 @@ public sealed partial record SheetChange(string Name)
 
     /// <summary>Every text this change carries, for the input guard.</summary>
     public IEnumerable<string> Texts() =>
-        new[] { Race, Class, Subclass, Background, Alignment, Equipment, Features, PersonalityTraits, Ideals, Bonds, Flaws, Backstory }
-            .OfType<string>().Concat(SkillProficiencies ?? []).Concat(Spells ?? []).Concat(AddItems).Concat(RemoveItems)
+        new[] { Race, Class, Subclass, Background, Alignment, Equipment, Features, Proficiencies, PersonalityTraits, Ideals, Bonds, Flaws, Backstory }
+            .OfType<string>().Concat(SkillProficiencies ?? []).Concat(Expertise ?? []).Concat(Spells ?? []).Concat(AddItems).Concat(RemoveItems)
             .Concat((MagicItems ?? []).SelectMany(i => new[] { i.Name, i.Kind, i.Rarity, i.Description }))
             .Concat((AttackEdits ?? []).SelectMany(e => new[] { e.Of, e.Name, e.Damage, e.DamageType, e.Notes }).OfType<string>());
 
@@ -163,6 +169,10 @@ public sealed partial record SheetChange(string Name)
             SkillProficiencies = SkillProficiencies is { } skills
                 ? skills.Where(id => Srd5e.SkillById(id) is not null).Distinct().ToList()
                 : c.SkillProficiencies,
+            Expertise = Expertise is { } expert
+                ? expert.Where(id => Srd5e.SkillById(id) is not null).Distinct().Take(Srd5e.Skills.Count).ToList()
+                : c.Expertise,
+            Proficiencies = Proficiencies is { } prof ? Cut(prof, MaxText) : c.Proficiencies,
             Spells = Spells is { } spells
                 ? spells.Select(n => Cut(n, MaxShortText)).Where(n => n.Length > 0).Select(n => SrdSpells.Find(n)?.Name ?? n)
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList()
@@ -239,6 +249,8 @@ public sealed partial record SheetChange(string Name)
         Compare("velocidad", before.Speed, after.Speed);
         parts.AddRange(after.SkillProficiencies.Except(before.SkillProficiencies).Select(id => "+ competencia en " + (Srd5e.SkillById(id)?.Name ?? id)));
         parts.AddRange(before.SkillProficiencies.Except(after.SkillProficiencies).Select(id => "− competencia en " + (Srd5e.SkillById(id)?.Name ?? id)));
+        parts.AddRange(after.Expertise.Except(before.Expertise).Select(id => "+ pericia en " + (Srd5e.SkillById(id)?.Name ?? id)));
+        parts.AddRange(before.Expertise.Except(after.Expertise).Select(id => "− pericia en " + (Srd5e.SkillById(id)?.Name ?? id)));
         parts.AddRange(after.Spells.Except(before.Spells, StringComparer.OrdinalIgnoreCase).Select(n => "+ conjuro " + SrdSpells.Display(n)));
         parts.AddRange(before.Spells.Except(after.Spells, StringComparer.OrdinalIgnoreCase).Select(n => "− conjuro " + SrdSpells.Display(n)));
         void Text(string label, string a, string b)
@@ -247,6 +259,7 @@ public sealed partial record SheetChange(string Name)
                 parts.Add($"{label} reescrito");
         }
         Text("rasgos y atributos", before.Features, after.Features);
+        Text("competencias e idiomas", before.Proficiencies, after.Proficiencies);
         Text("personalidad", before.PersonalityTraits, after.PersonalityTraits);
         Text("ideales", before.Ideals, after.Ideals);
         Text("vínculos", before.Bonds, after.Bonds);

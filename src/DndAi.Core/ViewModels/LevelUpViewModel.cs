@@ -28,6 +28,19 @@ public sealed partial class LevelUpSpellOption : ObservableObject
     partial void OnIsSelectedChanged(bool value) => _changed(this);
 }
 
+/// <summary>A skill to tick for this level's expertise.</summary>
+public sealed partial class LevelUpSkillOption(string id, string name, Action<LevelUpSkillOption> changed) : ObservableObject
+{
+    public string Id { get; } = id;
+
+    public string Name { get; } = name;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    partial void OnIsSelectedChanged(bool value) => changed(this);
+}
+
 public sealed record AbilityOption(Ability Ability, string Name, int Score)
 {
     public string Label => $"{Name} ({Score})";
@@ -65,6 +78,8 @@ public sealed partial class LevelUpViewModel : ObservableObject
         foreach (var s in plan.SpellOptions)
             Spells.Add(new LevelUpSpellOption(s, SpellTicked));
         ReplaceableSpells = plan.KnownSpells.Select(SrdSpells.Display).ToList();
+        foreach (var id in plan.ExpertiseOptions)
+            ExpertiseOptions.Add(new LevelUpSkillOption(id, Srd5e.SkillById(id)!.Name, SkillTicked));
         Load(choice ?? LevelUp.DefaultChoice(plan));
     }
 
@@ -215,6 +230,26 @@ public sealed partial class LevelUpViewModel : ObservableObject
         Refresh();
     }
 
+    // --- Expertise --------------------------------------------------------------------------------------------------------
+
+    public ObservableCollection<LevelUpSkillOption> ExpertiseOptions { get; } = [];
+
+    public bool HasExpertise => Plan.NewExpertise > 0 && ExpertiseOptions.Count > 0;
+
+    public string ExpertiseHint => $"Pericia: elegí {Plan.NewExpertise} habilidad(es) en las que ya sos competente; sumás el doble de competencia. Llevás {ExpertiseOptions.Count(s => s.IsSelected)}.";
+
+    private void SkillTicked(LevelUpSkillOption option)
+    {
+        if (_loading)
+            return;
+        if (option.IsSelected && ExpertiseOptions.Count(s => s.IsSelected) > Plan.NewExpertise)
+        {
+            option.IsSelected = false;
+            return;
+        }
+        Refresh();
+    }
+
     // --- The whole --------------------------------------------------------------------------------------------------------
 
     /// <summary>What is picked now.</summary>
@@ -232,6 +267,7 @@ public sealed partial class LevelUpViewModel : ObservableObject
         ReplacementSpell = CanReplace && ReplacedSpell is not null
             ? Spells.FirstOrDefault(s => s.Name == ReplacementSpell)?.Spell.Name ?? ""
             : "",
+        Expertise = ExpertiseOptions.Where(s => s.IsSelected).Select(s => s.Id).ToList(),
     };
 
     /// <summary>What the choice is missing or has wrong, or null when it is ready.</summary>
@@ -268,6 +304,9 @@ public sealed partial class LevelUpViewModel : ObservableObject
             s.IsSelected = Picked(choice.NewSpells, s.Spell) && spells++ < count;
         ReplacedSpell = ReplaceableSpells.FirstOrDefault(n => SrdSpells.Find(n, Plan.Edition)?.Name == SrdSpells.Find(choice.ReplacedSpell, Plan.Edition)?.Name && choice.ReplacedSpell.Length > 0);
         ReplacementSpell = Spells.FirstOrDefault(s => string.Equals(s.Spell.Name, choice.ReplacementSpell, StringComparison.OrdinalIgnoreCase))?.Name;
+        var experts = 0;
+        foreach (var s in ExpertiseOptions)
+            s.IsSelected = (choice.Expertise ?? []).Contains(s.Id) && experts++ < Plan.NewExpertise;
         _loading = false;
         Refresh();
     }
@@ -293,6 +332,7 @@ public sealed partial class LevelUpViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSpells));
         OnPropertyChanged(nameof(CantripsHint));
         OnPropertyChanged(nameof(SpellsHint));
+        OnPropertyChanged(nameof(ExpertiseHint));
         OnPropertyChanged(nameof(Problem));
         OnPropertyChanged(nameof(IsReady));
         OnPropertyChanged(nameof(PreviewLines));

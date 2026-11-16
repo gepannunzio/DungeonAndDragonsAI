@@ -92,6 +92,14 @@ public sealed partial class SkillChoiceViewModel : ObservableObject
     /// <summary>One of the skills the class can choose from at level 1.</summary>
     [ObservableProperty]
     private bool _isClassOption;
+
+    /// <summary>Picked for expertise: the proficiency bonus counts double.</summary>
+    [ObservableProperty]
+    private bool _isExpert;
+
+    /// <summary>The class has expertise at this level and this skill, already picked, may take it.</summary>
+    [ObservableProperty]
+    private bool _canBeExpert;
 }
 
 /// <summary>One of the Player's Handbook's subclasses on the class step; picking it writes its name as the subclass.</summary>
@@ -263,6 +271,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     private bool _hitPointsEdited;
     private bool _armorClassEdited;
     private bool _featuresEdited;
+    private bool _proficienciesEdited;
     private bool _settingDerived;
     private bool _loading;
     private bool _keepImprovements;
@@ -323,7 +332,16 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             {
                 if (e.PropertyName == nameof(SkillChoiceViewModel.IsSelected))
                 {
+                    // A skill the player takes off or puts on by hand is theirs: a later race or background no longer touches it.
+                    if (!_markingSkills)
+                        _autoMarked.Remove(skill.Skill.Id);
+                    UpdateExpertise();
                     OnPropertyChanged(nameof(SkillCountText));
+                    OnSheetChanged();
+                }
+                else if (e.PropertyName == nameof(SkillChoiceViewModel.IsExpert))
+                {
+                    OnPropertyChanged(nameof(ExpertiseHint));
                     OnSheetChanged();
                 }
             };
@@ -336,6 +354,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         _preview = new CharacterSheetViewModel(ToCharacter());
         UseStandardArray();
         UpdateClassOptions();
+        ApplyGrantedSkills();
+        UpdateExpertise();
         UpdateDerived();
         UpdateSteps();
         PropertyChanged += OnOwnPropertyChanged;
@@ -469,7 +489,18 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         get
         {
             if (!IsRevised)
-                return "";
+            {
+                if (ProficiencyRules.FindBackground2014(Background) is not { } classic)
+                    return string.IsNullOrWhiteSpace(Background) ? ""
+                        : "Un trasfondo propio: elegí dos habilidades para él y acordá con el DM sus herramientas e idiomas.";
+                var skillNames = string.Join(" y ", classic.Skills.Select(k => Srd5e.SkillById(k)!.Name));
+                var extras = new List<string>();
+                if (classic.Tools.Length > 0)
+                    extras.Add($"Herramientas: {classic.Tools}.");
+                if (classic.Languages > 0)
+                    extras.Add($"Idiomas: {classic.Languages} a elección.");
+                return $"{classic.Name}: {skillNames} (ya marcadas). {string.Join(" ", extras)}".Trim();
+            }
             if (KnownBackground is not { } known)
                 return "Un trasfondo propio suma a los tres atributos que más usa tu clase; la dote de origen y las dos habilidades las acordás con el DM.";
             var abilities = string.Join(", ", known.Abilities.Select(a => Srd5e.AbilityNames.First(n => n.Ability == a).Short));
@@ -497,29 +528,51 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(RaceBonusHint));
     }
 
-    private Rules2024.BackgroundInfo? _skillsBackground;
+    /// <summary>The skills the race and background marked by themselves last time.</summary>
+    private IReadOnlyList<string> _granted = [];
+
+    /// <summary>Of those, the ones the app turned on (the player had not picked them): only these come off when the grant goes.</summary>
+    private readonly HashSet<string> _autoMarked = [];
+
+    private bool _markingSkills;
+
+    /// <summary>
+    /// The race's and a known background's own skills mark themselves, and the ones the previous race or background marked come
+    /// off, unless the player had picked them too.
+    /// </summary>
+    private void ApplyGrantedSkills()
+    {
+        if (_loading)
+            return;
+        var granted = ProficiencyRules.GrantedSkills(Race.Value, Background, _builtEdition);
+        _markingSkills = true;
+        foreach (var skill in Skills)
+        {
+            var id = skill.Skill.Id;
+            if (_granted.Contains(id) && !granted.Contains(id) && _autoMarked.Remove(id))
+                skill.IsSelected = false;
+            if (granted.Contains(id) && !skill.IsSelected)
+            {
+                skill.IsSelected = true;
+                _autoMarked.Add(id);
+            }
+        }
+        _markingSkills = false;
+        _granted = granted;
+    }
 
     partial void OnBackgroundChanged(string value)
     {
         OnPropertyChanged(nameof(BackgroundDetail));
-        if (!IsRevised)
-            return;
-        UpdateOriginOptions();
-        OnPropertyChanged(nameof(GearChoices));
-        OnPropertyChanged(nameof(GearFixed));
-        // A known background marks its two skills, and takes back the ones the previous one marked.
-        var known = KnownBackground;
-        if (!_loading && known != _skillsBackground)
+        OnPropertyChanged(nameof(SkillHint));
+        OnPropertyChanged(nameof(SkillCountText));
+        if (IsRevised)
         {
-            foreach (var skill in Skills)
-            {
-                if (_skillsBackground?.Skills.Contains(skill.Skill.Id) == true)
-                    skill.IsSelected = false;
-                if (known?.Skills.Contains(skill.Skill.Id) == true)
-                    skill.IsSelected = true;
-            }
+            UpdateOriginOptions();
+            OnPropertyChanged(nameof(GearChoices));
+            OnPropertyChanged(nameof(GearFixed));
         }
-        _skillsBackground = known;
+        ApplyGrantedSkills();
         if (!_loading)
             UpdateDerived();
     }
@@ -547,8 +600,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         _spellGroupsKey = null;
         _handbookSubclassesClass = null;
         _gearChoicesKey = null;
-        _skillsBackground = KnownBackground;
         _loading = false;
+        ApplyGrantedSkills();
         SelectSpells(spells);
         RenameSteps();
         UpdateOriginOptions();
@@ -556,6 +609,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
                      nameof(SkillHint), nameof(SkillCountText), nameof(NextStepLabel) })
             OnPropertyChanged(name);
         UpdateClassOptions();
+        UpdateExpertise();
         UpdateRacialBonuses();
         OnClassOrLevelChanged();
         OnSheetChanged();
@@ -635,6 +689,10 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     [ObservableProperty]
     private string _features = "";
 
+    /// <summary>Armor, weapons, tools and languages, one per line. Follows the race, background and class until the player edits it.</summary>
+    [ObservableProperty]
+    private string _proficiencies = "";
+
     /// <summary>The idea passed to Claude when it creates the character.</summary>
     [ObservableProperty]
     private string _concept = "";
@@ -662,15 +720,39 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         get
         {
             var cls = Srd5e.ClassById(Class.Value);
-            var extra = SpeciesSkills > 0 ? $", más {SpeciesSkills} de tu especie" : "";
-            return cls is null ? "" : $"{cls.Name}: elegí {cls.SkillChoices} de las marcadas, más 2 de tu trasfondo{extra}.";
+            var background = ProficiencyRules.BackgroundSkills(Background, _builtEdition).Count > 0 ? "más las 2 de tu trasfondo (ya marcadas)" : "más 2 de tu trasfondo";
+            return cls is null ? ""
+                : $"{cls.Name}: elegí {cls.SkillChoices} de las de borde rojo, {background}{ProficiencyRules.ExtraSkillsText(Race.Value, Background, _builtEdition)}. "
+                  + "Si dos cosas te dan la misma, elegí otra cualquiera.";
         }
     }
 
-    /// <summary>The skills the 2024 species adds (the human's and the elf's one).</summary>
-    private int SpeciesSkills => IsRevised ? Rules2024.SpeciesById(Race.Value)?.ExtraSkills ?? 0 : 0;
+    private int ExpectedSkills => ProficiencyRules.ExpectedSkills(Race.Value, Background, Class.Value, _builtEdition);
 
-    private int ExpectedSkills => (Srd5e.ClassById(Class.Value)?.SkillChoices ?? 2) + 2 + SpeciesSkills;
+    /// <summary>How many skills the class has expertise in at the starting level.</summary>
+    public int ExpertiseToPick => ProficiencyRules.ExpertiseCount(Class.Value, Level, _builtEdition);
+
+    public bool HasExpertise => ExpertiseToPick > 0;
+
+    public string ExpertiseHint => HasExpertise
+        ? $"Pericia: marcá con ★ {ExpertiseToPick} de tus habilidades; sumás el doble de competencia. Llevás {Skills.Count(s => s.IsExpert)}."
+          + (IsRevised && Class.Value == "wizard" ? " El mago la toma en Arcanos, Historia, Investigación, Medicina, Naturaleza o Religión." : "")
+        : "";
+
+    /// <summary>Which skills can take expertise now: the picked ones, when the class has it at this level.</summary>
+    private void UpdateExpertise()
+    {
+        var has = HasExpertise;
+        foreach (var skill in Skills)
+        {
+            skill.CanBeExpert = has && skill.IsSelected && ProficiencyRules.ExpertiseAllowed(Class.Value, skill.Skill.Id, _builtEdition);
+            if (!skill.CanBeExpert)
+                skill.IsExpert = false;
+        }
+        OnPropertyChanged(nameof(ExpertiseToPick));
+        OnPropertyChanged(nameof(HasExpertise));
+        OnPropertyChanged(nameof(ExpertiseHint));
+    }
 
     public string SkillCountText => $"Elegiste {Skills.Count(s => s.IsSelected)} de {ExpectedSkills}.";
 
@@ -694,6 +776,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
 
     partial void OnRaceChanged(RaceChoice value)
     {
+        ApplyGrantedSkills();
         UpdateRacialBonuses();
         UpdateDerived();
         OnPropertyChanged(nameof(RaceBonusHint));
@@ -713,6 +796,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         if (IsRevised && !_loading)
             UpdateOriginOptions();
         UpdateClassOptions();
+        UpdateExpertise();
         UpdateRacialBonuses();
         OnClassOrLevelChanged();
         OnPropertyChanged(nameof(SkillHint));
@@ -737,6 +821,12 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             _featuresEdited = true;
     }
 
+    partial void OnProficienciesChanged(string value)
+    {
+        if (!_settingDerived)
+            _proficienciesEdited = true;
+    }
+
     private static readonly HashSet<string> NotSheetProperties =
         [nameof(Preview), nameof(DetectedAttacks), nameof(Status), nameof(IsBusy), nameof(CurrentStep), nameof(IsLastStep), nameof(IsFirstStep),
          nameof(NextStepLabel), nameof(Concept), nameof(HasRolls), nameof(TabLabel), nameof(SkillHint), nameof(SkillCountText), nameof(RaceBonusHint),
@@ -746,7 +836,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
          nameof(Number), nameof(Heading), nameof(IsRemoteReady), nameof(RemoteHeading), nameof(RemoteTitle), nameof(RemoteDetail),
          nameof(ArmorClassHint), nameof(GearChoices), nameof(GearFixed), nameof(SpellGroups), nameof(IsCaster), nameof(CantripsToPick), nameof(SpellsToPick),
          nameof(SpellCountText), nameof(SpellRule), nameof(NotCasterHint), nameof(RaceOptions), nameof(ClassOptions), nameof(IsRevised),
-         nameof(BackgroundIdeas), nameof(BackgroundDetail), nameof(OriginOptions), nameof(GearCaption)];
+         nameof(BackgroundIdeas), nameof(BackgroundDetail), nameof(OriginOptions), nameof(GearCaption), nameof(ExpertiseToPick), nameof(HasExpertise),
+         nameof(ExpertiseHint)];
 
     private void OnOwnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -853,6 +944,9 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         var chosen = Skills.Count(s => s.IsSelected);
         if (chosen != expected)
             Problems.Add($"Tenés {chosen} habilidades y lo normal son {expected}. Podés seguir igual.");
+        var experts = Skills.Count(s => s.IsExpert);
+        if (experts != ExpertiseToPick)
+            Problems.Add($"Tenés pericia en {experts} habilidades y a tu nivel te tocan {ExpertiseToPick} (★ en el paso Habilidades).");
         var cantrips = SelectedSpells().Count(s => s.Spell.Level == 0);
         var spells = SelectedSpells().Count(s => s.Spell.Level > 0);
         if (cantrips != CantripsToPick || spells != SpellsToPick)
@@ -1206,6 +1300,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             MaxHitPoints = Srd5e.SuggestedHitPoints(Class.Value, Level, Score(Ability.Constitution), SubclassName, _builtEdition, Race.Value, Background);
         if (!_featuresEdited)
             Features = Srd5e.DefaultFeatures(Race.Value, Class.Value, Level, SubclassName, _builtEdition, Background);
+        if (!_proficienciesEdited)
+            Proficiencies = ProficiencyRules.Default(Race.Value, Class.Value, Background, Level, SubclassName, _builtEdition);
         _settingDerived = false;
     }
 
@@ -1239,6 +1335,14 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     private void ResetFeatures()
     {
         _featuresEdited = false;
+        UpdateDerived();
+    }
+
+    /// <summary>Puts back the armor, weapons, tools and languages the race, background and class give.</summary>
+    [RelayCommand]
+    private void ResetProficiencies()
+    {
+        _proficienciesEdited = false;
         UpdateDerived();
     }
 
@@ -1401,7 +1505,6 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         OtherSubclass = UsesOtherSubclass ? character.Subclass.Trim() : "";
         Alignment = Srd5e.Alignments.FirstOrDefault(a => a.Id == character.Alignment);
         // Stored scores include the racial increases (2014) or the background's (2024, taken as the usual spread); the sheet shows them apart.
-        _skillsBackground = KnownBackground;
         if (IsRevised)
         {
             OriginOptions = Rules2024.OriginOptions(Rules2024.OriginAbilities(character.Background, character.Class), character.Class);
@@ -1412,13 +1515,20 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             ability.BaseScore = Math.Max(1, character.Abilities[ability.Ability] - bonuses[ability.Ability]);
         foreach (var skill in Skills)
             skill.IsSelected = character.SkillProficiencies.Contains(skill.Skill.Id);
+        // The race's and background's skills on the sheet come off with them if the player changes either.
+        _granted = ProficiencyRules.GrantedSkills(character.Race, character.Background, _builtEdition);
+        _autoMarked.Clear();
+        _autoMarked.UnionWith(_granted.Where(character.SkillProficiencies.Contains));
         _settingDerived = true;
         MaxHitPoints = character.MaxHitPoints;
         if (!string.IsNullOrWhiteSpace(character.Features))
             Features = character.Features;
+        if (!string.IsNullOrWhiteSpace(character.Proficiencies))
+            Proficiencies = character.Proficiencies;
         _settingDerived = false;
         _hitPointsEdited = true;
         _featuresEdited = !string.IsNullOrWhiteSpace(character.Features);
+        _proficienciesEdited = !string.IsNullOrWhiteSpace(character.Proficiencies);
         ArmorClass = character.ArmorClass;
         Equipment = character.Equipment;
         SelectSpells(character.Spells);
@@ -1431,6 +1541,9 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
         RollResults.Clear();
         HasRolls = false;
         _loading = false;
+        UpdateExpertise();
+        foreach (var skill in Skills)
+            skill.IsExpert = skill.CanBeExpert && character.Expertise.Contains(skill.Skill.Id);
         // Stored scores also include the starting level's improvements: take them back off so they can be moved around.
         _keepImprovements = true;
         var improvements = ClassProgression.TakeOffImprovements(character.Abilities, bonuses, Priority(), ImprovementPoints);
@@ -1471,6 +1584,8 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
             ArmorClass = ArmorClass,
             Speed = Srd5e.RaceById(Race.Value, _builtEdition)?.Speed ?? 30,
             SkillProficiencies = Skills.Where(s => s.IsSelected).Select(s => s.Skill.Id).ToList(),
+            Expertise = Skills.Where(s => s.IsSelected && s.IsExpert).Select(s => s.Skill.Id).ToList(),
+            Proficiencies = Proficiencies.Trim(),
             Equipment = Equipment.Trim(),
             Spells = SelectedSpells().OrderBy(s => s.Spell.Level).ThenBy(s => s.Spell.Spanish).Select(s => s.Spell.Name).ToList(),
             Backstory = Backstory.Trim(),
@@ -1488,6 +1603,7 @@ public sealed partial class CharacterEditorViewModel : ObservableObject
     /// <summary>Called when the starting level changes in the campaign form.</summary>
     public void OnLevelChanged()
     {
+        UpdateExpertise();
         UpdateRacialBonuses();
         OnClassOrLevelChanged();
         OnSheetChanged();

@@ -202,7 +202,7 @@ public static class SystemPromptBuilder
         }));
         var skills = c.SkillProficiencies.Count == 0
             ? "none"
-            : string.Join(", ", c.SkillProficiencies.Select(Srd5e.SkillById).OfType<Srd5e.SkillInfo>().Select(k => $"{k.Id} {Signed(c.SkillModifier(k))}"));
+            : string.Join(", ", c.SkillProficiencies.Select(Srd5e.SkillById).OfType<Srd5e.SkillInfo>().Select(k => $"{k.Id} {Signed(c.SkillModifier(k))}{(c.Expertise.Contains(k.Id) ? " (expertise)" : "")}"));
         var saves = string.Join(", ", (Srd5e.ClassById(c.Class)?.SavingThrows ?? []).Select(a => $"{a} {Signed(c.SavingThrowModifier(a))}"));
 
         var sb = new StringBuilder();
@@ -212,6 +212,8 @@ public static class SystemPromptBuilder
         sb.AppendLine($"- {abilities}");
         sb.AppendLine($"- Saving throw proficiencies: {(saves.Length == 0 ? "none" : saves)}");
         sb.AppendLine($"- Skill proficiencies: {skills}");
+        if (!string.IsNullOrWhiteSpace(c.Proficiencies))
+            sb.AppendLine($"- Other proficiencies and languages (in Spanish): {string.Join(" ", c.Proficiencies.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))}");
         if (!string.IsNullOrWhiteSpace(c.Equipment))
             sb.AppendLine($"- Equipment: {c.Equipment.Trim()}");
         if (c.Spells.Count > 0)

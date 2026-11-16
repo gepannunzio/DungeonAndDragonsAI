@@ -63,6 +63,8 @@ public partial class App : Application
             images: images, lobbyRelays: () => RelayInvite.Normalize(settings.Load().RelayUrl) is { } relay ? new RelayHost(relay) : null,
             manuals: manuals, notebooks: notebooks, ambienceSource: ambience, music: new MusicPlayer(), relayDeployer: new CloudflareRelayDeployer(http));
         var window = new MainWindow { DataContext = viewModel };
+        // The app ends with this window, even with a sheet window still open on another monitor.
+        MainWindow = window;
         window.Show();
         await viewModel.InitializeAsync();
     }

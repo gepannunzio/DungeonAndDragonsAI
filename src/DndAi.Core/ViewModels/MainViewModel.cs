@@ -294,6 +294,94 @@ public sealed partial class MainViewModel : ObservableObject
         await RefreshAsync();
     }
 
+    /// <summary>
+    /// Packs a campaign in one file to share (<see cref="CampaignArchive"/>): the campaign, its pictures and the DM's notebook,
+    /// never the player's own notes. Returns what went wrong, or null once the file is written.
+    /// </summary>
+    public async Task<string?> ExportCampaignAsync(CampaignSummary? summary, string path)
+    {
+        if (summary is null)
+            return null;
+        try
+        {
+            var campaign = OpenCampaign(summary.Id) ?? await _store.LoadAsync(summary.Id);
+            if (campaign is null)
+                return "No encontré la campaña.";
+            var notebook = _notebooks is null
+                ? null
+                : Notebook.NotebookSections.All.ToDictionary(s => s, s => _notebooks.Read(campaign.Id, s));
+            var temp = path + ".tmp";
+            await using (var stream = File.Create(temp))
+            {
+                await CampaignArchive.WriteAsync(campaign, ImageFolder(campaign.Id), notebook, stream);
+            }
+            File.Move(temp, path, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude guardar el archivo: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Adds a campaign someone shared (a file made by <see cref="ExportCampaignAsync"/>) to the list, as a new campaign, and opens it.
+    /// With <paramref name="fromTheStart"/> it comes unplayed: same world, party and plan, to play from the beginning.
+    /// Returns what went wrong, or null.
+    /// </summary>
+    public async Task<string?> ImportCampaignAsync(string path, bool fromTheStart = false)
+    {
+        CampaignPackage package;
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            package = await CampaignArchive.ReadAsync(stream, fromTheStart);
+        }
+        catch (CampaignArchiveException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude abrir el archivo: {ex.Message}";
+        }
+
+        var campaign = package.Campaign;
+        var name = string.Join(' ', campaign.Settings.Name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length > MaxCampaignName)
+            name = name[..MaxCampaignName].TrimEnd();
+        campaign.Settings = campaign.Settings with { Name = CampaignArchive.FreeName(name, (await _store.ListAsync()).Select(c => c.Name)) };
+        try
+        {
+            if (package.Images.Count > 0)
+            {
+                var folder = ImageFolder(campaign.Id);
+                Directory.CreateDirectory(folder);
+                foreach (var (file, bytes) in package.Images)
+                    await File.WriteAllBytesAsync(Path.Combine(folder, file), bytes);
+            }
+            foreach (var (section, text) in package.Notebook)
+                _notebooks?.Write(campaign.Id, section, text);
+            await _store.SaveAsync(campaign);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ImageStudio.DeleteFolder(ImageFolder(campaign.Id));
+            return $"No pude guardar la campaña importada: {ex.Message}";
+        }
+        await RefreshAsync();
+        await OpenChatAsync(campaign);
+        return null;
+    }
+
+    /// <summary>The campaign open on screen, if it is that one: its object is newer than the saved file.</summary>
+    private Campaign? OpenCampaign(Guid id) => CurrentPage switch
+    {
+        ChatViewModel chat when chat.Campaign.Id == id => chat.Campaign,
+        DmTableViewModel table when table.Campaign.Id == id => table.Campaign,
+        _ => null,
+    };
+
     public const int MaxCampaignName = 80;
 
     /// <summary>

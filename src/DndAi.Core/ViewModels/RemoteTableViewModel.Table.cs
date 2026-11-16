@@ -363,11 +363,17 @@ public sealed partial class RemoteTableViewModel
 
     public bool HasBoard => BoardRows.Count > 0 || _boardKey is not null;
 
+    /// <summary>The bar above the chat while the board the DM showed is shrunk: «Abrir tablero» opens it big again.</summary>
+    public bool ShowsBoardBar => IsHumanDm && HasBoard && !IsBoardOpen;
+
+    public string BoardBarText => Board.Header is { Length: > 0 } header ? $"🗺 El DM muestra el tablero · {header}" : "🗺 El DM muestra el tablero";
+
     /// <summary>The tokens in initiative order: the party's hit points, and what anyone has on (the creatures' hit points are the DM's).</summary>
     public ObservableCollection<BoardTokenRow> BoardRows { get; } = [];
 
     private void UpdateBoardRows(LobbyBoard? board)
     {
+        var had = HasBoardRows;
         BoardRows.Clear();
         if (board?.ToState() is { } state)
         {
@@ -376,8 +382,15 @@ public sealed partial class RemoteTableViewModel
         }
         else
             IsBoardOpen = false;
+        // The DM just showed the board: it opens big, unless the player is reading Claude's answer; «Minimizar» shrinks it.
+        if (!had && HasBoardRows && IsHumanDm && !IsClaudeOpen)
+            IsBoardOpen = true;
         OnPropertyChanged(nameof(HasBoard));
+        OnPropertyChanged(nameof(ShowsBoardBar));
+        OnPropertyChanged(nameof(BoardBarText));
     }
+
+    private bool HasBoardRows => BoardRows.Count > 0;
 
     // --- Claude, like the DM's -------------------------------------------------------------------------------------------------
 
@@ -396,6 +409,7 @@ public sealed partial class RemoteTableViewModel
 
     partial void OnIsBoardOpenChanged(bool value)
     {
+        OnPropertyChanged(nameof(ShowsBoardBar));
         if (value)
             IsClaudeOpen = false;
     }

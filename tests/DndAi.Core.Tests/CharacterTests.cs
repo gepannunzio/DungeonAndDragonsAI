@@ -144,7 +144,10 @@ public sealed class CharacterTests
         Assert.Equal(3, ilse.Level);
         Assert.Equal(20, ilse.Abilities.Charisma);
         Assert.Equal(25, ilse.Speed);
-        Assert.Equal(Srd5e.SuggestedHitPoints("cleric", 3, 16), ilse.MaxHitPoints);
+        // The app adds the hill dwarf's increases (+2 CON, +1 WIS) and its toughness (+1 hit point per level).
+        Assert.Equal(18, ilse.Abilities.Constitution);
+        Assert.Equal(18, ilse.Abilities.Wisdom);
+        Assert.Equal(Srd5e.SuggestedHitPoints("cleric", 3, 18) + 3, ilse.MaxHitPoints);
         Assert.Equal(["medicine", "religion", "stealth", "insight"], ilse.SkillProficiencies);
         Assert.Equal(CharacterController.Claude, ilse.Controller);
     }

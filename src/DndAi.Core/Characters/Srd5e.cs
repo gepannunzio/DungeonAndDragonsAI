@@ -85,15 +85,16 @@ public static class Srd5e
         (Ability.Charisma, "Carisma", "CAR"),
     ];
 
-    /// <summary>Racial ability score increases. Half-elves also add 1 to two other abilities (see <see cref="RacialBonuses"/>).</summary>
+    /// <summary>Racial ability score increases, the SRD subrace's included. Half-elves also add 1 to two other abilities (see <see cref="RacialBonuses"/>).</summary>
     private static readonly Dictionary<string, (Ability Ability, int Bonus)[]> RaceBonusTable = new()
     {
-        ["dwarf"] = [(Ability.Constitution, 2)],
-        ["elf"] = [(Ability.Dexterity, 2)],
-        ["halfling"] = [(Ability.Dexterity, 2)],
+        // The SRD's subrace of each race comes with it: hill dwarf (+1 WIS), high elf (+1 INT), lightfoot halfling (+1 CHA), rock gnome (+1 CON).
+        ["dwarf"] = [(Ability.Constitution, 2), (Ability.Wisdom, 1)],
+        ["elf"] = [(Ability.Dexterity, 2), (Ability.Intelligence, 1)],
+        ["halfling"] = [(Ability.Dexterity, 2), (Ability.Charisma, 1)],
         ["human"] = [(Ability.Strength, 1), (Ability.Dexterity, 1), (Ability.Constitution, 1), (Ability.Intelligence, 1), (Ability.Wisdom, 1), (Ability.Charisma, 1)],
         ["dragonborn"] = [(Ability.Strength, 2), (Ability.Charisma, 1)],
-        ["gnome"] = [(Ability.Intelligence, 2)],
+        ["gnome"] = [(Ability.Intelligence, 2), (Ability.Constitution, 1)],
         ["half-elf"] = [(Ability.Charisma, 2)],
         ["half-orc"] = [(Ability.Strength, 2), (Ability.Constitution, 1)],
         ["tiefling"] = [(Ability.Charisma, 2), (Ability.Intelligence, 1)],
@@ -127,14 +128,14 @@ public static class Srd5e
     /// <summary>Level 1 racial traits, in short Spanish lines for the sheet.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> RaceTraits = new Dictionary<string, string[]>
     {
-        ["dwarf"] = ["Visión en la oscuridad (60 pies).", "Resistencia enana: ventaja en salvaciones contra veneno y resistencia al daño de veneno.", "Afinidad con la piedra: competencia doble en Historia sobre trabajos en piedra."],
-        ["elf"] = ["Visión en la oscuridad (60 pies).", "Linaje feérico: ventaja contra ser hechizado; la magia no te puede dormir.", "Trance: descansás meditando 4 horas."],
-        ["halfling"] = ["Afortunado: repetís un 1 natural en ataques, pruebas y salvaciones.", "Valiente: ventaja en salvaciones contra el miedo.", "Agilidad de mediano: pasás por el espacio de criaturas más grandes."],
+        ["dwarf"] = ["Enano de las colinas (la subraza del SRD).", "Visión en la oscuridad (60 pies).", "Resistencia enana: ventaja en salvaciones contra veneno y resistencia al daño de veneno.", "Afinidad con la piedra: competencia doble en Historia sobre trabajos en piedra.", "Dureza enana: +1 PV por nivel (ya sumado)."],
+        ["elf"] = ["Alto elfo (la subraza del SRD).", "Visión en la oscuridad (60 pies).", "Sentidos agudos: competencia en Percepción (ya marcada).", "Linaje feérico: ventaja contra ser hechizado; la magia no te puede dormir.", "Trance: descansás meditando 4 horas.", "Truco: uno de la lista del mago, con Inteligencia."],
+        ["halfling"] = ["Mediano piesligeros (la subraza del SRD).", "Afortunado: repetís un 1 natural en ataques, pruebas y salvaciones.", "Valiente: ventaja en salvaciones contra el miedo.", "Agilidad de mediano: pasás por el espacio de criaturas más grandes.", "Sigiloso por naturaleza: podés esconderte detrás de una criatura más grande que vos."],
         ["human"] = ["Versátil: +1 a todos los atributos."],
         ["dragonborn"] = ["Ataque de aliento según tu linaje dracónico (2d6, salvación CD 8 + CON + competencia).", "Resistencia al tipo de daño de tu linaje."],
-        ["gnome"] = ["Visión en la oscuridad (60 pies).", "Astucia gnoma: ventaja en salvaciones de INT, SAB y CAR contra la magia."],
+        ["gnome"] = ["Gnomo de las rocas (la subraza del SRD).", "Visión en la oscuridad (60 pies).", "Astucia gnoma: ventaja en salvaciones de INT, SAB y CAR contra la magia.", "Saber del artífice: competencia doble en Historia sobre objetos mágicos y artefactos.", "Manitas: armás pequeños aparatos de relojería con tus herramientas."],
         ["half-elf"] = ["Visión en la oscuridad (60 pies).", "Linaje feérico: ventaja contra ser hechizado; la magia no te puede dormir.", "Versatilidad: dos habilidades más a elección."],
-        ["half-orc"] = ["Visión en la oscuridad (60 pies).", "Aguante incansable: una vez por descanso largo, quedás con 1 PV en vez de caer a 0.", "Ataques salvajes: en un crítico cuerpo a cuerpo sumás otro dado de daño."],
+        ["half-orc"] = ["Visión en la oscuridad (60 pies).", "Amenazador: competencia en Intimidación (ya marcada).", "Aguante incansable: una vez por descanso largo, quedás con 1 PV en vez de caer a 0.", "Ataques salvajes: en un crítico cuerpo a cuerpo sumás otro dado de daño."],
         ["tiefling"] = ["Visión en la oscuridad (60 pies).", "Resistencia infernal: resistencia al daño de fuego.", "Legado infernal: conocés el truco taumaturgia."],
     };
 
@@ -237,8 +238,8 @@ public static class Srd5e
 
     /// <summary>
     /// Hit points with the class's hit die: the maximum at level 1, then the rounded-up average per level. The SRD sorcerer
-    /// (draconic bloodline) adds one per level; in 2024 from level 3 (3, then one more per level), plus the dwarf's and the
-    /// Tough feat's.
+    /// (draconic bloodline) adds one per level; in 2024 from level 3 (3, then one more per level), plus the Tough feat's. The
+    /// dwarf adds one per level in both (the 2014 hill dwarf's toughness, the 2024 dwarf's).
     /// </summary>
     public static int SuggestedHitPoints(string classId, int level, int constitutionScore, string? subclass = null, RulesEdition edition = RulesEdition.Classic2014,
         string? raceId = null, string? background = null)
@@ -250,7 +251,7 @@ public static class Srd5e
         var draconic = classId == "sorcerer" && ClassProgression.IsSrdSubclass(classId, subclass, edition);
         var bloodline = edition == RulesEdition.Revised2024
             ? (draconic && level >= 3 ? level : 0) + Rules2024.OriginHitPoints(raceId, background, level)
-            : draconic ? level : 0;
+            : (draconic ? level : 0) + (raceId == "dwarf" ? level : 0);
         return Math.Max(1, hitDie + con + (level - 1) * Math.Max(1, perLevel + con) + bloodline);
     }
 }

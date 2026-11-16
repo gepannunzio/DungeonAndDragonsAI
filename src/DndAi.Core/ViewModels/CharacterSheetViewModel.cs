@@ -161,7 +161,7 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
         Skills = Srd5e.Skills
             .OrderBy(s => s.Name, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("es"), ignoreCase: true))
             .Select(s => new SheetRoll(s.Name, $"{name}, {s.Name}", D20(character.SkillModifier(s)), character.SkillProficiencies.Contains(s.Id),
-                Srd5e.AbilityNames.First(a => a.Ability == s.Ability).Short))
+                Srd5e.AbilityNames.First(a => a.Ability == s.Ability).Short + (character.Expertise.Contains(s.Id) && character.SkillProficiencies.Contains(s.Id) ? " ★" : "")))
             .ToList();
         Initiative = new SheetRoll("Iniciativa", $"{name}, iniciativa", D20(character.Initiative));
         var hitDie = Srd5e.ClassById(character.Class)?.HitDie ?? 8;
@@ -270,6 +270,12 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public IReadOnlyList<string> Features => Character.Features
         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Armor, weapons, tools and languages, one line each; none for sheets saved before the app kept them.</summary>
+    public IReadOnlyList<string> ProficiencyLines => Character.Proficiencies
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public bool HasProficiencies => ProficiencyLines.Count > 0;
 
     public string PersonalityTraits => Character.PersonalityTraits;
 

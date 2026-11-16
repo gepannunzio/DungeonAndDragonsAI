@@ -79,6 +79,26 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Expertise, when the level gives it -->
+                <Border Style="{StaticResource Step}" Visibility="{Binding HasExpertise, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="PERICIA" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding ExpertiseHint}" Style="{StaticResource Hint}" />
+                        <ItemsControl ItemsSource="{Binding ExpertiseOptions}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Margin="0,2,16,2" Foreground="{DynamicResource TextBrush}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
                 <!-- 4. Cantrips -->
                 <Border Style="{StaticResource Step}" Visibility="{Binding HasCantrips, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>

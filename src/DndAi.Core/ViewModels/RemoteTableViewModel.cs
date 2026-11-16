@@ -21,7 +21,7 @@ public sealed record RequestedRoll(LobbyRollRequest Request, SheetRoll? Roll)
 /// In the host's online room the table also waits for the host to pick a campaign, lets this player make a character
 /// for a new one (or for a saved one with no character left for them), and pick one of a saved campaign's characters.
 /// </summary>
-public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable
+public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable, ISheetHost
 {
     private readonly Notes.NotesStore? _notesStore;
     private CampaignSettings? _creation;
@@ -472,9 +472,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     // At a table a person runs, moves happen on the board at once (if the rules allow them) instead of in the message.
     partial void OnIsHumanDmChanged(bool value)
     {
+        // There the board opens big over the chat and shrinks to a bar above it, not inside the board itself.
+        Board.CanMinimize = !value;
         Board.CommitMove = value ? MoveOnHostAsync : null;
         AskClaudeCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(HasChannels));
+        OnPropertyChanged(nameof(ShowsBoardBar));
     }
 
     private async Task<string?> MoveOnHostAsync(Combat.BoardToken token, Combat.GridPos target)
@@ -752,10 +755,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Players = string.Join(" · ", view.Players);
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
         PendingRolls = view.PendingRolls ?? [];
+        IsHumanDm = view.HumanDm;
         UpdateBoard(view.Board);
         Board.IsLocked = view.DmBusy;
         RollFeed.Show(view.Rolls);
-        IsHumanDm = view.HumanDm;
         _edition = view.Edition ?? RulesEdition.Classic2014;
         SheetEditor.Edition = _edition;
         UpdateChannels(view);
@@ -889,7 +892,15 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     }
 
     [RelayCommand]
-    private void OpenSheet() => IsSheetOpen = Sheet is not null;
+    private void OpenSheet() => ShowSheet(Sheet is not null);
+
+    private void ShowSheet(bool show)
+    {
+        // Again while it is open: the window comes to the front.
+        if (show && IsSheetOpen)
+            OnPropertyChanged(nameof(IsSheetOpen));
+        IsSheetOpen = show;
+    }
 
     /// <summary>Opens this player's sheet ready to change it right on it, at a table a person runs.</summary>
     [RelayCommand]

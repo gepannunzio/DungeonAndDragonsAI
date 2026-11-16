@@ -6,7 +6,14 @@
     <Border Style="{StaticResource Card}" Padding="12" MaxHeight="480"
             Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
         <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="{Binding Header}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+            <!-- Round and turn; a player shrinks the board to this line and opens it again -->
+            <DockPanel DockPanel.Dock="Top">
+                <Button DockPanel.Dock="Right" Content="{Binding ToggleText}" Style="{StaticResource ChipButton}" Command="{Binding ToggleMinimizedCommand}"
+                        VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Achicá el tablero a esta línea y abrilo cuando quieras"
+                        Visibility="{Binding CanMinimize, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Text="{Binding Header}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+            </DockPanel>
+            <DockPanel Margin="0,6,0,0" Visibility="{Binding IsMinimized, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
             <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Initiative}" Margin="0,0,0,6">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -202,6 +209,7 @@
                     </ItemsControl>
                 </Grid>
             </ScrollViewer>
+            </DockPanel>
         </DockPanel>
     </Border>
 </UserControl>

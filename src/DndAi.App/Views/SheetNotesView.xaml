@@ -1,21 +1,73 @@
 <UserControl x:Class="DndAi.App.Views.SheetNotesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- The player's own campaign notes, in the chat's font so they read easily. DataContext is a NotesViewModel.
+    <!-- The player's own campaign notes, several of them, in the chat's font so they read easily. DataContext is a NotesViewModel.
          Only on this PC: never sent to the DM or the host. -->
-    <Border Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="40,30" MaxWidth="1000" HorizontalAlignment="Center" VerticalAlignment="Top">
+    <Border Background="{DynamicResource PaperBrush}" CornerRadius="3" Padding="30,26" MaxWidth="1200" HorizontalAlignment="Center" VerticalAlignment="Top">
         <Border.Effect>
             <DropShadowEffect ShadowDepth="10" BlurRadius="30" Opacity="0.4" />
         </Border.Effect>
         <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="NOTAS DE LA CAMPAÑA" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,8" />
+            <TextBlock DockPanel.Dock="Top" Text="NOTAS DE LA CAMPAÑA" Style="{StaticResource SheetMutedLabel}" Margin="0,0,0,10" />
             <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource InkMutedBrush}"
                        Text="{Binding Error, TargetNullValue='Solo las ves vos y quedan guardadas en esta PC. El DM no las lee.'}" />
-            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}"
-                     FontFamily="{DynamicResource ChatFont}" FontSize="18" Padding="14,10"
-                     AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" MinHeight="560" VerticalContentAlignment="Top"
-                     VerticalScrollBarVisibility="Auto" MaxLength="20000"
-                     ToolTip="Pistas, nombres, lugares, deudas, lo que quieras recordar" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="280" />
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- The list: new note, search, and every note by its title -->
+                <DockPanel>
+                    <Button DockPanel.Dock="Top" Content="+ Nueva nota" Style="{StaticResource PaperButton}" Padding="12,6" HorizontalAlignment="Stretch"
+                            Command="{Binding AddNoteCommand}" ToolTip="Una nota nueva arriba de todo" />
+                    <TextBox DockPanel.Dock="Top" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}" Margin="0,8,0,0"
+                             FontSize="14" Padding="8,5" MaxLength="60" ToolTip="Buscar una palabra en los títulos y en las notas" />
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding CountText}" Style="{StaticResource SheetText}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="2,6,0,6" />
+                    <Button DockPanel.Dock="Bottom" Content="{Binding UndoText}" Style="{StaticResource PaperButton}" Padding="8,4" Margin="0,8,0,0" FontSize="12"
+                            HorizontalAlignment="Left" Command="{Binding UndoDeleteCommand}"
+                            Visibility="{Binding CanUndoDelete, Converter={StaticResource BoolToVisibility}}" />
+                    <ListBox ItemsSource="{Binding Shown}" SelectedItem="{Binding ListSelection}" Background="Transparent" BorderThickness="0"
+                             MinHeight="420" MaxHeight="640" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,0,0,1" Padding="4,6">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding UpdatedText}" Style="{StaticResource SheetText}" FontSize="11"
+                                                       Foreground="{DynamicResource InkMutedBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Label}" FontFamily="{DynamicResource ChatFont}" FontSize="16" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource InkBrush}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Preview}" Style="{StaticResource SheetText}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+
+                <!-- The open note -->
+                <DockPanel Grid.Column="2">
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource SheetText}" FontSize="15" Foreground="{DynamicResource InkMutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Text="Tocá «+ Nueva nota» o empezá a escribir abajo: cada nota tiene su título y la encontrás con el buscador."
+                               Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                        <Button DockPanel.Dock="Right" Content="Borrar nota" Style="{StaticResource PaperButton}" Padding="10,5" Margin="10,0,0,0"
+                                Command="{Binding DeleteNoteCommand}" ToolTip="La podés recuperar hasta que borres otra" />
+                        <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}"
+                                 FontFamily="{DynamicResource ChatFont}" FontSize="20" FontWeight="SemiBold" Padding="10,6" MaxLength="80"
+                                 ToolTip="El título de la nota, como aparece en la lista" />
+                    </DockPanel>
+                    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource PaperTextBox}"
+                             FontFamily="{DynamicResource ChatFont}" FontSize="18" Padding="14,10"
+                             AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" MinHeight="520" VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto" MaxLength="20000"
+                             ToolTip="Pistas, nombres, lugares, deudas, lo que quieras recordar" />
+                </DockPanel>
+            </Grid>
         </DockPanel>
     </Border>
 </UserControl>

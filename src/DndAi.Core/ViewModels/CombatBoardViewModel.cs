@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Combat;
 
 namespace DndAi.Core.ViewModels;
@@ -142,7 +143,25 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         _setMoveLine = setMoveLine;
         CommitMove = commitMove;
         IsDm = isDm;
+        _canMinimize = !isDm;
     }
+
+    /// <summary>
+    /// A player shrinks the board to one line (round and turn) and opens it again when they want. A board that appears
+    /// (the DM shows it, or a fight starts) opens big. The DM's own board is never shrunk this way.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToggleText))]
+    private bool _isMinimized;
+
+    /// <summary>False where the board already sits in a panel that opens and closes (the joined player's board at a table a person runs).</summary>
+    [ObservableProperty]
+    private bool _canMinimize;
+
+    public string ToggleText => IsMinimized ? "Abrir tablero" : "▾ Minimizar";
+
+    [RelayCommand]
+    private void ToggleMinimized() => IsMinimized = !IsMinimized;
 
     /// <summary>See the constructor's <c>commitMove</c>; a joined player's app sets it once it knows a person runs the table.</summary>
     public Func<BoardToken, GridPos, Task<string?>>? CommitMove { get; set; }
@@ -299,6 +318,8 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         }
 
         var state = update.State;
+        if (State is null)
+            IsMinimized = false;
         var sameSize = State is not null && State.Width == state.Width && State.Height == state.Height && Cells.Count == state.Width * state.Height;
         if (sameSize && !SameTerrain(State!, state))
         {

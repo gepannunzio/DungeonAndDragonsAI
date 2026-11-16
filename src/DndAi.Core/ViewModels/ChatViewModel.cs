@@ -51,7 +51,7 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
     };
 }
 
-public sealed partial class ChatViewModel : ObservableObject
+public sealed partial class ChatViewModel : ObservableObject, ISheetHost
 {
     private readonly IDungeonMasterFactory _dmFactory;
     private string? _pendingInput;
@@ -377,7 +377,15 @@ public sealed partial class ChatViewModel : ObservableObject
     private bool _isSheetOpen;
 
     [RelayCommand]
-    private void OpenSheet() => IsSheetOpen = SelectedMember is not null;
+    private void OpenSheet() => ShowSheet(SelectedMember is not null);
+
+    private void ShowSheet(bool show)
+    {
+        // Again while it is open: the window comes to the front.
+        if (show && IsSheetOpen)
+            OnPropertyChanged(nameof(IsSheetOpen));
+        IsSheetOpen = show;
+    }
 
     [RelayCommand]
     private void CloseSheet() => IsSheetOpen = false;

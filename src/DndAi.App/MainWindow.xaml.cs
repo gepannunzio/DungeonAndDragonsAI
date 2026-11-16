@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -82,6 +83,47 @@ public partial class MainWindow : Window
     }
 
     private void OnDeleteMenu(object sender, RoutedEventArgs e) => ConfirmDelete(CampaignOf(sender));
+
+    private const string CampaignFilter = "Campaña de DndAi (*.dndai)|*.dndai";
+
+    // A file to share the campaign with friends.
+    private async void OnExportMenu(object sender, RoutedEventArgs e)
+    {
+        if (CampaignOf(sender) is not { } campaign)
+            return;
+        var invalid = Path.GetInvalidFileNameChars();
+        var fileName = new string(campaign.Name.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim();
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Exportar campaña",
+            Filter = CampaignFilter,
+            DefaultExt = DndAi.Core.Campaigns.CampaignArchive.Extension,
+            FileName = fileName.Length > 0 ? fileName : "campaña",
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        var problem = await ViewModel.ExportCampaignAsync(campaign, dialog.FileName);
+        MessageBox.Show(this,
+            problem ?? $"Listo: «{campaign.Name}» quedó en {dialog.FileName}.\n\nPasale ese archivo a tus amigos: lo suman con «Importar…» arriba de su lista de campañas. "
+                + "Va la campaña con sus imágenes y el cuaderno del DM; tus notas personales no van.",
+            "Exportar campaña", MessageBoxButton.OK, problem is null ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    // A campaign someone shared: it joins the list as a new one and opens.
+    private async void OnImportCampaign(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Importar campaña", Filter = CampaignFilter, CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        var answer = MessageBox.Show(this,
+            "¿La seguís desde donde quedó?\n\nSí: seguís la historia donde la dejaron.\nNo: la empezás desde el principio, con el mismo mundo, los mismos personajes y el mismo plan.",
+            "Importar campaña", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Cancel)
+            return;
+        var problem = await ViewModel.ImportCampaignAsync(dialog.FileName, fromTheStart: answer == MessageBoxResult.No);
+        if (problem is not null)
+            MessageBox.Show(this, problem, "Importar campaña", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
 
     private void ConfirmDelete(CampaignSummary? campaign)
     {

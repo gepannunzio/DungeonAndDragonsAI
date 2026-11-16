@@ -8,7 +8,7 @@ using DndAi.Core.Dice;
 namespace DndAi.Core.ViewModels;
 
 /// <summary>A skill on the sheet being changed: whether the character is proficient in it.</summary>
-public sealed partial class SkillToggle(string id, string name, bool isChecked) : ObservableObject
+public sealed partial class SkillToggle(string id, string name, bool isChecked, bool isExpert = false) : ObservableObject
 {
     public string Id { get; } = id;
 
@@ -16,6 +16,10 @@ public sealed partial class SkillToggle(string id, string name, bool isChecked) 
 
     [ObservableProperty]
     private bool _isChecked = isChecked;
+
+    /// <summary>Expertise: the proficiency bonus counts double (only while proficient).</summary>
+    [ObservableProperty]
+    private bool _isExpert = isExpert;
 }
 
 /// <summary>A magic item being typed on the sheet.</summary>
@@ -251,6 +255,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [ObservableProperty]
     private string _features = "";
 
+    /// <summary>Armor, weapons, tools and languages, one per line.</summary>
+    [ObservableProperty]
+    private string _proficiencies = "";
+
     [ObservableProperty]
     private string _personalityTraits = "";
 
@@ -412,10 +420,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         Speed = c?.Speed ?? 0;
         Skills.Clear();
         foreach (var skill in Srd5e.Skills)
-            Skills.Add(new SkillToggle(skill.Id, skill.Name, c?.SkillProficiencies.Contains(skill.Id) == true));
+            Skills.Add(new SkillToggle(skill.Id, skill.Name, c?.SkillProficiencies.Contains(skill.Id) == true, c?.Expertise.Contains(skill.Id) == true));
         SpellsText = string.Join("\n", (c?.Spells ?? []).Select(SrdSpells.Display));
         Equipment = c?.Equipment ?? "";
         Features = c?.Features ?? "";
+        Proficiencies = c?.Proficiencies ?? "";
         PersonalityTraits = c?.PersonalityTraits ?? "";
         Ideals = c?.Ideals ?? "";
         Bonds = c?.Bonds ?? "";
@@ -537,6 +546,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         var add = AddItem.Trim();
         var abilities = new AbilityScores(Strength, Dexterity, Constitution, Intelligence, Wisdom, Charisma);
         var skills = Skills.Where(s => s.IsChecked).Select(s => s.Id).ToList();
+        var expertise = Skills.Where(s => s.IsChecked && s.IsExpert).Select(s => s.Id).ToList();
         var spells = SpellsText.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
         var magicItems = MagicItemRows.Where(r => r.Name.Trim().Length > 0).Select(r => r.ToItem()).ToList();
         var attackEdits = BuildAttackEdits(c);
@@ -568,6 +578,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             ArmorClass = Diff(ArmorClass, c.ArmorClass),
             Speed = Diff(Speed, c.Speed),
             SkillProficiencies = skills.ToHashSet().SetEquals(c.SkillProficiencies) ? null : skills,
+            Expertise = expertise.ToHashSet().SetEquals(c.Expertise.Where(c.SkillProficiencies.Contains)) ? null : expertise,
+            Proficiencies = Text(Proficiencies, c.Proficiencies),
             Spells = spellsChanged ? spells : null,
             Equipment = Text(Equipment, c.Equipment),
             Features = Text(Features, c.Features),

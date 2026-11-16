@@ -112,6 +112,10 @@ h3.lab { margin: 14px 0 4px; }
 .flip button { border-radius: 6px 6px 0 0; }
 .flip button.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
 #notes { background: rgba(255,255,255,.25); color: var(--blue); border: 1.5px dashed #b3a07f; font-family: var(--serif); font-size: 18px; line-height: 1.5; min-height: 320px; resize: vertical; }
+#noteBar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+#noteBar select { flex: 1 1 160px; min-width: 0; background: rgba(255,255,255,.35); color: var(--ink); border: 1px solid #b3a07f; border-radius: 6px; padding: 6px; }
+#noteBar button { background: rgba(255,255,255,.35); color: var(--ink); border-color: #b3a07f; padding: 6px 10px; }
+#noteTitle { background: rgba(255,255,255,.25); color: var(--blue); border: 1.5px dashed #b3a07f; font-family: var(--serif); font-size: 18px; margin-bottom: 6px; }
 #notesHint { font-size: 12px; color: #6b5a44; margin: 6px 0 0; }
 
 @media (max-width: 860px) {
@@ -123,7 +127,11 @@ h3.lab { margin: 14px 0 4px; }
 }
 /* Combat board: the host's map, a dark tabletop with round tokens */
 #board { border-bottom: 1px solid var(--line); padding: 10px 16px 12px; background: var(--panel); max-height: 55vh; overflow: auto; }
-#boardHead { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+#boardHead { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; display: flex; gap: 10px; align-items: center; }
+#boardTitle { flex: 1; }
+#boardToggle { padding: 3px 10px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+#board.min #initiative, #board.min #map, #board.min #boardNote { display: none; }
+#board.min #boardHead { margin-bottom: 0; }
 #initiative { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 #initiative span { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); }
 #initiative span.turn { border: 2px solid var(--accent); }
@@ -191,7 +199,7 @@ h3.lab { margin: 14px 0 4px; }
   <nav class="tabs"><button id="tabChat" class="on">Chat</button><button id="tabSheet">Mi hoja</button></nav>
   <main id="main" class="chat">
     <section id="chatPane">
-      <div id="board" class="hidden"><div id="boardHead"></div><div id="initiative"></div><div id="map"></div><div id="boardNote"></div></div>
+      <div id="board" class="hidden"><div id="boardHead"><span id="boardTitle"></span><button id="boardToggle" title="Achicá el tablero a esta línea y abrilo cuando quieras">Minimizar</button></div><div id="initiative"></div><div id="map"></div><div id="boardNote"></div></div>
       <div id="ambience" class="hidden"><span id="ambienceName"></span><a id="ambienceLink" target="_blank" rel="noopener noreferrer">Buscar música en YouTube</a></div>
       <div id="log" aria-live="polite"></div>
       <div id="status"></div>
@@ -219,6 +227,8 @@ h3.lab { margin: 14px 0 4px; }
         <div class="paper">
           <div id="story"></div>
           <h3 class="lab">Notas de la campaña</h3>
+          <div id="noteBar"><select id="noteList" aria-label="Tus notas"></select><button id="noteNew">+ Nueva</button><button id="noteDel">Borrar</button></div>
+          <input id="noteTitle" maxlength="80" placeholder="Título de la nota" aria-label="Título de la nota">
           <textarea id="notes" maxlength="20000" placeholder="Pistas, nombres, lugares, deudas, lo que quieras recordar"></textarea>
           <p id="notesHint">Solo las ves vos y quedan guardadas en este navegador. El DM no las lee.</p>
         </div>
@@ -396,7 +406,12 @@ h3.lab { margin: 14px 0 4px; }
   }
 
   // ---- Combat board: the host's map; this player moves their own token on its turn ----
-  var boardKey = "", board = null, moved = {}, picked = null, moveLines = {}, dmBusy = false;
+  var boardKey = "", board = null, moved = {}, picked = null, moveLines = {}, dmBusy = false, boardMin = false;
+  $("boardToggle").addEventListener("click", function () {
+    boardMin = !boardMin;
+    $("board").classList.toggle("min", boardMin);
+    $("boardToggle").textContent = boardMin ? "Abrir tablero" : "Minimizar";
+  });
   function slug(t) { return String(t).trim().toLowerCase(); }
   function square(col, row) { return String.fromCharCode(65 + col) + (row + 1); }
   function parseSquare(sq) { var m = /^([A-Za-z])(\d{1,2})$/.exec(sq || ""); return m ? { col: m[1].toUpperCase().charCodeAt(0) - 65, row: +m[2] - 1 } : null; }
@@ -413,11 +428,15 @@ h3.lab { margin: 14px 0 4px; }
 
   function renderBoard(b) {
     var key = JSON.stringify(b);
+    // A board that appears (the DM shows it, or a combat starts) opens big; the player can make it a line again.
+    if (b && !board) boardMin = false;
     if (key !== boardKey) { boardKey = key; board = b; moved = {}; picked = null; moveLines = {}; $("boardNote").textContent = ""; }
     $("board").classList.toggle("hidden", !board);
+    $("board").classList.toggle("min", boardMin);
+    $("boardToggle").textContent = boardMin ? "Abrir tablero" : "Minimizar";
     if (!board) return;
     var turn = board.tokens.filter(isTurn)[0];
-    $("boardHead").textContent = "Ronda " + board.round + (turn ? " · Turno de " + turn.name : "");
+    $("boardTitle").textContent = "Ronda " + board.round + (turn ? " · Turno de " + turn.name : "");
     var ini = $("initiative"); ini.textContent = "";
     board.tokens.slice().sort(function (a, b) { return (b.initiative == null ? -1e9 : b.initiative) - (a.initiative == null ? -1e9 : a.initiative); })
       .forEach(function (t) {
@@ -661,6 +680,7 @@ h3.lab { margin: 14px 0 4px; }
     s.coins.forEach(function (c) { var span = el("div"); span.appendChild(el("span", null, c.value + " ")); span.appendChild(document.createTextNode(c.label)); coins.appendChild(span); });
     p.appendChild(coins);
     text("Rasgos y aptitudes", s.features.join("\n"));
+    if (s.proficiencies) text("Competencias e idiomas", s.proficiencies.join("\n"));
     pane.appendChild(p);
 
     // The back of the sheet: who this character is. The notes below it stay put across updates.
@@ -677,20 +697,71 @@ h3.lab { margin: 14px 0 4px; }
     (s.handouts || []).forEach(function (h) { text("📜 " + h.title, h.text); });
   }
 
-  // Handwritten notes on the back of the sheet, kept in this browser only (never sent to the host or the DM).
-  var notesKey = null, notesTimer = 0;
+  // Handwritten notes on the back of the sheet, several with a title each, kept in this browser only (never sent to the host
+  // or the DM). The notes kept before there could be several come back as the first one.
+  var notesKey = null, notesTimer = 0, notesList = [], noteIndex = 0;
+  function noteLabel(n, i) {
+    var first = (n.text || "").split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l; })[0] || "";
+    return (n.title || "").trim() || (first.length > 40 ? first.slice(0, 40) + "…" : first) || "Nota " + (i + 1);
+  }
+  function drawNotes() {
+    var list = $("noteList"); list.textContent = "";
+    notesList.forEach(function (n, i) { var o = el("option", null, noteLabel(n, i)); o.value = String(i); list.appendChild(o); });
+    list.disabled = notesList.length === 0;
+    $("noteDel").disabled = notesList.length === 0;
+    var n = notesList[noteIndex];
+    if (n) list.value = String(noteIndex);
+    $("noteTitle").value = n ? n.title : "";
+    $("noteTitle").disabled = !n;
+    $("notes").value = n ? n.text : "";
+  }
   function loadNotes(key) {
     if (key === notesKey) return;
     saveNotes();
     notesKey = key;
-    $("notes").value = recall(key) || "";
+    notesList = [];
+    try { notesList = JSON.parse(recall(key + ":lista") || "null") || []; } catch (e) { notesList = []; }
+    if (!Array.isArray(notesList)) notesList = [];
+    notesList = notesList.filter(function (n) { return n && typeof n.text === "string"; }).map(function (n) { return { title: String(n.title || ""), text: n.text }; });
+    var old = recall(key);
+    if (recall(key + ":lista") === null && old) notesList = [{ title: "Notas", text: old }];
+    noteIndex = 0;
+    drawNotes();
   }
   function saveNotes() {
     clearTimeout(notesTimer);
-    if (notesKey) store(notesKey, $("notes").value || null);
+    if (!notesKey) return;
+    store(notesKey + ":lista", JSON.stringify(notesList));
+    store(notesKey, null);
   }
-  $("notes").addEventListener("input", function () { clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 800); });
+  function later() { clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 800); }
+  $("notes").addEventListener("input", function () {
+    if (!notesList[noteIndex]) { notesList.unshift({ title: "Nota " + (notesList.length + 1), text: "" }); noteIndex = 0; drawNotes(); }
+    notesList[noteIndex].text = $("notes").value;
+    $("noteList").options[noteIndex].textContent = noteLabel(notesList[noteIndex], noteIndex);
+    later();
+  });
+  $("noteTitle").addEventListener("input", function () {
+    if (!notesList[noteIndex]) return;
+    notesList[noteIndex].title = $("noteTitle").value;
+    $("noteList").options[noteIndex].textContent = noteLabel(notesList[noteIndex], noteIndex);
+    later();
+  });
+  $("noteList").addEventListener("change", function () { noteIndex = +$("noteList").value || 0; drawNotes(); });
+  $("noteNew").addEventListener("click", function () {
+    if (notesList.length >= 200) return;
+    notesList.unshift({ title: "Nota " + (notesList.length + 1), text: "" });
+    noteIndex = 0; drawNotes(); saveNotes(); $("notes").focus();
+  });
+  $("noteDel").addEventListener("click", function () {
+    if (!notesList[noteIndex]) return;
+    if (notesList[noteIndex].text.trim() && !window.confirm("¿Borrar la nota «" + noteLabel(notesList[noteIndex], noteIndex) + "»?")) return;
+    notesList.splice(noteIndex, 1);
+    noteIndex = Math.min(noteIndex, Math.max(0, notesList.length - 1));
+    drawNotes(); saveNotes();
+  });
   $("notes").addEventListener("blur", saveNotes);
+  $("noteTitle").addEventListener("blur", saveNotes);
   window.addEventListener("pagehide", saveNotes);
   function face(back) {
     $("sheetFront").classList.toggle("hidden", back);
