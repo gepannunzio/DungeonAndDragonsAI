@@ -55,6 +55,14 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public Character Character => _character;
 
+    /// <summary>At a campaign Claude runs: the character may go up a level now (enough experience, or a level the DM granted).</summary>
+    [ObservableProperty]
+    private bool _levelUpReady;
+
+    /// <summary>The character may go up a level now and this app may do it (not another player's character).</summary>
+    [ObservableProperty]
+    private bool _canLevelUp;
+
     /// <summary>The character's latest portrait from the DM, drawn or waiting to be.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPortrait))]

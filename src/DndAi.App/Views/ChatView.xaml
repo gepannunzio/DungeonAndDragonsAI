@@ -209,6 +209,25 @@
         <!-- The scene's music -->
         <views:AmbienceBar DockPanel.Dock="Bottom" Margin="0,8,0,0" DataContext="{Binding Ambience}" />
 
+        <!-- Level ups that are due (the experience is there, or the DM granted one): the app applies them and tells the DM -->
+        <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding LevelUpCandidates}" Margin="0,8,0,0"
+                      Visibility="{Binding HasLevelUpCandidates, Converter={StaticResource BoolToVisibility}}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,6">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="⬆ Subir de nivel" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="10,0,0,0"
+                                    Command="{Binding DataContext.OpenLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                    ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros" />
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
+                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" puede subir de nivel." />
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
         <!-- Status / retry -->
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0"
                     Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
@@ -401,6 +420,25 @@
         </Border>
     </Grid>
 
+
+    <!-- A level up, step by step: the app applies it and tells the DM with the next message -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding IsLevelUpOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="36,22,36,20">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseLevelUpCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <TextBlock Text="Elegí paso a paso. A la derecha ves cómo queda la hoja; la app lo aplica y se lo cuenta al DM con tu próximo mensaje."
+                           Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                <TextBlock Text="{Binding LevelUpStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,0,0,8"
+                           Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <Button Content="Subir de nivel" Style="{StaticResource PrimaryButton}" Padding="20,8" HorizontalAlignment="Left"
+                        Command="{Binding ApplyLevelUpCommand}" ToolTip="Si elegiste tirar los PV, la app tira el dado ahora" />
+            </StackPanel>
+            <views:LevelUpView DataContext="{Binding LevelUpEditor}" />
+        </DockPanel>
+    </Grid>
 
     <!-- The campaign's notebook and the DM's skills, over the chat -->
     <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"

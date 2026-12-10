@@ -434,8 +434,22 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     private IReadOnlyList<string> _queued = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSheet))]
+    [NotifyPropertyChangedFor(nameof(HasSheet), nameof(ShowsLevelUp))]
     private CharacterSheetViewModel? _sheet;
+
+    /// <summary>At a table Claude runs: the host's app says this player's character may go up a level now.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLevelUp), nameof(LevelUpHint))]
+    private bool _levelUpReady;
+
+    /// <summary>The level up button: always at a table a person runs (the DM decides), when it is due at one Claude runs.</summary>
+    public bool ShowsLevelUp => HasSheet && (IsHumanDm || LevelUpReady);
+
+    public string LevelUpIntro => IsHumanDm
+        ? "Elegí paso a paso. A la derecha ves cómo queda tu hoja; el DM lo revisa y lo aprueba."
+        : "Elegí paso a paso. A la derecha ves cómo queda tu hoja; la app del anfitrión lo aplica y se lo cuenta al DM.";
+
+    public string LevelUpSendText => IsHumanDm ? "Mandárselo al DM" : "Subir de nivel";
 
     public bool HasSheet => Sheet is not null;
 
@@ -481,7 +495,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>A person runs this table: lines and rolls reach it at once, and can go only to the DM.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint))]
+    [NotifyPropertyChangedFor(nameof(InputPrompt), nameof(DiceHint), nameof(ShowsLevelUp), nameof(LevelUpIntro), nameof(LevelUpSendText), nameof(LevelUpHint))]
     private bool _isHumanDm;
 
     // At a table a person runs, moves happen on the board at once (if the rules allow them) instead of in the message.
@@ -579,6 +593,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     public string LevelUpHint => Sheet?.Character is not { } c ? ""
         : c.Level >= 20 ? "Estás en el nivel máximo."
         : LevelUp.HasExperience(c) ? $"Te alcanza la experiencia para el nivel {c.Level + 1}."
+        : !IsHumanDm && LevelUpReady ? $"El DM te dio el nivel {c.Level + 1}."
         : $"Para el nivel {c.Level + 1} te faltan {Srd5e.ExperienceAtLevel(c.Level + 1) - c.Experience} PX (el DM igual puede subirte).";
 
     /// <summary>The table's rules, from the host (2014 until it says).</summary>
@@ -604,7 +619,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             return;
         }
         LevelUpStatus = null;
-        LevelUpEditor = new LevelUpViewModel(plan);
+        LevelUpEditor = IsHumanDm ? new LevelUpViewModel(plan)
+            : new LevelUpViewModel(plan, rollNote: "la tirada la hace la app del anfitrión al aplicarlo", granted: LevelUpReady);
     }
 
     [RelayCommand]
@@ -623,7 +639,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         {
             await _lobby.RequestLevelUpAsync(_token, LevelUpEditor?.Choice, _stop.Token);
             LevelUpEditor = null;
-            LevelUpStatus = "Le mandaste la subida de nivel al DM. Cuando la apruebe, tu hoja cambia sola.";
+            LevelUpStatus = IsHumanDm
+                ? "Le mandaste la subida de nivel al DM. Cuando la apruebe, tu hoja cambia sola."
+                : "Listo: la app del anfitrión te sube de nivel y se lo cuenta al DM. Tu hoja cambia sola en un momento.";
         }
         catch (LobbyException ex)
         {
@@ -784,6 +802,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateEntries(view.Entries, speak && view.Dm is null);
         UpdateDm(view.Dm, view.Rolls);
         UpdateSheet(state.Character, live: speak);
+        LevelUpReady = view.Sheet?.LevelUpReady ?? false;
         UpdateRequests(view.RollRequests);
         // Something written just reached this player's sheet.
         if (speak && (view.Sheet?.Handouts?.Count ?? 0) > (_handouts?.Count ?? 0))

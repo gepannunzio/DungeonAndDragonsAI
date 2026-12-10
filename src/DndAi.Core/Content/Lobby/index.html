@@ -82,6 +82,8 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .paper { background: var(--paper); color: var(--ink); border-radius: 4px; padding: 18px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 .paper h2 { font-family: var(--serif); font-size: 26px; margin: 0; color: var(--blue); }
 .paper .sub { font-size: 13px; color: #6b5a44; margin: 2px 0 12px; }
+.paper .levelup { display: block; margin: 0 0 12px; border: 1.5px solid var(--blue); background: rgba(255,255,255,.4); color: var(--blue); border-radius: 6px; padding: 6px 12px; font-weight: 600; }
+.paper .levelup:hover { background: rgba(255,255,255,.65); }
 .paper .lab { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #6b5a44; }
 .boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .box { border: 1.5px solid #8a7656; border-radius: 6px; text-align: center; padding: 6px 4px; background: rgba(255,255,255,.25); }
@@ -604,6 +606,18 @@ h3.lab { margin: 14px 0 4px; }
     var p = el("div", "paper");
     p.appendChild(el("h2", null, s.name));
     p.appendChild(el("div", "sub", [s.subtitle, s.background, s.alignment].filter(Boolean).join(" · ") + " · XP " + s.experience));
+    // A level that is due: the host's app raises it with its suggestion; the app for players lets them pick step by step.
+    if (s.levelUpReady) {
+      var up = el("button", "levelup", "⬆ Subir de nivel");
+      up.title = "La app del anfitrión te sube con lo que recomienda: PV promedio, la mejora de característica y la subclase del SRD. Para elegir vos, jugá desde la app.";
+      up.addEventListener("click", function () {
+        up.disabled = true;
+        api("POST", "/api/levelup", {}).then(function (r) {
+          if (!r.ok) { up.disabled = false; $("sendError").textContent = (r.data && r.data.error) || "No se pudo subir de nivel."; if (r.status === 401) backToJoin(); }
+        });
+      });
+      p.appendChild(up);
+    }
 
     var hp = el("div", "hp");
     hp.appendChild(el("span", "lab", "Puntos de golpe "));

@@ -91,14 +91,19 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         // The music plays softer while the DM speaks.
         Ambience.Follow(Narrator);
         _dmFactory = dmFactory;
-        roller ??= new DiceRoller();
+        _roller = roller ??= new DiceRoller();
         Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
         Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
-        foreach (var message in campaign.Transcript.Where(m => !m.Hidden))
+        for (var i = 0; i < campaign.Transcript.Count; i++)
         {
+            // Level ups made in the app go back in where they were made.
+            ReplayLevelUps(i);
+            var message = campaign.Transcript[i];
+            if (message.Hidden)
+                continue;
             if (message.Role == MessageRole.User)
             {
                 if (message.DisplayText.Length > 0)
@@ -109,6 +114,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
                 AddNarration(message.DisplayText);
             }
         }
+        ReplayLevelUps(campaign.Transcript.Count);
         // The music of the mood the game was left in.
         _ = Ambience.SetMoodAsync(_mood);
         foreach (var sheet in Party)
@@ -140,6 +146,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             AttachRoom(roomSeats);
         }
         UpdateVisibleParty();
+        RefreshLevelUps();
     }
 
     /// <summary>The characters the players can take: the ones the player controls; the DM's companions stay with the DM.</summary>
@@ -279,6 +286,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         }
         else
             RollFeed.Reset();
+        if (Table is { } open)
+            TakeTableLevelUps(open);
+        RefreshLevelUps();
         PublishToLobby();
         _ = SeatNewPlayersThenSendAsync();
     }
@@ -455,8 +465,14 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         foreach (var change in changes)
         {
             if (Party.FirstOrDefault(p => SheetBlock.IsFor(change, p.Character)) is { } sheet)
+            {
                 sheet.Update(change.ApplyTo(sheet.Character));
+                if (change.LevelUp)
+                    GrantMilestone(sheet);
+            }
         }
+        if (changes.Count > 0)
+            RefreshLevelUps();
         // Older campaigns' DMs never send awaiting_roll, so a reply that asks for a roll counts too.
         if (Board.State is not null && !(update?.State?.AwaitingRoll ?? false))
             Board.SetAwaitingRoll(RollRequest.IsAsking(narration));
@@ -725,7 +741,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
             Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
         var table = Table is { } host ? LobbyHost.TableNote(host) : null;
-        var notes = new[] { sheets, table }.Concat(_introductions).Where(n => n is not null).ToList();
+        var notes = new[] { sheets, table }.Concat(_introductions).Concat(_levelNotes).Where(n => n is not null).ToList();
         return notes.Count == 0 ? null : string.Join("\n\n", notes);
     }
 
@@ -786,7 +802,10 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             succeeded = true;
             // A refused message was never stored, so the new characters still wait for a turn that gets through.
             if (result.StopReason != DmStopReason.Refusal)
+            {
                 _introductions.Clear();
+                _levelNotes.Clear();
+            }
         }
         catch (DmModelException ex)
         {
@@ -810,8 +829,10 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             }
             IsBusy = false;
         }
-        // Characters made and messages sent while the DM was thinking go out in the next turn.
+        // Characters made and messages sent while the DM was thinking go out in the next turn, and level ups apply now.
         await SeatNewPlayersAsync();
+        if (Table is { } open)
+            TakeTableLevelUps(open);
         if (succeeded)
             SendLobbyMessages();
     }

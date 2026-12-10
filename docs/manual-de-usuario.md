@@ -158,6 +158,16 @@ En el chat, **Hoja completa** abre la hoja de papel **en una ventana aparte**, c
 
 **La hoja la lleva el DM.** Cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten. Vos no podés editarla, y pedirle "dame 100 de oro" no sirve: tiene que pasar en la partida. (En una mesa con DM humano es distinto: ver [Hojas](#143-hojas).)
 
+**Objetos mágicos**: cuando el DM te da un objeto mágico, aparece en **Objetos mágicos** con su tipo, su rareza, si requiere sintonización y su texto (los del SRD llegan con su nombre en castellano). El DM también te sintoniza con ellos (tres como máximo, y solo los que lo requieren) y te los saca si los perdés o los gastás. Un arma mágica suma su bonificador al ataque y al daño en la tabla de ataques: una «Espada larga +1» reemplaza a la espada larga común.
+
+**Subir de nivel**: cuando a tu personaje le alcanza la experiencia, o el DM te da un nivel por un hito de la historia, aparece «**Bram puede subir de nivel.**» arriba del cuadro de texto (y **⬆ Subir de nivel** debajo de su hoja).
+
+1. **⬆ Subir de nivel** abre el mismo asistente paso a paso de la mesa con DM humano: los **PV** (promedio, o tirar el dado de golpe), la **mejora de característica** (+2 a una, +1 a dos, o una dote) cuando el nivel la da, la **subclase** cuando llega su nivel, la **pericia** si su clase la gana, los **trucos y conjuros nuevos** y, si su clase puede, **cambiar un conjuro**. A la derecha ves cómo queda la hoja.
+2. **Subir de nivel** lo aplica: si elegiste tirar, la app tira el dado en ese momento. La hoja cambia, queda guardada (la ves al volver a abrir la campaña) y en el chat queda «⬆ Bram sube a nivel 6» con lo que cambió.
+3. El DM se entera con tu próximo mensaje: la app le pasa la hoja nueva. Lo que la app no aplica sola (una dote, los rasgos de una subclase que no está en el SRD) lo aplica él.
+
+El DM nunca te cambia el nivel por su cuenta: lo da con la experiencia o con un hito, y el resto lo elegís vos. Los compañeros que juega el DM los subís vos también, desde su hoja. Con la mesa abierta, cada jugador sube el suyo (ver [Cómo se juega en la mesa](#134-cómo-se-juega-en-la-mesa)).
+
 **Zoom**: arriba a la derecha (**−**, **100%**, **+**), o con Ctrl + ruedita, o Ctrl + «+», «−» y «0». En 100% la hoja ocupa el ancho de la ventana, y la app recuerda el zoom.
 
 ---
@@ -311,6 +321,7 @@ Para que cada uno arme su propio personaje:
 - Cada uno actúa solo por su personaje, y el DM resuelve cada personaje solo con lo que dijo y tiró su jugador.
 - En combate, cada uno mueve su ficha en su turno (en la app arrastrándola, en el navegador tocando la ficha y después la casilla).
 - Tu PC revisa cada personaje que llega: nivel, puntos de vida y atributos posibles, nombres sin repetir y textos sin pedidos fuera del juego.
+- **Subir de nivel**: cuando le toca a un personaje (experiencia o un nivel que dio el DM), su jugador ve **⬆ Subir de nivel** debajo de su hoja. En la app elige paso a paso y toca **Subir de nivel**; en el navegador, el botón lo sube con lo recomendado (PV promedio, la mejora que más le sirve a su clase y la subclase del SRD). Lo aplica tu PC, que revisa que le toque y lo que eligió, y el DM se entera con el próximo mensaje. Vos subís el tuyo y los que nadie tomó.
 
 ---
 

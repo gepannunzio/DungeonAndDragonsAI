@@ -64,9 +64,13 @@ public sealed partial class LevelUpViewModel : ObservableObject
 {
     private bool _loading;
 
-    public LevelUpViewModel(LevelUpPlan plan, LevelUpChoice? choice = null)
+    /// <param name="rollNote">Who rolls the hit die when the player picks rolling, said next to the roll.</param>
+    /// <param name="granted">The DM granted this level (a milestone at a campaign Claude runs), whatever the experience.</param>
+    public LevelUpViewModel(LevelUpPlan plan, LevelUpChoice? choice = null, string? rollNote = null, bool granted = false)
     {
         Plan = plan;
+        _granted = granted;
+        _rollNote = rollNote ?? "la tirada la hace la app del DM cuando aprueba";
         var c = plan.Character;
         AbilityOptions = Srd5e.AbilityNames.Select(a => new AbilityOption(a.Ability, a.Name, c.Abilities[a.Ability])).ToList();
         if (plan.SrdSubclass is { } srd)
@@ -87,8 +91,11 @@ public sealed partial class LevelUpViewModel : ObservableObject
 
     public string Title => $"{Plan.Character.Name} sube al nivel {Plan.Level}";
 
+    private readonly bool _granted;
+
     public string ExperienceText => LevelUp.HasExperience(Plan.Character)
         ? $"Tiene {Plan.Character.Experience:N0} PX: le alcanza para el nivel {Plan.Level}."
+        : _granted ? $"El DM le dio el nivel {Plan.Level}."
         : $"Tiene {Plan.Character.Experience:N0} PX de los {Srd5e.ExperienceAtLevel(Plan.Level):N0} del nivel {Plan.Level}: lo decide el DM.";
 
     // --- Hit points -------------------------------------------------------------------------------------------------------
@@ -118,7 +125,9 @@ public sealed partial class LevelUpViewModel : ObservableObject
         }
     }
 
-    public string RollText => $"Tirar 1d{Plan.HitDie} {Signed(LevelUp.Abilities(Plan, Choice).ModifierOf(Ability.Constitution))} CON (la tirada la hace la app del DM cuando aprueba)";
+    private readonly string _rollNote;
+
+    public string RollText => $"Tirar 1d{Plan.HitDie} {Signed(LevelUp.Abilities(Plan, Choice).ModifierOf(Ability.Constitution))} CON ({_rollNote})";
 
     // --- Improvement ------------------------------------------------------------------------------------------------------
 
