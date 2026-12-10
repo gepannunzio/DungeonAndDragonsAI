@@ -9,7 +9,10 @@ public interface IAmbienceSource
     Task<string> EnsureAsync(AmbienceTrack track, IProgress<string>? progress = null, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Plays one piece of music at a time, on and on when it loops. Implemented by the app with Windows' media player.</summary>
+/// <summary>
+/// Plays one piece of music at a time, on and on when it loops. Implemented by the app with Windows' media player, which fades
+/// from one piece to the next.
+/// </summary>
 public interface IMusicPlayer
 {
     void Play(string path, bool loop, double volume);
@@ -17,6 +20,11 @@ public interface IMusicPlayer
     void SetVolume(double volume);
 
     void Stop();
+
+    /// <summary>Plays softer while the DM speaks (<paramref name="ducked"/>), and back to the volume after.</summary>
+    void SetDucked(bool ducked)
+    {
+    }
 }
 
 /// <summary>Downloads the library's tracks into a folder (<c>%AppData%\DndAi\ambiente</c>), each one once, and only those.</summary>

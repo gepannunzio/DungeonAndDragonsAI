@@ -130,6 +130,18 @@ Si la campaña empieza en un nivel mayor que 1, cada personaje (a mano o hecho p
 - Si un turno falla (por ejemplo, llegaste al límite de tu plan), la conversación queda como estaba y podés **Reintentar**.
 - Todo se guarda solo. Al volver a abrir la campaña está todo lo que pasó.
 
+**La respuesta en vivo**: mientras el DM escribe, su respuesta va apareciendo en el chat, frase por frase, con «✒ El DM sigue escribiendo…» abajo, y la voz empieza a leer el primer párrafo sin esperar al resto. Cuando termina, queda como un mensaje más (sin los bloques del tablero, la hoja o la música, que se aplican al final). Si el DM consulta las reglas en el medio, el texto vuelve a empezar desde lo nuevo. Si el turno falla, el texto en vivo se borra y no queda nada guardado. Se apaga en **Configuración → Dungeon Master** («Mostrar la respuesta del DM mientras la escribe»): entonces la respuesta llega entera al final, como antes.
+
+**Buscar en el chat**: **Ctrl+F** (o **🔍** arriba) abre el buscador. Busca sin importar mayúsculas ni tildes («accion» encuentra «Acción»), marca cada aparición y te lleva a la más nueva; **▲** va a la anterior (más vieja) y **▼** a la siguiente. Enter = siguiente, Shift+Enter = anterior, Esc cierra. Funciona igual en la mesa con DM humano (en el canal abierto) y en la app del jugador que se unió.
+
+**Campañas largas**: el chat abre en los últimos 60 mensajes. Arriba, **Ver N mensajes anteriores** trae los de antes de a 60, sin moverte de donde estabas leyendo. El buscador encuentra también los que todavía no se ven y los trae.
+
+**Tamaño de la letra**: en **Configuración → Apariencia → El tamaño del chat** lo cambiás (de 14 a 28 puntos) y se ve al instante. Cambia la narración, los mensajes de los jugadores y los avisos del chat, en todas las pantallas de juego.
+
+**Sonidos**: los dados suenan al rodar, un 20 natural tiene su fanfarria y un 1 natural su golpe sordo; el combate que empieza tiene tambores y una carta del DM su sonido de papel. En la mesa con DM humano suena también la subida de nivel que aprobás, y al jugador que se unió le suena la suya. Los sonidos los arma la app (no se baja nada) y se apagan o se bajan de volumen en **Configuración → Voz, música y sonidos**.
+
+**Avisos**: si la app está detrás de otras ventanas y el DM responde, te piden una tirada, es tu turno, alguien te escribe o (si dirigís) un jugador te manda algo para aprobar, la app **titila en la barra de tareas** hasta que la traés al frente y, con los sonidos prendidos, suena una campanita (una sola vez aunque lleguen varias cosas juntas). Mientras la mirás, no pasa nada. Se apaga en **Configuración → Voz, música y sonidos → Los avisos**.
+
 **Notas del DM (cosas escritas)**: cuando tu personaje recibe o encuentra algo escrito (una carta, una inscripción, un acertijo), el DM te lo entrega y queda guardado en la pestaña **Historia** de tu hoja para releerlo. Si se lo da a otro jugador, solo lo lee él.
 
 ---
@@ -153,7 +165,8 @@ En el chat, **Hoja completa** abre la hoja de papel **en una ventana aparte**, c
 ## 7. Dados
 
 - **Desde la hoja**: tocás un número (una habilidad, una salvación, un ataque) y la bandeja queda lista con esos dados y su bonificador («Lista: Bram, Sigilo»). Podés cambiar la ventaja o el modificador, y la tirada se hace solo con **Tirar**. Lo mismo pasa con las tiradas que pide el DM, las fichas de criaturas y, en el navegador, la hoja y los botones de dados (llenan la caja y se tira con **Tirar**). Si elegís otro dado a mano, la tirada preparada se descarta.
-- **Bandeja de dados**: elegís dados y modificador, y ves el dado rodar.
+- **Bandeja de dados**: elegís dados y modificador, y los ves rodar. **Cada dado tiene su forma** (d4 triángulo, d6 cuadrado, d8 rombo, d10 cometa, d12 pentágono, d20 hexágono) y van todos juntos en la bandeja (hasta 10). Con ventaja o desventaja ruedan dos d20 y el que no cuenta queda tenue. **Un 20 natural** en un d20 brilla dorado y late; **un 1 natural** se raja y tiembla.
+- **Historial de tiradas**: debajo de la bandeja, **Historial de tiradas** despliega las de esta sesión, la más nueva arriba, con la hora, quién tiró y el total. Filtrás **Todas**, **Mías** o **20 y 1 naturales**, y **Limpiar** lo vacía (las tiradas siguen en el chat). En una mesa con otros junta las tuyas y las que podés ver de los demás; tus tiradas van en otro color.
 - **Dados reales**: podés cargar el resultado de tus propios dados.
 
 La tirada aparece en tu mensaje como `🎲 Sigilo: d20+3 = 15 (12+3)` y el DM la acepta tal cual. En una mesa con otros, las tiradas las hace la PC del anfitrión y no se pueden escribir a mano.
@@ -184,7 +197,9 @@ El DM lee cada respuesta en voz alta, en tu PC, gratis y sin internet.
 - **Voces «básica»** (Piper): más livianas y robóticas. La primera vez baja el motor y la voz (entre 80 y 130 MB).
 - Los dados, números y siglas se leen en palabras ("1d20+5" es "un dado de veinte más cinco", "CA" es "clase de armadura").
 - En el chat: **■ Callar** corta la voz, **🔊 Escuchar** relee una respuesta.
-- En **Configuración → Voz y música** elegís la voz y la velocidad, la probás o la apagás.
+- **El párrafo que se está leyendo se marca** con un fondo dorado suave, también mientras el DM sigue escribiendo.
+- Con la respuesta en vivo, la voz arranca con el primer párrafo terminado y sigue con los demás a medida que llegan.
+- En **Configuración → Voz, música y sonidos** elegís la voz y la velocidad, la probás o la apagás.
 
 Solo se leen las respuestas nuevas, nunca las de antes al abrir la campaña.
 
@@ -211,7 +226,9 @@ El DM marca el clima de cada escena (taberna, ciudad, viaje, mazmorra, misterio,
 
 Arriba de la caja de texto está la barra de música: el clima (**🎵 Taberna**), el tema y su autor, **⏭** para otro tema del mismo clima, **Silenciar música**, el volumen y **Buscar en YouTube**, que abre una búsqueda para ese clima si preferís poner la tuya.
 
-Cada tema se baja la primera vez que suena (entre 1 y 10 MB). En **Configuración → Voz y música** la apagás o cambiás el volumen. Los que se unen a tu mesa escuchan la misma música en su app; en el navegador ven el clima y el link de YouTube.
+Al cambiar de clima, **un tema se funde en el otro** (unos 2 segundos y medio) y al silenciarla se apaga de a poco. **Mientras habla el DM, la música baja** y vuelve a subir cuando termina; eso se apaga con «Bajar la música mientras habla el DM».
+
+Cada tema se baja la primera vez que suena (entre 1 y 10 MB). En **Configuración → Voz, música y sonidos** la apagás o cambiás el volumen. Los que se unen a tu mesa escuchan la misma música en su app; en el navegador ven el clima y el link de YouTube.
 
 ---
 
@@ -395,10 +412,10 @@ Está ordenada por secciones; se ve una a la vez.
 
 | Sección | Qué tiene |
 |---|---|
-| Apariencia | La letra de la hoja y la del chat. La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
-| Voz y música | La voz del DM (voz, velocidad, probar, apagar) y la música de la escena (encender, volumen). |
+| Apariencia | La letra de la hoja y la del chat, y **el tamaño del chat** (14 a 28 puntos). La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
+| Voz, música y sonidos | La voz del DM (voz, velocidad, probar, apagar); la música de la escena (encender, volumen, bajarla mientras habla el DM); los efectos de sonido (encender, volumen); los avisos en la barra de tareas. |
 | Imágenes | Placa de video, **Probar las imágenes**, dibujar solas. |
-| Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key. Aplica a las campañas nuevas. |
+| Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key (aplican a las campañas nuevas), y **mostrar la respuesta del DM mientras la escribe** (aplica a todas). |
 | Reglas | Tus manuales de 5.5e: **Importar PDF…** y **Quitar**. |
 | Jugar online | Dirección del servidor de salas y **Publicar el servidor desde la app**. |
 
@@ -431,6 +448,7 @@ Todo queda en tu PC, en `%AppData%\DndAi`:
 | `supertonic`, `piper` | Las voces. |
 | `imagenes-motor` | El motor y el modelo de imágenes. |
 | `ambiente` | La música. |
+| `sonidos` | Los efectos de sonido (WAV que la app arma la primera vez). Si los borrás, se vuelven a armar. |
 
 ---
 
@@ -446,3 +464,6 @@ Todo queda en tu PC, en `%AppData%\DndAi`:
 | Los amigos no entran por LAN | Que estén en el mismo Wi-Fi, y aceptá el permiso de Windows para **redes privadas**. |
 | Un PDF no se importa | Si es escaneado (fotos de páginas) no tiene texto. Usá uno con texto, o un .md / .txt. |
 | Las imágenes tardan mucho | Con menos de 6 GB de placa tardan más. Desactivá «Dibujar sola» y dibujá solo las que quieras. |
+| La respuesta del DM no aparece en vivo, llega entera | Revisá **Configuración → Dungeon Master → Mostrar la respuesta del DM mientras la escribe**. Si tu `claude` es muy viejo y no sabe mandarla en vivo, la app la pide entera sola; actualizá Claude Code. |
+| No se oyen los dados ni los avisos | **Configuración → Voz, música y sonidos → Los efectos de sonido** (prendidos y con volumen). Fijate también el volumen de la app en el mezclador de Windows. |
+| La app no titila en la barra de tareas | Solo titila si está detrás de otras ventanas, y con **Los avisos** prendidos. |

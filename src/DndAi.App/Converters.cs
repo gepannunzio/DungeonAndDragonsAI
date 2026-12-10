@@ -142,3 +142,29 @@ public sealed class ZoomWidthConverter : IMultiValueConverter
 
     public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// The paragraph the DM's voice is reading in one message: values are the message, the narrator's <c>SpeakingEntry</c> and its
+/// <c>SpeakingParagraph</c>. -1 when it reads another message, or none.
+/// </summary>
+public sealed class SpeakingParagraphConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture) =>
+        values.Length == 3 && values[0] is { } entry && ReferenceEquals(entry, values[1]) && values[2] is int paragraph ? paragraph : -1;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>How big each die is drawn, from how many there are: one big die, a handful smaller, a pile smaller still.</summary>
+public sealed class DieSizeConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => (value as int? ?? 1) switch
+    {
+        <= 1 => 72.0,
+        2 => 60.0,
+        <= 4 => 50.0,
+        _ => 40.0,
+    };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

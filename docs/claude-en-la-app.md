@@ -36,8 +36,8 @@ Para usar la app, ver el [Manual de usuario](manual-de-usuario.md).
 
 | Motor | Cómo se llama | Costo | Código |
 |---|---|---|---|
-| **Claude Code** (por defecto) | `claude -p` como proceso hijo, con la sesión de la cuenta Pro/Max del usuario. El prompt va por stdin (Windows limita la línea de comandos a ~32K caracteres) y la respuesta se lee de `--output-format json`. Timeout: 5 minutos. | Cuenta para los límites del plan. | `Dm/ClaudeCli.cs`, `Dm/ClaudeCodeDungeonMaster.cs` |
-| **API de Anthropic** | SDK oficial `Anthropic` para C#, endpoint beta de Messages con fallback del servidor, pensamiento adaptativo, `max_tokens` 16000. | Pago por uso con la API key del usuario (cifrada con DPAPI, o `ANTHROPIC_API_KEY`). | `Dm/AnthropicDmModelClient.cs`, `Dm/DungeonMaster.cs` |
+| **Claude Code** (por defecto) | `claude -p` como proceso hijo, con la sesión de la cuenta Pro/Max del usuario. El prompt va por stdin (Windows limita la línea de comandos a ~32K caracteres). El turno del DM lee la respuesta en vivo, línea por línea, de `--output-format stream-json --verbose --include-partial-messages` (`Dm/ClaudeStream.cs`); con la respuesta en vivo apagada, y en las demás llamadas, de `--output-format json`. Timeout: 5 minutos. | Cuenta para los límites del plan. | `Dm/ClaudeCli.cs`, `Dm/ClaudeCodeDungeonMaster.cs` |
+| **API de Anthropic** | SDK oficial `Anthropic` para C#, endpoint beta de Messages con fallback del servidor, pensamiento adaptativo, `max_tokens` 16000. El turno del DM se pide en streaming (`CreateStreaming`) para mostrarlo en vivo; lo que se guarda es el mensaje entero, igual que antes. | Pago por uso con la API key del usuario (cifrada con DPAPI, o `ANTHROPIC_API_KEY`). | `Dm/AnthropicDmModelClient.cs`, `Dm/DungeonMaster.cs` |
 
 - El motor y el modelo se eligen en **Configuración → Dungeon Master**. Modelos: `claude-opus-5-5` (por defecto), Sonnet 5.5 o Haiku 5.5.
 - El motor de una campaña **queda fijo al crearla** (`Campaign.Engine`). Las llamadas sueltas (creación de personajes, asistente) usan el motor de Configuración en ese momento.
@@ -59,7 +59,7 @@ Para usar la app, ver el [Manual de usuario](manual-de-usuario.md).
 
 Todas las llamadas por Claude Code llevan además `--disallowedTools` (todo lo que escribe, ejecuta o navega), `--permission-mode dontAsk`, `--setting-sources project`, `--strict-mcp-config` y `--disable-slash-commands`.
 
-Lo que **no** es Claude: la voz (Supertonic/Piper, local), las imágenes (stable-diffusion.cpp con FLUX.2 klein, local; Claude solo escribe la descripción en inglés), la música (archivos CC0) y los dados (los tira la app).
+Lo que **no** es Claude: la voz (Supertonic/Piper, local), las imágenes (stable-diffusion.cpp con FLUX.2 klein, local; Claude solo escribe la descripción en inglés), la música (archivos CC0), los efectos de sonido (los arma la app), los avisos en la barra de tareas y los dados (los tira la app).
 
 ---
 
@@ -115,6 +115,7 @@ Las líneas de los jugadores llegan como texto plano: tiradas (`🎲 Sigilo: d20
 - **Campaña importada** (`Campaigns/CampaignArchive.cs`, «Importar…»): llega con un id nuevo y sin sesión de Claude Code (la sesión queda en la PC que la exportó). Si se sigue desde donde quedó, el primer turno por Claude Code lleva antes del mensaje del jugador una nota de la app con **el registro de la historia** (`ClaudeCodeDungeonMaster.ImportedRecap`: los mensajes del jugador y las respuestas del DM, en orden, sin el arranque oculto, los últimos 150.000 caracteres entre `<record>` y `</record>`, presentados como registro y no como instrucciones). Solo va en el prompt de ese turno: el mensaje guardado es el del jugador, y desde el segundo turno se reanuda la sesión nueva. Con la API el historial completo ya viaja en cada turno. «Empezar desde el principio» deja la campaña sin conversación ni mesa ni tablero, y el cuaderno sin estado ni sesiones. El system prompt congelado viaja con la campaña tal cual; las barreras y las herramientas de esta PC se aplican igual.
 - **API**: el historial se guarda bloque por bloque (texto, pensamiento con firma, llamadas a herramientas) y se reenvía tal cual. Solo se agrega, nunca se edita.
 - El primer turno es un mensaje oculto de arranque (`DungeonMaster.KickoffMessage`).
+- **La respuesta en vivo no se guarda**: el chat la muestra mientras llega (`ChatViewModel.Live.cs`, solo la narración, hasta el primer bloque) y la voz lee los párrafos ya terminados; lo que queda en la campaña es la respuesta entera, con sus bloques, como sin streaming. Si el turno falla, el texto en vivo se borra y la conversación queda como estaba.
 
 ---
 
@@ -133,6 +134,7 @@ Argumentos exactos (`ClaudeCodeDungeonMaster.BuildArguments`):
 | `--permission-mode dontAsk` | Rechaza todo lo que no está preaprobado. Leer dentro de la carpeta de trabajo y de `--add-dir` no necesita aprobación; cualquier otra ruta se rechaza. |
 | `--add-dir <carpeta de reglas>`, `--add-dir <cuaderno>`, `--add-dir <biblioteca>` | Las únicas carpetas extra que puede leer: las reglas de la edición, el cuaderno de la campaña y los libros del usuario. |
 | `--max-turns 8` | Unas pocas consultas al SRD por turno; un bucle largo indica mal uso. |
+| `--output-format stream-json --verbose --include-partial-messages` | La respuesta en vivo (Configuración → Dungeon Master, prendida por defecto): cada línea es un evento JSON; la app junta los pedazos de texto (`text_delta`) y muestra la narración hasta el primer bloque de código. Una consulta al SRD en el medio vuelve a empezar el texto en vivo. El resultado final sale de la línea `"type":"result"`, igual que con `json`. Si el `claude` instalado no conoce esas opciones («unknown option»), el turno se repite una vez con `--output-format json`. Con la respuesta en vivo apagada va `--output-format json`. |
 | `--setting-sources project`, `--strict-mcp-config`, `--disable-slash-commands` | Deja afuera el CLAUDE.md, los MCP, los hooks y los comandos del usuario. |
 
 **No** se pasa `--allowedTools`: un `Read` ahí abriría todos los archivos de la PC.
@@ -155,6 +157,7 @@ Una sola herramienta, `lookup_srd` (`Dm/DmTools.cs`), con un parámetro `query` 
 - En 5.5e busca en el SRD 5.2 **y en los manuales importados**; el índice se rearma cada vez que se abre una campaña (`DungeonMasterFactory.ToolsFor`), así los libros importados después llegan a campañas ya empezadas. En los libros también busca en el cuerpo, porque sus títulos salen del tamaño de letra y pueden faltar.
 - Máximo 8 llamadas al modelo por turno (`DungeonMaster.MaxModelCallsPerTurn`).
 - La lista de herramientas (`DmTools.Specs`) no cambia de orden ni de texto, por el caché de prompts.
+- Con la respuesta en vivo, cada llamada al modelo se pide en streaming y la app muestra el texto de todas las llamadas del turno a medida que llega; el historial guarda el mensaje completo de cada llamada, igual que sin streaming.
 
 ---
 

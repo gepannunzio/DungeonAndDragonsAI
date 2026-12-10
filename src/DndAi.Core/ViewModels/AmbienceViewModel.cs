@@ -98,6 +98,27 @@ public sealed partial class AmbienceViewModel : ObservableObject
         _player?.SetVolume(Math.Clamp(value, 0, 1));
     }
 
+    /// <summary>Whether the music is playing softer while the DM speaks.</summary>
+    public bool IsDucked { get; private set; }
+
+    /// <summary>Plays softer while the DM speaks, if the player wants it (on by default).</summary>
+    public void SetDucked(bool ducked)
+    {
+        ducked &= Settings.DuckMusicForVoice;
+        if (ducked == IsDucked)
+            return;
+        IsDucked = ducked;
+        _player?.SetDucked(ducked);
+    }
+
+    /// <summary>Follows the narrator: softer while it speaks.</summary>
+    public void Follow(NarratorViewModel narrator) =>
+        narrator.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(NarratorViewModel.IsSpeaking))
+                SetDucked(narrator.IsSpeaking);
+        };
+
     /// <summary>Leaving the table: the music stops and the volume is kept for next time.</summary>
     public void Stop()
     {

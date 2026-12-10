@@ -15,27 +15,44 @@
             <DockPanel Margin="0,10,0,0">
                 <!-- The total, in a round counter -->
                 <Grid DockPanel.Dock="Right" Width="58" Height="58" Margin="14,0,0,0" VerticalAlignment="Center">
-                    <Ellipse Fill="{DynamicResource AccentBrush}" />
+                    <Ellipse>
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                <Style.Triggers>
+                                    <!-- A natural 20 shines gold; a natural 1 goes dark -->
+                                    <DataTrigger Binding="{Binding Outcome}" Value="Critical">
+                                        <Setter Property="Fill" Value="{DynamicResource CriticalBrush}" />
+                                        <Setter Property="Effect">
+                                            <Setter.Value>
+                                                <DropShadowEffect Color="#FFD65C" BlurRadius="18" ShadowDepth="0" Opacity="0.9" />
+                                            </Setter.Value>
+                                        </Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Outcome}" Value="Fumble">
+                                        <Setter Property="Fill" Value="{DynamicResource FumbleBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
                     <TextBlock Text="{Binding TotalText}" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{DynamicResource NumberFont}" />
                 </Grid>
                 <!-- The dice, tumbling and then landed -->
-                <ItemsControl ItemsSource="{Binding Faces}" VerticalAlignment="Center">
+                <ItemsControl ItemsSource="{Binding Faces}" ItemTemplate="{StaticResource DieFaceTemplate}" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Width="42" Height="46" Margin="0,0,6,6">
-                                <Polygon Points="21,0 42,12 42,34 21,46 0,34 0,12" Fill="{DynamicResource RaisedBackground}"
-                                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
-                                <TextBlock Text="{Binding}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{DynamicResource NumberFont}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Width" Value="44" />
+                            <Setter Property="Height" Value="44" />
+                            <Setter Property="Margin" Value="0,0,6,6" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
                 </ItemsControl>
             </DockPanel>
             <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}"

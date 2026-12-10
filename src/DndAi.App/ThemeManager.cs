@@ -14,18 +14,24 @@ public static class ThemeManager
 
     public static void Apply(Appearance appearance)
     {
-        var palette = new ResourceDictionary { Source = Palette };
         var resources = Application.Current.Resources;
         var merged = resources.MergedDictionaries;
-        // The palette is always first, ahead of Base.xaml's styles.
+        // The palette is always first, ahead of Base.xaml's styles. There is one, so it is loaded once: a font or the chat's
+        // size changing (a slider moving) does not reload every color.
+        ResourceDictionary palette;
         if (merged.Count > 0 && merged[0].Source?.OriginalString.Contains("/Palettes/", StringComparison.Ordinal) == true)
-            merged[0] = palette;
+            palette = merged[0];
         else
-            merged.Insert(0, palette);
+            merged.Insert(0, palette = new ResourceDictionary { Source = Palette });
 
         // Keys set on the application itself win over the merged palette.
         resources["SheetFont"] = FontFor(appearance.SheetFont) ?? palette["HandFont"];
         resources["ChatFont"] = FontFor(appearance.ChatFont) ?? palette["NarrationFont"];
+        // The chat's text: the DM's narration at the chosen size, the players' lines and the app's notices a little smaller.
+        var size = Appearance.ClampChatFontSize(appearance.ChatFontSize);
+        resources["ChatFontSize"] = size;
+        resources["ChatPlayerFontSize"] = Math.Round(size * 16 / 18);
+        resources["ChatNoteFontSize"] = Math.Round(size * 14 / 18);
     }
 
     /// <summary>The font a <see cref="UiFont"/> names, or null for the theme's own.</summary>

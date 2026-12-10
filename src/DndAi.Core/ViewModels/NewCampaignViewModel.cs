@@ -475,6 +475,16 @@ public sealed partial class NewCampaignViewModel : ObservableObject
     /// </summary>
     private void SyncRemoteMembers()
     {
+        // The app runs this on its one UI thread; a context that runs posted work on several threads (as the tests' does)
+        // must not add the same participant twice.
+        lock (_syncingMembers)
+            SyncRemoteMembersNow();
+    }
+
+    private readonly object _syncingMembers = new();
+
+    private void SyncRemoteMembersNow()
+    {
         _roomParticipants = _roomHost?.IsOwnedBy(this) == true ? _roomHost.Participants : [];
         var dm = DmParticipantId;
         var participants = _roomParticipants.Where(x => x.Id != dm).ToList();

@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using DndAi.Core.Audio;
 using DndAi.Core.Dice;
 using DndAi.Core.Lobby;
 
@@ -47,9 +48,13 @@ public sealed partial class RollFeedViewModel : ObservableObject
 
     public bool IsVisible => Current is not null;
 
-    /// <summary>The faces shown: random while tumbling, then the ones that fell.</summary>
+    /// <summary>The dice shown, each with its shape: random faces while tumbling, then the ones that fell.</summary>
     [ObservableProperty]
-    private IReadOnlyList<string> _faces = [];
+    private IReadOnlyList<DieFace> _faces = [];
+
+    /// <summary>How the roll on screen landed (a lone d20's 20 or 1); plain while it tumbles.</summary>
+    [ObservableProperty]
+    private DieOutcome _outcome;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalText), nameof(IsLanded))]
@@ -112,20 +117,31 @@ public sealed partial class RollFeedViewModel : ObservableObject
                     var sides = DiceExpression.TryParse(roll.Expression, out var e) ? e.Sides : 20;
                     var count = Math.Clamp(roll.Dice.Count, 1, MaxShownDice);
                     Current = roll;
+                    Outcome = DieOutcome.Plain;
                     IsTumbling = true;
+                    Sfx.Play(SoundEffect.DiceRoll);
                     for (var i = 0; i < TumbleFrames; i++)
                     {
-                        Faces = Enumerable.Range(0, count).Select(_ => _tumble.RollDie(sides).ToString(CultureInfo.InvariantCulture)).ToList();
+                        Faces = DieFace.Tumbling(_tumble, sides, count, MaxShownDice);
                         await _delay(FrameDelay);
                     }
+                    var landed = roll.ToDiceRoll();
                     Faces = roll.Manual
-                        ? [(roll.Total - e.Modifier).ToString(CultureInfo.InvariantCulture)]
-                        : roll.Dice.Take(MaxShownDice).Select(d => d.ToString(CultureInfo.InvariantCulture)).ToList();
+                        ? [new DieFace(sides, (roll.Total - (e?.Modifier ?? 0)).ToString(CultureInfo.InvariantCulture))]
+                        : DieFace.Of(landed, MaxShownDice);
+                    Outcome = roll.Critical || landed.IsCriticalHit ? DieOutcome.Critical
+                        : roll.Fumble || landed.IsCriticalMiss ? DieOutcome.Fumble
+                        : DieOutcome.Plain;
+                    if (Outcome == DieOutcome.Critical)
+                        Sfx.Play(SoundEffect.Critical);
+                    else if (Outcome == DieOutcome.Fumble)
+                        Sfx.Play(SoundEffect.Fumble);
                     IsTumbling = false;
                     await _delay(_waiting.Count > 0 ? ShortHoldDelay : HoldDelay);
                 }
                 Current = null;
                 Faces = [];
+                Outcome = DieOutcome.Plain;
             }
             finally
             {

@@ -38,6 +38,11 @@
     <SolidColorBrush x:Key="MarkBrush" Color="#8E2A1B" />
     <SolidColorBrush x:Key="HoverBrush" Color="#17000000" />
     <SolidColorBrush x:Key="HighlightBrush" Color="#66FFD65C" />
+    <!-- The paragraph the DM's voice is reading: a faint gold wash -->
+    <SolidColorBrush x:Key="SpeakingBrush" Color="#2EB8862B" />
+    <!-- A natural 20 and a natural 1 on the dice -->
+    <SolidColorBrush x:Key="CriticalBrush" Color="#C8961E" />
+    <SolidColorBrush x:Key="FumbleBrush" Color="#6E1A10" />
 
     <FontFamily x:Key="DisplayFont">pack://application:,,,/Fonts/#Cinzel</FontFamily>
     <FontFamily x:Key="NarrationFont">pack://application:,,,/Fonts/#EB Garamond</FontFamily>

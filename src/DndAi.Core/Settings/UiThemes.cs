@@ -54,8 +54,20 @@ public static class UiFonts
 }
 
 /// <summary>Everything that sets the app's look: the theme, and the fonts the player chose over it.</summary>
-public sealed record Appearance(string Theme, string SheetFont = UiFonts.ThemeDefault, string ChatFont = UiFonts.ThemeDefault)
+public sealed record Appearance(string Theme, string SheetFont = UiFonts.ThemeDefault, string ChatFont = UiFonts.ThemeDefault,
+    double ChatFontSize = Appearance.DefaultChatFontSize)
 {
+    public const double DefaultChatFontSize = 18;
+
+    public const double MinChatFontSize = 14;
+
+    public const double MaxChatFontSize = 28;
+
     public static Appearance From(AppSettings settings) =>
-        new(UiThemes.ById(settings.Theme).Id, UiFonts.ById(settings.SheetFont).Id, UiFonts.ById(settings.ChatFont).Id);
+        new(UiThemes.ById(settings.Theme).Id, UiFonts.ById(settings.SheetFont).Id, UiFonts.ById(settings.ChatFont).Id,
+            ClampChatFontSize(settings.ChatFontSize));
+
+    /// <summary>A size the chat can use; anything odd in the settings file falls back to the usual one.</summary>
+    public static double ClampChatFontSize(double size) =>
+        double.IsFinite(size) && size > 0 ? Math.Round(Math.Clamp(size, MinChatFontSize, MaxChatFontSize)) : DefaultChatFontSize;
 }

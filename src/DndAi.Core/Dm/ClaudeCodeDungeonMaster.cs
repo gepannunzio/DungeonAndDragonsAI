@@ -47,23 +47,36 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
     public static string DefaultWorkRoot =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DndAi", "claude-code");
 
-    public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default)
+    public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default) =>
+        Start(campaign, null, cancellationToken);
+
+    public Task<DmTurnResult> StartCampaignLiveAsync(Campaign campaign, IProgress<string> live, CancellationToken cancellationToken = default) =>
+        Start(campaign, live, cancellationToken);
+
+    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default) =>
+        Send(campaign, text, appNote, null, cancellationToken);
+
+    public Task<DmTurnResult> SendPlayerMessageLiveAsync(Campaign campaign, string text, string? appNote, IProgress<string> live,
+        CancellationToken cancellationToken = default) =>
+        Send(campaign, text, appNote, live, cancellationToken);
+
+    private Task<DmTurnResult> Start(Campaign campaign, IProgress<string>? live, CancellationToken cancellationToken)
     {
         if (campaign.HasStarted)
             throw new InvalidOperationException("The campaign has already started.");
-        return RunTurnAsync(campaign, StoredMessage.UserText(DungeonMaster.KickoffMessage, hidden: true), cancellationToken);
+        return RunTurnAsync(campaign, StoredMessage.UserText(DungeonMaster.KickoffMessage, hidden: true), live, cancellationToken);
     }
 
-    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default)
+    private Task<DmTurnResult> Send(Campaign campaign, string text, string? appNote, IProgress<string>? live, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("The message is empty.", nameof(text));
         if (DungeonMaster.Blocked(text) is { } blocked)
             return Task.FromResult(blocked);
-        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim(), appNote: appNote), cancellationToken);
+        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim(), appNote: appNote), live, cancellationToken);
     }
 
-    private async Task<DmTurnResult> RunTurnAsync(Campaign campaign, StoredMessage playerMessage, CancellationToken cancellationToken)
+    private async Task<DmTurnResult> RunTurnAsync(Campaign campaign, StoredMessage playerMessage, IProgress<string>? live, CancellationToken cancellationToken)
     {
         if (campaign.Engine != DmEngine.ClaudeCode)
             throw new InvalidOperationException("This campaign does not use the Claude Code engine.");
@@ -81,9 +94,19 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
 
         // A campaign that was played on another PC (imported) has a story but no session here: the first turn carries the record.
         var prompt = !resuming && campaign.HasStarted ? ImportedRecap(campaign) + "\n\n" + playerMessage.ModelText : playerMessage.ModelText;
-        var request = new ClaudeCliRequest(_executable, BuildArguments(sessionId, resuming, promptFile, _reference.Folders(campaign)), prompt, workDir);
+        // Live: the reply comes as a stream of events, so the chat can show it while it is written.
+        var stream = live is null ? null : new ClaudeStreamReader(live);
+        var request = new ClaudeCliRequest(_executable, BuildArguments(sessionId, resuming, promptFile, _reference.Folders(campaign), live: stream is not null),
+            prompt, workDir, stream is null ? null : stream.Read);
         var result = await _runner.RunAsync(request, cancellationToken);
-        var reply = Parse(result);
+        if (stream is not null && result.ExitCode != 0 && result.Stderr.Contains("unknown option", StringComparison.OrdinalIgnoreCase))
+        {
+            // An older Claude Code without streaming: the same turn, answered at the end.
+            stream = null;
+            request = request with { Arguments = BuildArguments(sessionId, resuming, promptFile, _reference.Folders(campaign)), OnOutputLine = null };
+            result = await _runner.RunAsync(request, cancellationToken);
+        }
+        var reply = Parse(stream is null ? result : result with { Stdout = ClaudeStreamReader.ResultOf(result.Stdout) });
 
         campaign.ClaudeSessionId = sessionId;
         campaign.Transcript.Add(playerMessage);
@@ -123,10 +146,11 @@ public sealed class ClaudeCodeDungeonMaster : IDungeonMaster
             + "answer the player's new message that follows it.]\n<record>\n" + record + "\n</record>";
     }
 
-    internal List<string> BuildArguments(Guid sessionId, bool resuming, string promptFile, IReadOnlyList<string>? moreFolders = null) =>
+    /// <param name="live">Stream the reply as it is written (<c>stream-json</c> with partial messages) instead of one JSON at the end.</param>
+    internal List<string> BuildArguments(Guid sessionId, bool resuming, string promptFile, IReadOnlyList<string>? moreFolders = null, bool live = false) =>
     [
         "-p",
-        "--output-format", "json",
+        .. live ? new[] { "--output-format", "stream-json", "--verbose", "--include-partial-messages" } : new[] { "--output-format", "json" },
         resuming ? "--resume" : "--session-id", sessionId.ToString(),
         "--system-prompt-file", promptFile,
         "--model", _model,

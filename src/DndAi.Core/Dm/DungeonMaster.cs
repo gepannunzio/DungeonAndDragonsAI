@@ -33,23 +33,36 @@ public sealed class DungeonMaster : IDungeonMaster
         _store = store;
     }
 
-    public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default)
+    public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default) =>
+        Start(campaign, null, cancellationToken);
+
+    public Task<DmTurnResult> StartCampaignLiveAsync(Campaign campaign, IProgress<string> live, CancellationToken cancellationToken = default) =>
+        Start(campaign, live, cancellationToken);
+
+    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default) =>
+        Send(campaign, text, appNote, null, cancellationToken);
+
+    public Task<DmTurnResult> SendPlayerMessageLiveAsync(Campaign campaign, string text, string? appNote, IProgress<string> live,
+        CancellationToken cancellationToken = default) =>
+        Send(campaign, text, appNote, live, cancellationToken);
+
+    private Task<DmTurnResult> Start(Campaign campaign, IProgress<string>? live, CancellationToken cancellationToken)
     {
         if (campaign.HasStarted)
             throw new InvalidOperationException("The campaign has already started.");
-        return RunTurnAsync(campaign, StoredMessage.UserText(KickoffMessage, hidden: true), cancellationToken);
+        return RunTurnAsync(campaign, StoredMessage.UserText(KickoffMessage, hidden: true), live, cancellationToken);
     }
 
-    public Task<DmTurnResult> SendPlayerMessageAsync(Campaign campaign, string text, string? appNote = null, CancellationToken cancellationToken = default)
+    private Task<DmTurnResult> Send(Campaign campaign, string text, string? appNote, IProgress<string>? live, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException("The message is empty.", nameof(text));
         if (Blocked(text) is { } blocked)
             return Task.FromResult(blocked);
-        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim(), appNote: appNote), cancellationToken);
+        return RunTurnAsync(campaign, StoredMessage.UserText(text.Trim(), appNote: appNote), live, cancellationToken);
     }
 
-    private async Task<DmTurnResult> RunTurnAsync(Campaign campaign, StoredMessage playerMessage, CancellationToken cancellationToken)
+    private async Task<DmTurnResult> RunTurnAsync(Campaign campaign, StoredMessage playerMessage, IProgress<string>? live, CancellationToken cancellationToken)
     {
         // Work on a copy so a failed call (network, cancel) leaves the saved transcript untouched
         // and the player can simply resend.
@@ -61,7 +74,13 @@ public sealed class DungeonMaster : IDungeonMaster
         var systemPrompt = DmGuardrails.Apply(campaign.SystemPrompt, _reference.Describe(campaign, DmEngine.Api));
         for (var call = 0; call < MaxModelCallsPerTurn; call++)
         {
-            var response = await _client.SendAsync(new DmModelRequest(systemPrompt, working, DmTools.Specs), cancellationToken);
+            var request = new DmModelRequest(systemPrompt, working, DmTools.Specs);
+            // The narration shown live is what this turn said so far plus what this call is writing.
+            var before = string.Join("\n\n", narration);
+            var response = live is null
+                ? await _client.SendAsync(request, cancellationToken)
+                : await _client.SendLiveAsync(request, new Progress(text => live.Report(before.Length == 0 ? text : text.Length == 0 ? before : before + "\n\n" + text)),
+                    cancellationToken);
             usage = Add(usage, response.Usage);
 
             if (response.StopReason == DmStopReason.Refusal)
@@ -117,6 +136,12 @@ public sealed class DungeonMaster : IDungeonMaster
     {
         campaign.Transcript.AddRange(working.Skip(turnStart));
         await _store.SaveAsync(campaign, cancellationToken);
+    }
+
+    /// <summary>Reports synchronously, on the caller's thread: the chat's own progress object takes it to the screen.</summary>
+    private sealed class Progress(Action<string> report) : IProgress<string>
+    {
+        public void Report(string value) => report(value);
     }
 
     private static DmUsage Add(DmUsage a, DmUsage b) =>

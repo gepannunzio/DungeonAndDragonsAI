@@ -309,6 +309,61 @@ public sealed class SupertonicSpeaker : ISpeaker, IReportsSpeechProgress
         }
     }
 
+    /// <summary>
+    /// Says lines as they come: while one plays, the next is being made (one ahead). Each line may have its own voice; an unknown
+    /// one is the default voice.
+    /// </summary>
+    public async Task SpeakLinesAsync(IAsyncEnumerable<SpeechLine> lines, double rate, Action<int>? onLine, CancellationToken cancellationToken = default)
+    {
+        var engine = await LoadAsync(cancellationToken);
+        Directory.CreateDirectory(_workDir);
+        var speed = (float)Math.Clamp(rate, 0.5, 2.0);
+        var files = new List<string>();
+        var ready = System.Threading.Channels.Channel.CreateBounded<(int Tag, string Wav)>(1);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var maker = Task.Run(async () =>
+        {
+            try
+            {
+                await foreach (var line in lines.WithCancellation(stop.Token))
+                {
+                    var voice = Supertonic.VoiceById(line.VoiceId);
+                    foreach (var part in SpokenText.Spanish(line.Text).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        await ready.Writer.WriteAsync((line.Tag, await SynthesizeAsync(engine, voice, part, speed, files, stop.Token)), stop.Token);
+                }
+                ready.Writer.Complete();
+            }
+            catch (Exception ex)
+            {
+                ready.Writer.TryComplete(ex);
+            }
+        }, CancellationToken.None);
+        try
+        {
+            int? current = null;
+            await foreach (var (tag, wav) in ready.Reader.ReadAllAsync(cancellationToken))
+            {
+                if (tag != current)
+                {
+                    current = tag;
+                    onLine?.Invoke(tag);
+                }
+                await _player.PlayAsync(wav, cancellationToken);
+            }
+            await maker;
+        }
+        finally
+        {
+            stop.Cancel();
+            await maker.ContinueWith(_ => { }, TaskScheduler.Default);
+            lock (files)
+            {
+                foreach (var file in files)
+                    TryDelete(file);
+            }
+        }
+    }
+
     /// <summary>Downloads the model if needed and loads it once; a failed load is tried again next time.</summary>
     private async Task<ISpeechSynthesizer> LoadAsync(CancellationToken cancellationToken)
     {

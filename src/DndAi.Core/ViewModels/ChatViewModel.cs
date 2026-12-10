@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DndAi.Core.Ambience;
+using DndAi.Core.Audio;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
@@ -54,6 +55,7 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
 public sealed partial class ChatViewModel : ObservableObject, ISheetHost
 {
     private readonly IDungeonMasterFactory _dmFactory;
+    private readonly Func<Settings.AppSettings> _settings;
     private string? _pendingInput;
     private readonly bool _inRoom;
     private LobbyHost? _roomHost;
@@ -73,8 +75,10 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         NarratorViewModel? narrator = null, ImageStudio? images = null,
         LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
         LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null,
-        AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null, Notebook.NotebookStore? notebook = null)
+        AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null, Notebook.NotebookStore? notebook = null,
+        Func<Settings.AppSettings>? settings = null)
     {
+        _settings = settings ?? (() => new Settings.AppSettings());
         _notebookStore = notebook;
         Notebook = new NotebookViewModel(notebook, campaign);
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
@@ -84,6 +88,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Images = images ?? ImageStudio.None;
         Ambience = ambience ?? new AmbienceViewModel(null, null, null);
+        // The music plays softer while the DM speaks.
+        Ambience.Follow(Narrator);
         _dmFactory = dmFactory;
         roller ??= new DiceRoller();
         Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
@@ -123,7 +129,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         };
         // The host's own rolls show in their dice tray; the others see them in their roll feed.
         RollFeed = new RollFeedViewModel(delay, roller, skip: r => r.Roller == HostRollerName());
-        Dice.Rolled += (roll, label) => Table?.RecordHostRoll(roll, label);
+        Dice.Rolled += (roll, label) =>
+        {
+            History.AddOwn(roll, label);
+            Table?.RecordHostRoll(roll, label);
+        };
         if (room is not null)
         {
             room.UseSeats(seats.Select(s => s.Name).ToList(), null);
@@ -228,6 +238,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     /// <summary>The rolls the other players make, shown as they happen.</summary>
     public RollFeedViewModel RollFeed { get; }
 
+    /// <summary>The rolls of this session: the player's own and the table's.</summary>
+    public RollHistoryViewModel History { get; } = new();
+
     private string HostRollerName() => Table?.HostSeat is { } seat ? $"{seat} (anfitrión)" : "Anfitrión";
 
     /// <summary>The table other players join from their browsers.</summary>
@@ -260,6 +273,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
                 table.PortraitSaver = (seat, bytes) => Images.SaveOwnPortraitFor(Campaign.Party.Select(c => c.Name).ToList(), seat, bytes);
             }
             RollFeed.Show(table.Rolls);
+            // The host's own rolls are already in the history, from the tray.
+            var host = HostRollerName();
+            History.AddTable(table.Rolls.Where(r => r.Roller != host).ToList(), _ => false);
         }
         else
             RollFeed.Reset();
@@ -330,7 +346,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         if (IsBusy || CanRetry || _seating || !Campaign.HasStarted || Table is not { HasQueued: true } host)
             return;
         if (host.TakeBatch() is { } batch)
-            LobbyTurn = RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, batch, SheetsNote()), echo: batch);
+            LobbyTurn = RunAsync((dm, live) => Send(dm, batch, live), echo: batch);
     }
 
     private void PublishToLobby() => Table?.Publish(LobbySnapshot.From(this));
@@ -401,9 +417,13 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
         {
+            var wasFighting = Board.State is not null;
             Board.Apply(update);
             SyncHitPoints();
             OnPropertyChanged(nameof(InputPrompt));
+            // A fight just started: drums (replayed replies stay quiet).
+            if (live && !wasFighting && Board.State is not null)
+                Sfx.Play(SoundEffect.CombatStart);
         }
         var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
@@ -455,6 +475,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });
         foreach (var handout in handouts)
             GiveHandout(handout);
+        if (live && handouts.Count > 0)
+            Sfx.Play(SoundEffect.Letter);
         return narration;
     }
 
@@ -582,6 +604,16 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
 
     public ObservableCollection<ChatEntry> Entries { get; } = [];
 
+    private TranscriptWindow? _transcript;
+
+    /// <summary>The end of the transcript, which is what the screen draws; older messages come in with «Ver anteriores».</summary>
+    public TranscriptWindow Transcript => _transcript ??= new TranscriptWindow(Entries);
+
+    private ChatSearchViewModel? _search;
+
+    /// <summary>Searching the transcript (Ctrl+F).</summary>
+    public ChatSearchViewModel Search => _search ??= new ChatSearchViewModel(Entries, Transcript);
+
     public DiceTrayViewModel Dice { get; }
 
     /// <summary>The party's sheets. A player of the online room can add a character during play; none is ever taken out.</summary>
@@ -670,7 +702,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     public async Task StartAsync()
     {
         if (!Campaign.HasStarted)
-            await RunAsync(dm => dm.StartCampaignAsync(Campaign), echo: null);
+            await RunAsync(Start, echo: null);
     }
 
     private bool CanSend() => !IsBusy && !string.IsNullOrWhiteSpace(Input);
@@ -681,7 +713,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         // With others at the table, the host's line says who speaks and carries the messages they queued.
         var text = Table?.TakeBatch(Input) ?? Input.Trim();
         Input = "";
-        await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: text);
+        await RunAsync((dm, live) => Send(dm, text, live), echo: text);
     }
 
     /// <summary>
@@ -709,11 +741,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         else if (_pendingInput is { } text)
         {
             // The failed message is already on screen, so do not echo it twice.
-            await RunAsync(dm => dm.SendPlayerMessageAsync(Campaign, text, SheetsNote()), echo: null, retryText: text);
+            await RunAsync((dm, live) => Send(dm, text, live), echo: null, retryText: text);
         }
     }
 
-    private async Task RunAsync(Func<IDungeonMaster, Task<DmTurnResult>> turn, string? echo, string? retryText = null)
+    /// <param name="turn">Runs the turn; the reply is reported to the progress, as it is written, when it is not null.</param>
+    private async Task RunAsync(Func<IDungeonMaster, IProgress<string>?, Task<DmTurnResult>> turn, string? echo, string? retryText = null)
     {
         var (dm, problem) = _dmFactory.Create(Campaign);
         if (dm is null)
@@ -731,13 +764,19 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         IsBusy = true;
         CanRetry = false;
         var succeeded = false;
-        Status = "El DM está pensando...";
+        Status = Thinking;
+        var live = BeginLive();
         try
         {
-            var result = await turn(dm);
+            var result = await turn(dm, live);
+            EndLive();
+            var shown = Entries.Count;
             var narration = AddNarration(result.Narration, live: true);
-            // Not awaited: the player can type while the DM talks.
-            _ = Narrator.ReadNewAsync(narration);
+            var entry = Entries.Skip(shown).FirstOrDefault(e => e.Author == ChatAuthor.DungeonMaster && e.HasText);
+            // Not awaited: the player can type while the DM talks. A reply read while it was written goes on where it was.
+            _ = Narrator.EndLiveAsync(narration, entry);
+            if (result.StopReason != DmStopReason.Refusal)
+                Attention.Request(AttentionReason.DmReplied);
             if (result.StopReason == DmStopReason.Refusal)
             {
                 Entries.Add(new ChatEntry(ChatAuthor.System, result.Notice ?? "El DM no pudo responder."));
@@ -763,6 +802,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         }
         finally
         {
+            if (!succeeded)
+            {
+                // What was shown and read of a failed reply is not part of the story.
+                EndLive();
+                Narrator.CancelLive();
+            }
             IsBusy = false;
         }
         // Characters made and messages sent while the DM was thinking go out in the next turn.

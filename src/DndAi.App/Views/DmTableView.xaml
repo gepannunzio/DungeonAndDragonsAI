@@ -5,6 +5,9 @@
              xmlns:views="clr-namespace:DndAi.App.Views"
              x:Name="Root">
     <!-- The table of a campaign the player runs as DM. DataContext is a DmTableViewModel. -->
+    <UserControl.InputBindings>
+        <KeyBinding Key="F" Modifiers="Control" Command="{Binding Search.OpenCommand}" />
+    </UserControl.InputBindings>
     <UserControl.Resources>
         <Style x:Key="ChannelTab" TargetType="ListBoxItem">
             <Setter Property="Cursor" Value="Hand" />
@@ -99,6 +102,8 @@
                     <Button DockPanel.Dock="Right" Content="📓 Cuaderno" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                             VerticalAlignment="Center" Command="{Binding OpenNotebookCommand}"
                             ToolTip="Tu cuaderno de DM: estado, plan, mundo, PNJs y sesiones. Solo lo ves vos; Claude lo lee cuando le pedís ayuda." />
+                    <Button DockPanel.Dock="Right" Content="🔍" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="16,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el canal (Ctrl+F)" />
                     <Button DockPanel.Dock="Right" Content="🗺 Tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="16,0,0,0"
                             VerticalAlignment="Center" Command="{Binding ToggleBoardCommand}"
                             ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha." />
@@ -177,12 +182,20 @@
         <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
                    Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
 
+        <!-- Searching the open channel (Ctrl+F) -->
+        <views:ChatSearchBar DockPanel.Dock="Top" DataContext="{Binding Search}" />
+
         <!-- The channel's lines: the DM's read like a book, the players' sit in boxes on the right -->
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,12"
                            Text="Escribí la escena para arrancar. Lo que mandás en «Mesa» lo lee todo el grupo; en la pestaña de un personaje, solo su jugador. En «Susurros» leés lo que los jugadores se dicen entre ellos." />
-                <ItemsControl ItemsSource="{Binding Entries}">
+                <!-- A long channel opens on its last lines; the older ones come in a page at a time -->
+                <Button Content="{Binding Transcript.MoreText}" Command="{Binding Transcript.ShowMoreCommand}" Style="{StaticResource SecondaryButton}"
+                        app:ChatScrolling.KeepPlace="{Binding ElementName=Scroller}"
+                        HorizontalAlignment="Center" Padding="14,6" Margin="0,0,0,16"
+                        Visibility="{Binding Transcript.HasHidden, Converter={StaticResource BoolToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding Transcript.Items}" app:ChatScrolling.Focus="{Binding Search.Focused}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border x:Name="Bubble" Margin="0,0,0,16" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
@@ -194,8 +207,9 @@
                                                    Visibility="{Binding HasTag, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
                                     <RichTextBox x:Name="Body" app:ChatMarkupView.Text="{Binding Text, Mode=OneWay}" IsReadOnly="True"
+                                                 app:ChatMarkupView.Search="{Binding DataContext.Search.Term, ElementName=Root}"
                                                  IsDocumentEnabled="False" Background="Transparent" BorderThickness="0" Padding="0"
-                                                 FontSize="18" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
+                                                 FontSize="{DynamicResource ChatFontSize}" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}"
                                                  SelectionBrush="{DynamicResource AccentBrush}" />
                                     <!-- A picture the DM shared -->
                                     <StackPanel DataContext="{Binding Image}" Margin="0,8,0,0" HorizontalAlignment="Left"
@@ -214,12 +228,12 @@
                                     <Setter TargetName="Bubble" Property="Padding" Value="14,10" />
                                     <Setter TargetName="Bubble" Property="MaxWidth" Value="560" />
                                     <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right" />
-                                    <Setter TargetName="Body" Property="FontSize" Value="16" />
+                                    <Setter TargetName="Body" Property="FontSize" Value="{DynamicResource ChatPlayerFontSize}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Author}" Value="System">
                                     <Setter TargetName="Author" Property="Foreground" Value="{DynamicResource NoticeBrush}" />
                                     <Setter TargetName="Body" Property="FontFamily" Value="{DynamicResource UiFont}" />
-                                    <Setter TargetName="Body" Property="FontSize" Value="14" />
+                                    <Setter TargetName="Body" Property="FontSize" Value="{DynamicResource ChatNoteFontSize}" />
                                     <Setter TargetName="Body" Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
                                 </DataTrigger>
                             </DataTemplate.Triggers>
@@ -534,6 +548,7 @@
                 <views:DiceTrayView DataContext="{Binding Dice}" />
                 <CheckBox Content="Tirada oculta (solo la ves vos)" IsChecked="{Binding HiddenRoll}" Margin="0,10,0,0" Foreground="{DynamicResource TextBrush}" />
                 <TextBlock Text="{Binding DiceHint}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <views:RollHistoryView DataContext="{Binding History}" Margin="0,10,0,0" />
             </StackPanel>
         </Border>
 

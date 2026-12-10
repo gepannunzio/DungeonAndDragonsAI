@@ -3,7 +3,12 @@ using System.Text;
 
 namespace DndAi.Core.Dm;
 
-public sealed record ClaudeCliRequest(string Executable, IReadOnlyList<string> Arguments, string Stdin, string WorkingDirectory);
+/// <param name="OnOutputLine">
+/// Gets each line of standard output as soon as the program writes it (for <c>--output-format stream-json</c>), on a background
+/// thread. The whole output still comes back in <see cref="ClaudeCliResult.Stdout"/>.
+/// </param>
+public sealed record ClaudeCliRequest(string Executable, IReadOnlyList<string> Arguments, string Stdin, string WorkingDirectory,
+    Action<string>? OnOutputLine = null);
 
 public sealed record ClaudeCliResult(int ExitCode, string Stdout, string Stderr);
 
@@ -49,7 +54,9 @@ public sealed class ClaudeCliRunner : IClaudeCliRunner
         timeout.CancelAfter(Timeout);
         try
         {
-            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stdout = request.OnOutputLine is { } onLine
+                ? ReadLinesAsync(process.StandardOutput, onLine, timeout.Token)
+                : process.StandardOutput.ReadToEndAsync(timeout.Token);
             var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
             // The prompt goes through stdin: Windows caps a command line at about 32K characters.
             await process.StandardInput.WriteAsync(request.Stdin.AsMemory(), timeout.Token);
@@ -67,6 +74,25 @@ public sealed class ClaudeCliRunner : IClaudeCliRunner
             TryKill(process);
             throw;
         }
+    }
+
+    /// <summary>Reads the output line by line, handing each one over as it comes, and returns all of it.</summary>
+    private static async Task<string> ReadLinesAsync(StreamReader reader, Action<string> onLine, CancellationToken cancellationToken)
+    {
+        var all = new StringBuilder();
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            all.Append(line).Append('\n');
+            try
+            {
+                onLine(line);
+            }
+            catch (Exception)
+            {
+                // Showing the text as it comes is a nicety: a problem there never stops the turn.
+            }
+        }
+        return all.ToString();
     }
 
     private static void TryKill(Process process)

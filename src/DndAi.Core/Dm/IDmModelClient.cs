@@ -25,4 +25,11 @@ public sealed record DmModelResponse(IReadOnlyList<StoredBlock> Content, DmStopR
 public interface IDmModelClient
 {
     Task<DmModelResponse> SendAsync(DmModelRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Like <see cref="SendAsync"/>, handing the text of the reply to <paramref name="live"/> while it is written (whole each time).
+    /// A client that cannot stream answers at the end.
+    /// </summary>
+    Task<DmModelResponse> SendLiveAsync(DmModelRequest request, IProgress<string> live, CancellationToken cancellationToken = default) =>
+        SendAsync(request, cancellationToken);
 }

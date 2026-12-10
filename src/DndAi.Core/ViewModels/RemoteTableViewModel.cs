@@ -67,6 +67,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _notesStore = notes;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
         Ambience = ambience ?? new AmbienceViewModel(null, null, null);
+        // The music plays softer while the DM speaks.
+        Ambience.Follow(Narrator);
         _notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.TableKey(first.View.Title, first.View.Seat));
         Apply(first, speak: false);
     }
@@ -164,7 +166,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             _ = LoadDmAsync();
             return;
         }
-        DmTable?.RollFeed.Show(rolls);
+        DmTable?.ShowRolls(rolls);
         if (DmTable is { } table && view.Version != _dmVersion)
         {
             _dmVersion = view.Version;
@@ -388,6 +390,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <summary>Everyone's rolls at the table, this player's too, as the host makes them.</summary>
     public RollFeedViewModel RollFeed { get; }
 
+    /// <summary>The rolls of this session at the table that this player may see, their own marked.</summary>
+    public RollHistoryViewModel History { get; } = new();
+
     /// <summary>This player's rolls that go to the DM with their next message.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPendingRolls))]
@@ -413,6 +418,16 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     private string? _seat;
 
     public ObservableCollection<ChatEntry> Entries { get; } = [];
+
+    private TranscriptWindow? _transcript;
+
+    /// <summary>The end of the transcript, which is what the screen draws; older messages come in with «Ver anteriores».</summary>
+    public TranscriptWindow Transcript => _transcript ??= new TranscriptWindow(Entries);
+
+    private ChatSearchViewModel? _search;
+
+    /// <summary>Searching the transcript (Ctrl+F).</summary>
+    public ChatSearchViewModel Search => _search ??= new ChatSearchViewModel(Entries, Transcript);
 
     /// <summary>Messages from everyone at the table that wait for the DM's next turn ("Lira (Ana): abro la puerta").</summary>
     [ObservableProperty]
@@ -667,6 +682,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         var next = (requests ?? []).Select(r => new RequestedRoll(r, Sheet?.RollFor(r.Kind, r.Name))).ToList();
         if (next.SequenceEqual(RollRequests))
             return;
+        if (next.Any(n => RollRequests.All(r => r.Request.Id != n.Request.Id)))
+            Audio.Attention.Request(Audio.AttentionReason.RollRequested);
         RollRequests.Clear();
         foreach (var request in next)
             RollRequests.Add(request);
@@ -756,16 +773,21 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
         PendingRolls = view.PendingRolls ?? [];
         IsHumanDm = view.HumanDm;
-        UpdateBoard(view.Board);
+        UpdateBoard(view.Board, live: speak);
         Board.IsLocked = view.DmBusy;
         RollFeed.Show(view.Rolls);
+        var me = view.Seat is null ? view.You : $"{view.Seat} ({view.You})";
+        History.AddTable(view.Rolls, r => r.Roller == me);
         _edition = view.Edition ?? RulesEdition.Classic2014;
         SheetEditor.Edition = _edition;
         UpdateChannels(view);
         UpdateEntries(view.Entries, speak && view.Dm is null);
         UpdateDm(view.Dm, view.Rolls);
-        UpdateSheet(state.Character);
+        UpdateSheet(state.Character, live: speak);
         UpdateRequests(view.RollRequests);
+        // Something written just reached this player's sheet.
+        if (speak && (view.Sheet?.Handouts?.Count ?? 0) > (_handouts?.Count ?? 0))
+            Audio.Sfx.Play(Audio.SoundEffect.Letter);
         SetHandouts(view.Sheet?.Handouts);
         ShowPortrait(view.Sheet?.Portrait, view.Sheet?.PortraitVersion);
         OnPropertyChanged(nameof(CanAttachImage));
@@ -774,17 +796,28 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             End("El anfitrión cerró el lobby.");
     }
 
-    private void UpdateBoard(LobbyBoard? board)
+    private bool _wasMyTurn;
+
+    private void UpdateBoard(LobbyBoard? board, bool live = false)
     {
         var key = board is null ? null : System.Text.Json.JsonSerializer.Serialize(board, LobbyRpc.Json);
         if (key == _boardKey)
             return;
+        // A fight just started (or the DM just showed the board): drums. Not on joining, when the board was already there.
+        if (live && _boardKey is null && key is not null)
+            Audio.Sfx.Play(Audio.SoundEffect.CombatStart);
         _boardKey = key;
         Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
         UpdateBoardRows(board);
+        // This player's character just got the turn.
+        var myTurn = Seat is { } seat && Board.State is { Turn: { } turn } state
+            && state.Tokens.Any(t => t.Id == turn && Combat.BoardBlock.IsFor(t, seat));
+        if (myTurn && !_wasMyTurn)
+            Audio.Attention.Request(Audio.AttentionReason.YourTurn);
+        _wasMyTurn = myTurn;
     }
 
-    private void UpdateSheet(Character? character)
+    private void UpdateSheet(Character? character, bool live = false)
     {
         SheetEditor.Load(IsHumanDm ? character : null);
         OnPropertyChanged(nameof(LevelUpHint));
@@ -801,7 +834,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             }
         }
         else
+        {
+            var level = Sheet.Character.Level;
             Sheet.Update(character);
+            if (live && character.Level > level)
+                Audio.Sfx.Play(Audio.SoundEffect.LevelUp);
+        }
     }
 
     /// <summary>The portrait this player picked while making the character they sent, until they sit with it.</summary>
