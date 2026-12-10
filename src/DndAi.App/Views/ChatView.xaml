@@ -175,9 +175,29 @@
         <!-- Searching the chat (Ctrl+F) -->
         <views:ChatSearchBar DockPanel.Dock="Top" DataContext="{Binding Search}" />
 
+        <!-- «Previamente en…»: the last session the DM wrote in the notebook, when the campaign opens again -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,14" MaxWidth="820" HorizontalAlignment="Left"
+                Visibility="{Binding HasRecap, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource ChipButton}" Command="{Binding CloseRecapCommand}" ToolTip="Cerrar" />
+                    <Button DockPanel.Dock="Right" Content="🔊 Escuchar" Style="{StaticResource ChipButton}" Margin="0,0,8,4" Command="{Binding ListenRecapCommand}"
+                            ToolTip="Que la voz del DM lo lea" />
+                    <TextBlock Text="{Binding RecapTitle}" Style="{StaticResource DisplayText}" FontSize="18" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
+                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding Recap}" FontFamily="{DynamicResource ChatFont}" FontSize="{DynamicResource ChatFontSize}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextBrush}" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right" Content="🌙 Terminar sesión" Style="{StaticResource ChipButton}" Margin="14,0,0,0" VerticalAlignment="Center"
+                        Command="{Binding EndSessionCommand}"
+                        ToolTip="Manda tu mensaje (o «Terminamos la sesión por hoy.») y el DM cierra la escena y anota la sesión; la próxima vez la ves en «Previamente en…»" />
                 <CheckBox DockPanel.Dock="Right" Content="💡 Sugerencias" IsChecked="{Binding SuggestActions}" FontSize="12" VerticalAlignment="Center"
                           Visibility="{Binding CanSuggest, Converter={StaticResource BoolToVisibility}}"
                           ToolTip="El DM termina cada respuesta con algunas ideas de qué hacer; tocás una y queda escrita acá abajo para que la cambies o la mandes" />
@@ -405,6 +425,13 @@
                 <ComboBox ItemsSource="{Binding VisibleParty}" SelectedItem="{Binding SelectedMember}" DisplayMemberPath="Name"
                           ToolTip="Con la mesa abierta ves solo la hoja de tu personaje, como cualquier jugador" />
             </DockPanel>
+            <!-- Rests: a short one puts the hit die in the tray; both write the line in the message, and the DM applies them -->
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}">
+                <Button Content="☕ Descanso corto" Style="{StaticResource ChipButton}" Command="{Binding ShortRestCommand}"
+                        ToolTip="Escribe el descanso en tu mensaje y prepara un dado de golpe en la bandeja: tocá «Tirar» por cada uno que gastes" />
+                <Button Content="🛏 Descanso largo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
+                        ToolTip="Escribe el descanso en tu mensaje; el DM dice si pueden descansar ahí y te devuelve los PV y los dados de golpe" />
+            </StackPanel>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
             <views:MiniSheetView DataContext="{Binding SelectedMember}" Margin="18,0,18,16"

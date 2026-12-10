@@ -538,6 +538,35 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     private CharacterSheetViewModel? SheetOf(string? name) =>
         Party.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// A long rest, for one character or (with none) the whole party: full hit points, no temporary ones, half the hit dice
+    /// back and the death saves cleared, as sheet changes each logged in the character's channel. The table hears of it.
+    /// </summary>
+    [RelayCommand]
+    private void LongRest(CharacterSheetViewModel? member)
+    {
+        var resting = member is null ? Party.ToList() : [member];
+        if (resting.Count == 0)
+            return;
+        Post(new TableMessage
+        {
+            Speaker = "", Kind = TableMessageKind.Note,
+            Text = member is null ? "🛏 El grupo hace un descanso largo." : $"🛏 {member.Name} hace un descanso largo.",
+        });
+        foreach (var sheet in resting)
+            ApplySheet(LongRestChange(sheet.Character), LobbyHost.DmSpeaker);
+    }
+
+    /// <summary>What a long rest does to a sheet (SRD): hit points to the maximum, and back up to half the level in hit dice (at least one).</summary>
+    public static SheetChange LongRestChange(Character character) => new(character.Name)
+    {
+        HitPoints = character.MaxHitPoints,
+        TemporaryHitPoints = 0,
+        HitDiceUsed = Math.Max(0, character.HitDiceUsed - Math.Max(1, character.Level / 2)),
+        DeathSaveSuccesses = 0,
+        DeathSaveFailures = 0,
+    };
+
     /// <summary>What a saved line does to the sheets when the campaign opens again.</summary>
     private void Replay(TableMessage message)
     {
@@ -740,7 +769,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     private string _question = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAnswer), nameof(IsImageAnswer))]
+    [NotifyPropertyChangedFor(nameof(HasAnswer), nameof(IsImageAnswer), nameof(IsSummaryAnswer))]
     private string? _answer;
 
     public bool HasAnswer => !string.IsNullOrWhiteSpace(Answer);
@@ -811,6 +840,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             AnswerRules = rules;
             Answer = text;
             OnPropertyChanged(nameof(IsImageAnswer));
+            OnPropertyChanged(nameof(IsSummaryAnswer));
             IsAnswered = true;
             AssistantStatus = null;
             HandoutTitle = topic == AssistantTopic.Summary ? $"Resumen de la sesión del {DateTime.Now:d/M}" : "Del DM";
@@ -862,6 +892,21 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     }
 
     public bool IsImageAnswer => _answered == AssistantTopic.Image && HasAnswer;
+
+    /// <summary>A session's summary, which the DM may keep in the notebook's session log.</summary>
+    public bool IsSummaryAnswer => _answered == AssistantTopic.Summary && HasAnswer;
+
+    /// <summary>The summary (as the DM left it) goes at the end of the notebook's sessions, under the answer's title.</summary>
+    [RelayCommand]
+    private void SaveSummary()
+    {
+        if (!IsSummaryAnswer)
+            return;
+        var title = HandoutTitle.Trim() is { Length: > 0 } t ? t : $"Sesión del {DateTime.Now:d/M}";
+        AssistantStatus = Notebook.AppendSession($"## {title}\n{Answer!.Trim()}")
+            ? "Listo: quedó en el cuaderno, en Sesiones."
+            : "No hay cuaderno en esta PC para guardarlo.";
+    }
 
     /// <summary>Draws the picture again from the prompt as the DM left it (they can change it first).</summary>
     [RelayCommand]

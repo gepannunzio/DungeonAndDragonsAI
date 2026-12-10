@@ -268,6 +268,15 @@ public sealed partial class MainViewModel : ObservableObject
         CurrentPage = form;
     }
 
+    /// <summary>«Partida rápida»: a one-shot with a ready-made hero, saved and opened at once.</summary>
+    [RelayCommand]
+    private void OpenQuickGame() => CurrentPage = new QuickGameViewModel(_campaignFactory, async campaign =>
+    {
+        await _store.SaveAsync(campaign);
+        await RefreshAsync();
+        await OpenChatAsync(campaign);
+    }, GoHome);
+
     [RelayCommand]
     private async Task OpenCampaignAsync(CampaignSummary? summary)
     {

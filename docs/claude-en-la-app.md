@@ -109,8 +109,13 @@ Cada mensaje del jugador lleva, además del texto, un bloque de **nota de la app
 - **Un personaje nuevo de la sala** (`SystemPromptBuilder.DescribeCharacter`): su hoja, hasta que un turno sale bien.
 - **Una subida de nivel hecha en la app** (`ChatViewModel.LevelUps.cs`): "X leveled up in the app to level N (lo que cambió)", que aplique lo que la app le dejó (una dote, una subclase fuera del SRD) y la hoja nueva entera (`DescribeCharacter`), hasta que un turno sale bien. Las líneas de las hojas dicen además el nivel de cada uno (`level N`).
 - **Las sugerencias prendidas** (`ChoicesBlock.AppNote`): "suggestions: on", solo si el jugador tildó 💡 Sugerencias y no hay mesa abierta. Sin esa línea el DM no escribe el bloque `choices`.
+- **Fin de la sesión** (`ChatViewModel.EndSessionNote`, botón 🌙 Terminar sesión): que los jugadores terminan la sesión con ese mensaje, que cierre la escena en pocas líneas sin abrir amenazas nuevas y que termine con un bloque `notebook` con la entrada de la sesión y el estado al día. Va hasta que un turno sale bien. La última entrada de **Sesiones** (o, sin ninguna, el **Estado**) es el «Previamente en…» que la app muestra al abrir la campaña (`Story/PreviouslyOn.cs`); lo arma la app, sin llamar a Claude.
 
 Las líneas de los jugadores llegan como texto plano: tiradas (`🎲 Sigilo: d20+3 = 15 (12+3)`), movimientos del tablero (`🗺 Bram: B3 → E5 (15 pies)`) y, en mesa, "[Mesa: ...]" seguido de "Lira (Ana): ..." (`LobbyHost.TakeBatch`).
+
+Los descansos también llegan como texto del jugador: «Bram hace un descanso corto y gasta un dado de golpe.» seguido de la tirada del dado de golpe («🎲 Dado de golpe de Bram: …»), o «… hace un descanso largo.». El DM decide si se puede descansar y aplica los PV y los dados de golpe con el bloque `sheet`.
+
+La **partida rápida** (`Story/QuickGame.cs`) crea una campaña común (one-shot heroico, nivel 3, reglas 2024, Claude de DM) con cuatro héroes que arma la app con los mismos pasos que un personaje de Claude (`CharacterPrompt.Parse`: aumentos, habilidades, conjuros, PV, CA y rasgos), con textos propios de la app; no llama al planificador, así que el DM completa el cuaderno en sus primeras respuestas.
 
 ### 4.4 La conversación
 
@@ -210,7 +215,7 @@ Prompt común: asiste en una mesa que dirige una persona, nunca dirige, solo ayu
 | Reglas | DM o jugador | Hasta 3 fragmentos de reglas (6000 caracteres) de `SrdIndex` de la edición, con los manuales en 5.5e. Al jugador le recuerda que el DM decide y no revela secretos. | Respuesta citando la regla. |
 | Narración y PNJ | DM | La escena. | Borrador listo para leer, sin decidir por los personajes. |
 | Rol | Jugador | La hoja de su personaje (personalidad, ideales, vínculos, defectos, historia) y la escena que ese jugador ve. | Dos o tres formas de actuar con una línea de ejemplo. |
-| Resumen | DM | Solo la Mesa (sin canales privados ni tiradas ocultas). | Resumen para todos. |
+| Resumen | DM | Solo la Mesa (sin canales privados ni tiradas ocultas). | Resumen para todos; el DM puede guardarlo al final de Sesiones en su cuaderno («Guardar en el cuaderno», `DmTableViewModel.SaveSummary`). |
 | Imagen | DM | La descripción del DM. | Un prompt en inglés (máx. 900 caracteres) para el motor de imágenes. |
 
 - La escena son las últimas 60 líneas (máximo 12000 caracteres) de lo que **quien pregunta** puede ver.

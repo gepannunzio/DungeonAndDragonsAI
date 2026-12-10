@@ -152,6 +152,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         }
         UpdateVisibleParty();
         RefreshLevelUps();
+        ShowRecap();
     }
 
     /// <summary>The characters the players can take: the ones the player controls; the DM's companions stay with the DM.</summary>
@@ -611,6 +612,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     {
         Campaign.Settings = Campaign.Settings with { Name = name };
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(RecapTitle));
     }
 
     /// <summary>The line under the title: "Oscura · Corta · Nivel 1".</summary>
@@ -705,6 +707,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EndSessionCommand))]
     private bool _isBusy;
 
     partial void OnIsBusyChanged(bool value)
@@ -737,6 +740,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var text = Table?.TakeBatch(Input) ?? Input.Trim();
         Input = "";
         Suggestions = [];
+        Recap = null;
         await RunAsync((dm, live) => Send(dm, text, live), echo: text);
     }
 
@@ -749,7 +753,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
             Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
         var table = Table is { } host ? LobbyHost.TableNote(host) : null;
-        var notes = new[] { sheets, table }.Concat(_introductions).Concat(_levelNotes).Append(SuggestionsNote()).Where(n => n is not null).ToList();
+        var notes = new[] { sheets, table }.Concat(_introductions).Concat(_levelNotes).Append(SuggestionsNote())
+            .Append(_endingSession ? EndSessionNote : null).Where(n => n is not null).ToList();
         return notes.Count == 0 ? null : string.Join("\n\n", notes);
     }
 
@@ -813,6 +818,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             {
                 _introductions.Clear();
                 _levelNotes.Clear();
+                _endingSession = false;
             }
         }
         catch (DmModelException ex)

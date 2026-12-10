@@ -478,6 +478,9 @@
                 <DockPanel>
                     <Button DockPanel.Dock="Left" Content="Pasarlo a mi mensaje" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding UseAnswerCommand}"
                             ToolTip="Lo copia en tu mensaje, para cambiarlo y mandarlo al canal que quieras" />
+                    <Button DockPanel.Dock="Left" Content="Guardar en el cuaderno" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
+                            Command="{Binding SaveSummaryCommand}" Visibility="{Binding IsSummaryAnswer, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="Agrega el resumen, como quedó acá, al final de Sesiones en tu cuaderno" />
                     <Button DockPanel.Dock="Right" Content="Repartir" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
                             Command="{Binding HandOutCommand}" ToolTip="Va a la pestaña Historia de la hoja de quien elegiste (o de todos), también en la app de cada jugador" />
                     <ComboBox DockPanel.Dock="Right" Width="170" Margin="8,0,0,0" ItemsSource="{Binding HandoutTargets}" SelectedItem="{Binding HandoutTarget}"
@@ -633,9 +636,16 @@
                 <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,8" HorizontalAlignment="Left"
                         Command="{Binding EditSheetCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
                         ToolTip="Abre la hoja entera para cambiarla ahí mismo" />
-                <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
+                <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,8" HorizontalAlignment="Left"
                         Command="{Binding LevelUpSelectedCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
                         ToolTip="Abre la subida paso a paso: PV, mejora o dote, subclase, conjuros, y cómo queda la hoja" />
+                <!-- A long rest: full hit points, half the hit dice back, death saves cleared; each sheet change goes to that character's channel -->
+                <StackPanel Orientation="Horizontal" Margin="18,0,18,16" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="🛏 Descanso largo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" CommandParameter="{Binding SelectedMember}"
+                            ToolTip="Solo para el personaje elegido: PV al máximo, recupera la mitad de sus dados de golpe y borra las salvaciones de muerte" />
+                    <Button Content="🛏 Todo el grupo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
+                            ToolTip="El descanso largo para todos los personajes, y la Mesa lo anuncia" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
