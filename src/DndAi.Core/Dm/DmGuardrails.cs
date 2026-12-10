@@ -28,6 +28,9 @@ public static class DmGuardrails
     /// <summary>How the DM gives a character something written to keep (see <see cref="Characters.HandoutBlock"/>).</summary>
     public static string HandoutRules => GameContent.Load().DmHandoutRules;
 
+    /// <summary>How the DM keeps the players' journal, marks who speaks and suggests actions (see <see cref="Story.JournalBlock"/>).</summary>
+    public static string StoryRules => GameContent.Load().DmStoryRules;
+
     /// <summary>How the DM keeps the campaign's notebook (see <see cref="Notebook.NotebookBlock"/>).</summary>
     public static string NotebookRules => GameContent.Load().DmNotebookRules;
 
@@ -38,13 +41,13 @@ public static class DmGuardrails
     public static string RulesRules => GameContent.Load().DmRules;
 
     /// <summary>
-    /// The system prompt actually sent: the campaign's own prompt, the language, sheet, picture, music, handout and notebook rules,
+    /// The system prompt actually sent: the campaign's own prompt, the language, sheet, picture, music, handout, journal and notebook rules,
     /// the craft advice, how to cite the rules applied, where this campaign's notebook and the player's books are (<paramref name="reference"/>, from
     /// <see cref="DmReference"/>), then the guardrails last so they weigh most. None of it is stored, so a change here reaches every campaign.
     /// </summary>
     public static string Apply(string campaignPrompt, string? reference = null)
     {
-        var parts = new List<string> { campaignPrompt.TrimEnd(), StyleRules.Trim(), SheetRules.Trim(), ImageRules.Trim(), AmbienceRules.Trim(), HandoutRules.Trim(), NotebookRules.Trim(), Craft.Trim(), RulesRules.Trim() };
+        var parts = new List<string> { campaignPrompt.TrimEnd(), StyleRules.Trim(), SheetRules.Trim(), ImageRules.Trim(), AmbienceRules.Trim(), HandoutRules.Trim(), StoryRules.Trim(), NotebookRules.Trim(), Craft.Trim(), RulesRules.Trim() };
         if (!string.IsNullOrWhiteSpace(reference))
             parts.Add(reference.Trim());
         parts.Add(Text.Trim());

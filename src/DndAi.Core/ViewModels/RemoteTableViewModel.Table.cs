@@ -125,6 +125,9 @@ public sealed partial class RemoteTableViewModel
         }
         var added = entries.Skip(_lines.Count).Select(e => (e, ToEntry(e))).ToList();
         _lines.AddRange(added);
+        // The characters who speak, in the order they first do, so each keeps a voice of their own.
+        foreach (var (_, entry) in added.Where(a => a.Item2.Author == ChatAuthor.DungeonMaster))
+            Cast.Learn(entry.Text);
         if (!grows)
         {
             ShowChannel();

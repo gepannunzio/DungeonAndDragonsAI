@@ -76,9 +76,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
         LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null,
         AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null, Notebook.NotebookStore? notebook = null,
-        Func<Settings.AppSettings>? settings = null)
+        Func<Settings.AppSettings>? settings = null, Action<Settings.AppSettings>? saveSettings = null)
     {
         _settings = settings ?? (() => new Settings.AppSettings());
+        _saveSettings = saveSettings;
+        _suggestActions = _settings().SuggestActions;
         _notebookStore = notebook;
         Notebook = new NotebookViewModel(notebook, campaign);
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
@@ -86,6 +88,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
+        // Each character who speaks gets a voice of their own.
+        Narrator.Cast = Cast;
         Images = images ?? ImageStudio.None;
         Ambience = ambience ?? new AmbienceViewModel(null, null, null);
         // The music plays softer while the DM speaks.
@@ -106,6 +110,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
                 continue;
             if (message.Role == MessageRole.User)
             {
+                Suggestions = [];
                 if (message.DisplayText.Length > 0)
                     Entries.Add(new ChatEntry(ChatAuthor.Player, message.DisplayText));
             }
@@ -263,6 +268,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             AttachRoom(null);
         OnPropertyChanged(nameof(InputPrompt));
         OnPropertyChanged(nameof(HostSeatOptions));
+        OnPropertyChanged(nameof(CanSuggest));
         if (Table?.HostSeat is not null)
         {
             _hostSeatChosen = true;
@@ -439,7 +445,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
         var (withoutMusic, mood) = AmbienceBlock.Extract(withoutPictures);
         var (withoutHandouts, handouts) = HandoutBlock.Extract(withoutMusic);
-        var (withoutNotes, notes) = Core.Notebook.NotebookBlock.Extract(withoutHandouts);
+        var withoutStory = TakeStoryBlocks(withoutHandouts, live);
+        var (withoutNotes, notes) = Core.Notebook.NotebookBlock.Extract(withoutStory);
         var (narration, rules) = RulesBlock.Extract(withoutNotes);
         // Replayed replies only hide their notebook blocks: the files already hold them.
         if (live && notes.Count > 0 && _notebookStore is { } store)
@@ -729,6 +736,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         // With others at the table, the host's line says who speaks and carries the messages they queued.
         var text = Table?.TakeBatch(Input) ?? Input.Trim();
         Input = "";
+        Suggestions = [];
         await RunAsync((dm, live) => Send(dm, text, live), echo: text);
     }
 
@@ -741,7 +749,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
             Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
         var table = Table is { } host ? LobbyHost.TableNote(host) : null;
-        var notes = new[] { sheets, table }.Concat(_introductions).Concat(_levelNotes).Where(n => n is not null).ToList();
+        var notes = new[] { sheets, table }.Concat(_introductions).Concat(_levelNotes).Append(SuggestionsNote()).Where(n => n is not null).ToList();
         return notes.Count == 0 ? null : string.Join("\n\n", notes);
     }
 

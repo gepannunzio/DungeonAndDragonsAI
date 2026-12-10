@@ -482,7 +482,7 @@ public sealed partial class MainViewModel : ObservableObject
             lobbyRelays: _lobbyRelays, notes: _notes,
             room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c),
             ambience: new AmbienceViewModel(_ambienceSource, _music, _settings), sheetZoom: new SheetZoomViewModel(_settings), notebook: _notebooks,
-            settings: _settings.Load) { Input = input };
+            settings: _settings.Load, saveSettings: _settings.Save) { Input = input };
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

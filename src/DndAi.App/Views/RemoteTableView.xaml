@@ -85,6 +85,10 @@
                 </StackPanel>
                 <Button DockPanel.Dock="Right" Content="🔍" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="10,0,0,0" VerticalAlignment="Bottom"
                         Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el chat (Ctrl+F)" />
+                <!-- At a table Claude runs: the party's journal the DM keeps -->
+                <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                        VerticalAlignment="Bottom" Command="{Binding Journal.OpenCommand}" ToolTip="Las personas, los lugares y las misiones que el grupo conoce"
+                        Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                     <TextBlock Text="{Binding Players, StringFormat='En la mesa: {0}'}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
@@ -444,6 +448,17 @@
                         Command="{Binding RequestLevelUpCommand}" ToolTip="Si elegiste tirar los PV, la tirada la hace la app del DM o del anfitrión" />
             </StackPanel>
             <views:LevelUpView DataContext="{Binding LevelUpEditor}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- The party's journal, as the host's DM keeps it -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
+          Visibility="{Binding Journal.IsOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="24,16,24,20">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="← Volver a la partida" Command="{Binding Journal.CloseCommand}" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Padding="24,18">
+                <views:JournalView DataContext="{Binding Journal}" />
+            </Border>
         </DockPanel>
     </Grid>
 

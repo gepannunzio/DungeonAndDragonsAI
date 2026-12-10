@@ -38,6 +38,9 @@ public sealed partial class NarratorViewModel : ObservableObject
 
     public bool IsAvailable => _speaker is not null;
 
+    /// <summary>Who speaks with which voice: a paragraph that starts with a character's name in bold is read in theirs.</summary>
+    public VoiceCast? Cast { get; set; }
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
     private bool _isSpeaking;
@@ -135,17 +138,40 @@ public sealed partial class NarratorViewModel : ObservableObject
 
     private void Queue(Channel<SpeechLine> live, string paragraph, int index)
     {
-        var text = Narration.ToSpeech(paragraph).Replace('\n', ' ');
-        if (text.Length > 0)
-            live.Writer.TryWrite(new SpeechLine(text, _settings().VoiceId, index));
+        var settings = _settings();
+        foreach (var line in Lines(paragraph, index, settings.VoiceId, settings.NpcVoices))
+            live.Writer.TryWrite(line);
+    }
+
+    /// <summary>
+    /// What to say for a paragraph: the narrator's voice, and each character's lines in their own voice (without their name)
+    /// when the narrator's is a natural voice and the player wants them; otherwise the whole paragraph, names included.
+    /// </summary>
+    private IEnumerable<SpeechLine> Lines(string paragraph, int index, string narrator, bool npcVoices)
+    {
+        var cast = npcVoices ? Cast : null;
+        var parts = Dialogue.Parts(paragraph);
+        if (cast is null || parts.All(p => p.Speaker is null))
+        {
+            var text = Narration.ToSpeech(paragraph).Replace('\n', ' ');
+            if (text.Length > 0)
+                yield return new SpeechLine(text, narrator, index);
+            yield break;
+        }
+        foreach (var (speaker, words) in parts)
+        {
+            var text = Narration.ToSpeech(words).Replace('\n', ' ');
+            if (text.Length > 0)
+                yield return new SpeechLine(text, speaker is null ? narrator : cast.VoiceFor(speaker, narrator) ?? narrator, index);
+        }
     }
 
     private Task ReadAsync(string markdown, object? entry)
     {
         if (_speaker is null)
             return Task.CompletedTask;
-        var voice = _settings().VoiceId;
-        var lines = Narration.ToSpeechParagraphs(markdown).Select(p => new SpeechLine(p.Text, voice, p.Index)).ToList();
+        var settings = _settings();
+        var lines = LiveNarration.Paragraphs(markdown).SelectMany((p, i) => Lines(p, i, settings.VoiceId, settings.NpcVoices)).ToList();
         if (lines.Count == 0)
             return Task.CompletedTask;
         _live?.Writer.TryComplete();

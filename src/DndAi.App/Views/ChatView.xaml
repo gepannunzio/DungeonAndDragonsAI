@@ -42,6 +42,8 @@
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa" />
                 <Button DockPanel.Dock="Right" Content="Cuaderno" Command="{Binding OpenNotebookCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El estado, el plan, el mundo, los PNJs y las sesiones de la campaña, y las skills del DM" />
+                <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Command="{Binding Journal.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce" />
                 <Button DockPanel.Dock="Right" Content="🔍" Command="{Binding Search.OpenCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Buscar en el chat (Ctrl+F)" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
@@ -175,7 +177,29 @@
 
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <CheckBox DockPanel.Dock="Right" Content="💡 Sugerencias" IsChecked="{Binding SuggestActions}" FontSize="12" VerticalAlignment="Center"
+                          Visibility="{Binding CanSuggest, Converter={StaticResource BoolToVisibility}}"
+                          ToolTip="El DM termina cada respuesta con algunas ideas de qué hacer; tocás una y queda escrita acá abajo para que la cambies o la mandes" />
+                <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+            </DockPanel>
+            <!-- The DM's suggested actions (when the player asked for them): a click writes one in the box, nothing is sent yet -->
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Suggestions}" Margin="0,0,0,4"
+                          Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource ChipButton}" Padding="10,5" Margin="0,0,6,6" FontSize="13" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.UseSuggestionCommand, ElementName=Root}" ToolTip="Escribirla abajo (podés cambiarla antes de enviar)">
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="420" />
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
@@ -437,6 +461,17 @@
                         Command="{Binding ApplyLevelUpCommand}" ToolTip="Si elegiste tirar los PV, la app tira el dado ahora" />
             </StackPanel>
             <views:LevelUpView DataContext="{Binding LevelUpEditor}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- The party's journal, over the chat -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
+          Visibility="{Binding Journal.IsOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="24,16,24,20">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="← Volver a la partida" Command="{Binding Journal.CloseCommand}" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Padding="24,18">
+                <views:JournalView DataContext="{Binding Journal}" />
+            </Border>
         </DockPanel>
     </Grid>
 

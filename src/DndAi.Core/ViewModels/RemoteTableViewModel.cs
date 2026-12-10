@@ -66,6 +66,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _delay = delay ?? Task.Delay;
         _notesStore = notes;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
+        // The characters who speak get a voice of their own here too (genders as the host's DM said them).
+        Narrator.Cast = Cast;
         Ambience = ambience ?? new AmbienceViewModel(null, null, null);
         // The music plays softer while the DM speaks.
         Ambience.Follow(Narrator);
@@ -75,6 +77,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>How big the full sheet is drawn.</summary>
     public SheetZoomViewModel SheetZoom { get; }
+
+    /// <summary>The party's journal, as the host's DM keeps it.</summary>
+    public JournalViewModel Journal { get; } = new();
+
+    /// <summary>Who speaks with which voice, learned from the DM's replies here and the host's list of voices.</summary>
+    public Speech.VoiceCast Cast { get; } = new();
 
     /// <summary>This player's own notes about the campaign, on the back of the sheet. They stay on this PC, one page per campaign and character.</summary>
     [ObservableProperty]
@@ -799,6 +807,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _edition = view.Edition ?? RulesEdition.Classic2014;
         SheetEditor.Edition = _edition;
         UpdateChannels(view);
+        Journal.Load(view.Journal, speak);
+        Cast.Hint(view.Voices);
         UpdateEntries(view.Entries, speak && view.Dm is null);
         UpdateDm(view.Dm, view.Rolls);
         UpdateSheet(state.Character, live: speak);

@@ -30,7 +30,9 @@ public sealed record LobbySnapshot(
     string? Status,
     IReadOnlyDictionary<string, Character>? Characters = null,
     LobbyBoard? Board = null,
-    LobbyAmbience? Ambience = null)
+    LobbyAmbience? Ambience = null,
+    IReadOnlyList<Story.JournalEntry>? Journal = null,
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null)
 {
     /// <summary>The page shows the latest lines only; the whole story stays in the host's app.</summary>
     public const int MaxEntries = 200;
@@ -51,7 +53,8 @@ public sealed record LobbySnapshot(
             characters[sheet.Name] = sheet.Character;
         }
         return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State),
-            LobbyAmbience.From(chat.Mood));
+            LobbyAmbience.From(chat.Mood), chat.Journal.IsEmpty ? null : chat.Journal.Entries.TakeLast(300).ToList(),
+            chat.Cast.Genders is { Count: > 0 } voices ? voices : null);
     }
 }
 
@@ -144,7 +147,9 @@ public sealed record LobbyView(
     Campaigns.RulesEdition? Edition = null,
     IReadOnlyList<string>? WhisperTargets = null,
     LobbyDmView? Dm = null,
-    LobbyCreationView? Creation = null);
+    LobbyCreationView? Creation = null,
+    IReadOnlyList<Story.JournalEntry>? Journal = null,
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null);
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);

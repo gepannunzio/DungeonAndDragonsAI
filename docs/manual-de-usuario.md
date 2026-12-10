@@ -144,6 +144,10 @@ Si la campaña empieza en un nivel mayor que 1, cada personaje (a mano o hecho p
 
 **Notas del DM (cosas escritas)**: cuando tu personaje recibe o encuentra algo escrito (una carta, una inscripción, un acertijo), el DM te lo entrega y queda guardado en la pestaña **Historia** de tu hoja para releerlo. Si se lo da a otro jugador, solo lo lee él.
 
+**Diario del grupo**: el botón **Diario** de arriba abre lo que el grupo sabe hasta ahora, en tres columnas: **Misiones** (las abiertas primero, con su estado: Abierta, Cumplida o Fallida), **Personas** y **Lugares**, cada una con una nota corta. Lo escribe el DM a medida que juegan (solo lo que los personajes vieron o saben, nunca sus secretos), y cuando anota algo nuevo el botón dice **Diario •** hasta que lo abrís. Se arma de nuevo al abrir la campaña. Lo ven también los jugadores que se unen: en la app con el mismo botón, en el navegador al final del dorso de la hoja. En una mesa con DM humano no hay diario (podés usar el cuaderno).
+
+**Sugerencias de acciones**: si tildás **💡 Sugerencias** (arriba del cuadro donde escribís), el DM termina cada respuesta con dos a cuatro ideas cortas de qué podría hacer tu personaje. Tocás una y queda escrita en el cuadro (delante de lo que ya tenías, por ejemplo una tirada) para que la cambies o la mandes; nada se envía solo, y podés hacer cualquier otra cosa. Vienen apagadas; el tilde queda guardado para todas las campañas. Son para jugar solo: con la mesa abierta a otros jugadores el DM no las escribe y la casilla no aparece.
+
 ---
 
 ## 6. La hoja de personaje
@@ -209,6 +213,7 @@ El DM lee cada respuesta en voz alta, en tu PC, gratis y sin internet.
 - En el chat: **■ Callar** corta la voz, **🔊 Escuchar** relee una respuesta.
 - **El párrafo que se está leyendo se marca** con un fondo dorado suave, también mientras el DM sigue escribiendo.
 - Con la respuesta en vivo, la voz arranca con el primer párrafo terminado y sigue con los demás a medida que llegan.
+- **Una voz para cada personaje**: cuando un PNJ habla, el DM empieza ese párrafo con su nombre en negrita (**Mara:** —¿Otra vez vos?) y la app lo lee con una voz natural propia, de mujer o de hombre según le dijo el DM (o, si no lo dijo, según el nombre: los que terminan en «a» suenan como de mujer). Cada personaje conserva su voz toda la campaña y nunca usa la del narrador; el nombre no se lee. Funciona solo con una voz «natural» elegida para el narrador (hay cinco de mujer y cinco de hombre; con más personajes se repiten). Con una voz «básica», o con la casilla **Una voz distinta para cada personaje que habla** apagada (en **Configuración → Voz, música y sonidos**), el narrador lee todo, nombres incluidos. La primera vez que habla un personaje la app todavía puede adivinar su voz; desde la respuesta siguiente usa la que dijo el DM.
 - En **Configuración → Voz, música y sonidos** elegís la voz y la velocidad, la probás o la apagás.
 
 Solo se leen las respuestas nuevas, nunca las de antes al abrir la campaña.
@@ -424,9 +429,9 @@ Está ordenada por secciones; se ve una a la vez.
 | Sección | Qué tiene |
 |---|---|
 | Apariencia | La letra de la hoja y la del chat, y **el tamaño del chat** (14 a 28 puntos). La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
-| Voz, música y sonidos | La voz del DM (voz, velocidad, probar, apagar); la música de la escena (encender, volumen, bajarla mientras habla el DM); los efectos de sonido (encender, volumen); los avisos en la barra de tareas. |
+| Voz, música y sonidos | La voz del DM (voz, velocidad, probar, apagar) y **una voz distinta para cada personaje que habla** (prendida); la música de la escena (encender, volumen, bajarla mientras habla el DM); los efectos de sonido (encender, volumen); los avisos en la barra de tareas. |
 | Imágenes | Placa de video, **Probar las imágenes**, dibujar solas. |
-| Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key (aplican a las campañas nuevas), y **mostrar la respuesta del DM mientras la escribe** (aplica a todas). |
+| Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key (aplican a las campañas nuevas), **mostrar la respuesta del DM mientras la escribe** y **sugerir acciones al final de cada respuesta** (apagada; es la misma casilla **💡 Sugerencias** del chat), que aplican a todas. |
 | Reglas | Tus manuales de 5.5e: **Importar PDF…** y **Quitar**. |
 | Jugar online | Dirección del servidor de salas y **Publicar el servidor desde la app**. |
 

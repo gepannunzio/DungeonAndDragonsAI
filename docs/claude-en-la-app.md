@@ -93,11 +93,12 @@ En orden:
 3. `dm-images.md`: cuándo y cómo pedir una imagen (bloque `image`), retratos del grupo, como mucho una imagen por respuesta, apta para todo público.
 4. `dm-ambience.md`: los climas de la música (bloque `ambience`).
 5. `dm-handouts.md`: cosas escritas para un personaje o para todos (bloque `handout`).
-6. `dm-notebook.md`: cómo mantener el cuaderno de la campaña (bloque `notebook`).
-7. `dm-craft.md`: consejos propios de la app para dirigir (ritmo, encuentros, terror).
-8. `dm-rules.md`: cuándo citar las reglas aplicadas (bloque `rules`).
-9. **Nota de referencia** (`Dm/DmReference.cs`): la carpeta del cuaderno y el catálogo de la biblioteca.
-10. `dm-guardrails.md`: **siempre al final**, para que pese más. Ver [9](#9-barreras-el-dm-solo-juega).
+6. `dm-story.md`: el **diario del grupo** (bloque `journal`: personas, lugares y misiones que los personajes conocen, nunca secretos), las **voces** (un párrafo de un personaje empieza con su nombre en negrita y dos puntos, y la primera vez que habla el bloque `voices` dice si es voz de mujer o de hombre) y las **sugerencias de acciones** (bloque `choices`, dos a cuatro ideas cortas, solo cuando la nota de la app dice "suggestions: on").
+7. `dm-notebook.md`: cómo mantener el cuaderno de la campaña (bloque `notebook`).
+8. `dm-craft.md`: consejos propios de la app para dirigir (ritmo, encuentros, terror).
+9. `dm-rules.md`: cuándo citar las reglas aplicadas (bloque `rules`).
+10. **Nota de referencia** (`Dm/DmReference.cs`): la carpeta del cuaderno y el catálogo de la biblioteca.
+11. `dm-guardrails.md`: **siempre al final**, para que pese más. Ver [9](#9-barreras-el-dm-solo-juega).
 
 ### 4.3 Lo que la app le agrega a cada mensaje
 
@@ -107,6 +108,7 @@ Cada mensaje del jugador lleva, además del texto, un bloque de **nota de la app
 - **La mesa abierta** (`LobbyHost.TableNote`): quién juega a quién, qué personajes no juega nadie (los lleva el DM) y que actúe solo con las palabras y tiradas de cada jugador.
 - **Un personaje nuevo de la sala** (`SystemPromptBuilder.DescribeCharacter`): su hoja, hasta que un turno sale bien.
 - **Una subida de nivel hecha en la app** (`ChatViewModel.LevelUps.cs`): "X leveled up in the app to level N (lo que cambió)", que aplique lo que la app le dejó (una dote, una subclase fuera del SRD) y la hoja nueva entera (`DescribeCharacter`), hasta que un turno sale bien. Las líneas de las hojas dicen además el nivel de cada uno (`level N`).
+- **Las sugerencias prendidas** (`ChoicesBlock.AppNote`): "suggestions: on", solo si el jugador tildó 💡 Sugerencias y no hay mesa abierta. Sin esa línea el DM no escribe el bloque `choices`.
 
 Las líneas de los jugadores llegan como texto plano: tiradas (`🎲 Sigilo: d20+3 = 15 (12+3)`), movimientos del tablero (`🗺 Bram: B3 → E5 (15 pies)`) y, en mesa, "[Mesa: ...]" seguido de "Lira (Ana): ..." (`LobbyHost.TakeBatch`).
 
@@ -175,6 +177,9 @@ El DM no toca la interfaz directamente: al final de su respuesta escribe bloques
 | `handout` | Algo escrito para un personaje (`to`) o para todos: `title` y `text`. | `dm-handouts.md` | `Characters/HandoutBlock.cs` |
 | `notebook` | Secciones del cuaderno que reemplaza (estado, arco, mundo, PNJs) y una entrada de `session` que agrega; `preferences` es de los jugadores y se ignora. Solo en respuestas en vivo. | `dm-notebook.md` | `Notebook/CampaignNotebook.cs` |
 | `rules` | Las reglas que aplicó: `rule`, `why`, `source`, `page`. Se ven con el 📖 debajo de la respuesta. | `dm-rules.md` | `Rules/RulesBlock.cs` |
+| `journal` | Entradas del diario del grupo: `people`, `places` y `quests` (hasta 20 de cada una), con `name` (80 caracteres), `note` (600) y, en las misiones, `status` (`open`, `done`, `failed`). Cada nombre reemplaza al anterior del mismo tipo; una nota vacía conserva la que había. Se arma de nuevo repasando la conversación y llega a los jugadores que se unieron (`LobbyView.Journal`). | `dm-story.md` | `Story/Journal.cs` |
+| `voices` | Si cada personaje que habla tiene voz de mujer (`female`) o de hombre (`male`). Con eso y el orden en que hablan, `VoiceCast` le da a cada uno una de las diez voces Supertonic, nunca la del narrador (`LobbyView.Voices` para los que se unieron). | `dm-story.md` | `Speech/VoiceCast.cs` |
+| `choices` | De dos a cuatro acciones sugeridas (90 caracteres como mucho cada una, sin repetir, y cada una pasa por `PlayerInputGuard`, porque se escribe en el cuadro del jugador). Solo se muestran las de la última respuesta, con las sugerencias prendidas y sin mesa abierta. | `dm-story.md` | `Story/ChoicesBlock.cs` |
 
 Las respuestas que se vuelven a leer al abrir una campaña nunca dibujan imágenes ni se leen en voz alta; solo se reproduce la última música.
 

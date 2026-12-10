@@ -54,6 +54,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         _chatFont = UiFonts.ById(settings.ChatFont);
         _chatFontSize = Appearance.ClampChatFontSize(settings.ChatFontSize);
         _liveNarration = settings.LiveNarration;
+        _npcVoices = settings.NpcVoices;
+        _suggestActions = settings.SuggestActions;
         _duckMusicForVoice = settings.DuckMusicForVoice;
         _soundEffectsEnabled = settings.SoundEffectsEnabled;
         _soundEffectsVolume = Math.Clamp(settings.SoundEffectsVolume, 0, 1);
@@ -280,6 +282,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _liveNarration;
 
+    /// <summary>The characters who speak get natural voices of their own.</summary>
+    [ObservableProperty]
+    private bool _npcVoices;
+
+    /// <summary>The DM ends each reply with a few ideas of what to do (playing alone).</summary>
+    [ObservableProperty]
+    private bool _suggestActions;
+
     /// <summary>The music plays softer while the DM speaks.</summary>
     [ObservableProperty]
     private bool _duckMusicForVoice;
@@ -391,6 +401,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             ImageBackend = StableDiffusion.BackendId(ImageBackend.Value),
             ChatFontSize = Appearance.ClampChatFontSize(ChatFontSize),
             LiveNarration = LiveNarration,
+            NpcVoices = NpcVoices,
+            SuggestActions = SuggestActions,
             DuckMusicForVoice = DuckMusicForVoice,
             SoundEffectsEnabled = SoundEffectsEnabled,
             SoundEffectsVolume = Math.Clamp(SoundEffectsVolume, 0, 1),

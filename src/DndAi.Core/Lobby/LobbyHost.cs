@@ -651,7 +651,8 @@ public sealed partial class LobbyHost
                 human ? _settings!.Edition : null,
                 human ? WhisperTargets(participant) : null,
                 isDm ? _dmView : null,
-                CreationViewFor(participant));
+                CreationViewFor(participant),
+                _snapshot.Journal, _snapshot.Voices);
         }
     }
 

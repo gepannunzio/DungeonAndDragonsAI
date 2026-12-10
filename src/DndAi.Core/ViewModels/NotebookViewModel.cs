@@ -223,6 +223,7 @@ public static partial class DmSkills
             pages.Add(Skill("Imágenes", DmGuardrails.ImageRules, EveryTurn));
             pages.Add(Skill("Música", DmGuardrails.AmbienceRules, EveryTurn));
             pages.Add(Skill("Notas escritas", DmGuardrails.HandoutRules, EveryTurn));
+            pages.Add(Skill("Diario, voces y sugerencias", DmGuardrails.StoryRules, EveryTurn));
             pages.Add(Skill("Cuaderno", DmGuardrails.NotebookRules, EveryTurn));
         }
         pages.Add(Skill("Cómo dirigir la campaña", DmGuardrails.Craft, EveryTurn));

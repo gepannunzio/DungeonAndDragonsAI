@@ -85,6 +85,13 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .paper .levelup { display: block; margin: 0 0 12px; border: 1.5px solid var(--blue); background: rgba(255,255,255,.4); color: var(--blue); border-radius: 6px; padding: 6px 12px; font-weight: 600; }
 .paper .levelup:hover { background: rgba(255,255,255,.65); }
 .paper .lab { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #6b5a44; }
+#journal h4 { font-family: var(--serif); font-size: 15px; margin: 12px 0 4px; color: var(--blue); }
+#journal .item { border-bottom: 1px solid rgba(138,118,86,.35); padding: 6px 0 8px; }
+#journal .item b { font-family: var(--serif); }
+#journal .quest { float: right; font-size: 11px; font-weight: 600; border: 1px solid #a87b22; color: #a87b22; border-radius: 3px; padding: 0 6px; }
+#journal .quest.done { border-color: #3e6b5c; color: #3e6b5c; }
+#journal .quest.failed { border-color: #8e2a1b; color: #8e2a1b; }
+#journal .note { white-space: pre-wrap; margin-top: 2px; }
 .boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .box { border: 1.5px solid #8a7656; border-radius: 6px; text-align: center; padding: 6px 4px; background: rgba(255,255,255,.25); }
 .box .v { font-family: var(--serif); font-size: 22px; color: var(--blue); }
@@ -228,6 +235,7 @@ h3.lab { margin: 14px 0 4px; }
       <div id="sheetBack" class="hidden">
         <div class="paper">
           <div id="story"></div>
+          <div id="journal"></div>
           <h3 class="lab">Notas de la campaña</h3>
           <div id="noteBar"><select id="noteList" aria-label="Tus notas"></select><button id="noteNew">+ Nueva</button><button id="noteDel">Borrar</button></div>
           <input id="noteTitle" maxlength="80" placeholder="Título de la nota" aria-label="Título de la nota">
@@ -396,6 +404,34 @@ h3.lab { margin: 14px 0 4px; }
     dmBusy = v.dmBusy;
     renderBoard(v.board || null);
     renderAmbience(v.ambience || null);
+    renderJournal(v.journal || []);
+  }
+
+  // The party's journal the DM keeps (quests, people and places the characters know), on the back of the sheet under the story.
+  var lastJournal = null;
+  function renderJournal(list) {
+    var key = JSON.stringify(list);
+    if (key === lastJournal) return;
+    lastJournal = key;
+    var box = $("journal");
+    box.textContent = "";
+    if (!list.length) return;
+    box.appendChild(el("h3", "lab", "Diario del grupo"));
+    var statusText = { Open: "Abierta", Done: "Cumplida", Failed: "Fallida" };
+    [["Quest", "Misiones"], ["Person", "Personas"], ["Place", "Lugares"]].forEach(function (kind) {
+      var items = list.filter(function (e) { return e.kind === kind[0]; });
+      if (kind[0] === "Quest")
+        items = items.filter(function (e) { return e.status === "Open"; }).concat(items.filter(function (e) { return e.status !== "Open"; }));
+      if (!items.length) return;
+      box.appendChild(el("h4", null, kind[1]));
+      items.forEach(function (e) {
+        var item = el("div", "item");
+        if (kind[0] === "Quest") item.appendChild(el("span", "quest " + String(e.status || "Open").toLowerCase(), statusText[e.status] || "Abierta"));
+        item.appendChild(el("b", null, e.name));
+        if (e.note) item.appendChild(el("div", "note", e.note));
+        box.appendChild(item);
+      });
+    });
   }
 
   // ---- The scene's mood, with a YouTube search for music to play alongside ----
