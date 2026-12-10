@@ -37,6 +37,34 @@
     </Grid.ColumnDefinitions>
     <DockPanel Margin="36,22,36,20">
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,16">
+            <Grid>
+            <!-- The scene: the last picture the DM drew, behind the title, fading into the page (click: see it big) -->
+            <Border Margin="-36,-22,-36,-14" ClipToBounds="True" Cursor="Hand" Background="Transparent"
+                    DataContext="{Binding Scene}" MouseLeftButtonUp="OnPictureClick"
+                    Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                <Border.ToolTip>
+                    <TextBlock>
+                        <Run Text="{Binding Caption, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · clic para verla en grande" />
+                    </TextBlock>
+                </Border.ToolTip>
+                <Border.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#00000000" Offset="0.18" />
+                        <GradientStop Color="#99000000" Offset="0.55" />
+                        <GradientStop Color="#FF000000" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.OpacityMask>
+                <Border>
+                    <Border.OpacityMask>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#FF000000" Offset="0.35" />
+                            <GradientStop Color="#00000000" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.OpacityMask>
+                    <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="UniformToFill" VerticalAlignment="Center"
+                           Opacity="0.5" />
+                </Border>
+            </Border>
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="{Binding Lobby.ButtonText}" Command="{Binding Lobby.TogglePanelCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa" />
@@ -50,6 +78,7 @@
                            VerticalAlignment="Bottom" Margin="16,0,0,4" />
                 <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
             </DockPanel>
+            </Grid>
         </Border>
 
         <!-- Lobby: the address and code for the other players, and who is at the table -->
@@ -291,7 +320,7 @@
             <ItemsControl x:Name="Transcript" ItemsSource="{Binding Transcript.Items}" app:ChatScrolling.Focus="{Binding Search.Focused}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border x:Name="Bubble" Margin="0,0,0,18" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
+                        <Border x:Name="Bubble" app:Motion.FadeIn="{Binding Appear}" Margin="0,0,0,18" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0" CornerRadius="{DynamicResource CardRadius}">
                             <StackPanel>
                                 <TextBlock x:Name="Author" Text="{Binding AuthorLabel, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
@@ -342,6 +371,13 @@
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding Author}" Value="DungeonMaster" />
+                                    <Condition Binding="{Binding HasSpeaker}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Body" Property="app:ChatMarkupView.Illuminate" Value="True" />
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Author}" Value="DungeonMaster" />
                                     <Condition Binding="{Binding DataContext.Narrator.IsAvailable, ElementName=Root}" Value="True" />
                                     <Condition Binding="{Binding HasText}" Value="True" />
                                 </MultiDataTrigger.Conditions>
@@ -371,7 +407,7 @@
             <!-- The DM's reply while it is being written, up to its last finished sentence -->
             <StackPanel Margin="0,0,0,18" MaxWidth="820" HorizontalAlignment="Left"
                         Visibility="{Binding HasLiveText, Converter={StaticResource BoolToVisibility}}">
-                <RichTextBox app:ChatMarkupView.Text="{Binding LiveText, Mode=OneWay}" IsReadOnly="True" IsDocumentEnabled="False"
+                <RichTextBox app:ChatMarkupView.Text="{Binding LiveText, Mode=OneWay}" app:ChatMarkupView.Illuminate="True" IsReadOnly="True" IsDocumentEnabled="False"
                              Background="Transparent" BorderThickness="0" Padding="0" Focusable="False"
                              FontSize="{DynamicResource ChatFontSize}" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}">
                     <app:ChatMarkupView.Highlight>

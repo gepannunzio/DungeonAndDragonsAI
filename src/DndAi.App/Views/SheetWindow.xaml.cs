@@ -10,5 +10,7 @@ public partial class SheetWindow : Window
         Title = title;
         Panel.ContentTemplate = template;
         Panel.Content = viewModel;
+        // The sheet slides in like a page put on the desk.
+        Loaded += (_, _) => Motion.SlideIn(Panel);
     }
 }

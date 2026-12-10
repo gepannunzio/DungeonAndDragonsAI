@@ -13,6 +13,9 @@ public sealed partial class ChatViewModel
 {
     private int _liveVersion;
 
+    /// <summary>The reply of this turn was on screen while it was written, so its entry takes its place without a fade.</summary>
+    private bool _liveShown;
+
     /// <summary>The reply being written, up to its last finished sentence; null while nothing is coming in.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLiveText))]
@@ -31,6 +34,7 @@ public sealed partial class ChatViewModel
     {
         _liveVersion++;
         LiveText = null;
+        _liveShown = false;
         if (!_settings().LiveNarration)
             return null;
         Narrator.BeginLive();
@@ -55,6 +59,7 @@ public sealed partial class ChatViewModel
         }
         var visible = LiveNarration.Visible(raw);
         LiveText = visible.Length > 0 ? visible : null;
+        _liveShown |= LiveText is not null;
         if (LiveText is not null && Status == Thinking)
             Status = Telling;
         Narrator.LiveParagraphs(LiveNarration.FinishedParagraphs(raw));

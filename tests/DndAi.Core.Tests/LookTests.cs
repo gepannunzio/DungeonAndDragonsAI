@@ -1,3 +1,4 @@
+using DndAi.Core.Conversation;
 using DndAi.Core.Look;
 using DndAi.Core.Settings;
 using DndAi.Core.ViewModels;
@@ -73,5 +74,64 @@ public class LookTests
         new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add) { VisualEffects = false }.SaveCommand.Execute(null);
         Assert.False(store.Load().VisualEffects);
         Assert.False(Appearance.From(store.Load()).Effects);
+    }
+
+    private const string Long = "La puerta de la taberna se abre con un crujido y el viento trae olor a lluvia, a barro y a algo más viejo que nadie nombra.";
+
+    [Fact]
+    public void A_reply_that_opens_with_narration_gets_a_drop_cap_and_keeps_its_text()
+    {
+        var paragraphs = ChatMarkup.Parse(Long + "\n\n¿Qué hacés?");
+        Assert.Equal("L", Illumination.Initial(paragraphs));
+        var rest = Illumination.WithoutInitial(paragraphs);
+        Assert.Equal("a puerta de la taberna", rest[0].Spans[0].Text[..22]);
+        Assert.Equal(paragraphs[1], rest[1]);
+        Assert.Equal(paragraphs.Count, rest.Count);
+
+        // Short replies, headings, lists, names that speak, punctuation first and code keep their first letter.
+        Assert.Null(Illumination.Initial(ChatMarkup.Parse("Lira asiente.")));
+        Assert.Null(Illumination.Initial(ChatMarkup.Parse("# " + Long)));
+        Assert.Null(Illumination.Initial(ChatMarkup.Parse("- " + Long)));
+        Assert.Null(Illumination.Initial(ChatMarkup.Parse("**Mara:** " + Long)));
+        Assert.Null(Illumination.Initial(ChatMarkup.Parse("¡" + Long)));
+        Assert.Null(Illumination.Initial(ChatMarkup.Parse("«" + Long)));
+        Assert.Null(Illumination.Initial(ChatMarkup.Parse("`x` " + Long)));
+        Assert.Null(Illumination.Initial([]));
+        var shortReply = ChatMarkup.Parse("Lira asiente.");
+        Assert.Same(shortReply, Illumination.WithoutInitial(shortReply));
+
+        // An italic opening and an accented letter are fine; "A" alone keeps the next word.
+        Assert.Equal("É", Illumination.Initial(ChatMarkup.Parse("*É" + Long[1..] + "*")));
+        var a = Illumination.WithoutInitial(ChatMarkup.Parse("A " + Long));
+        Assert.StartsWith(" La puerta", a[0].Spans[0].Text);
+    }
+
+    [Fact]
+    public void Names_that_speak_are_found_at_the_start_of_each_line()
+    {
+        var paragraph = ChatMarkup.Parse("**Mara:** ¿Quién anda ahí?\n**El guardia**: Nadie.\nY **Bram:** no contesta.")[0];
+        var speakers = paragraph.Spans.Select((s, i) => (s.Text, Illumination.IsSpeaker(paragraph, i))).Where(t => t.Item2).Select(t => t.Text);
+        Assert.Equal(["Mara:", "El guardia"], speakers);
+
+        // Bold words that are not a name with a colon stay as they are.
+        var plain = ChatMarkup.Parse("**¡Cuidado!** Una flecha.")[0];
+        Assert.DoesNotContain(plain.Spans.Select((_, i) => Illumination.IsSpeaker(plain, i)), x => x);
+        Assert.False(Illumination.IsSpeaker(plain, 9));
+    }
+
+    [Theory]
+    [InlineData("---", true)]
+    [InlineData("***", true)]
+    [InlineData("* * *", true)]
+    [InlineData("⁂", true)]
+    [InlineData("___", true)]
+    [InlineData("--", false)]
+    [InlineData("--- y sigue", false)]
+    [InlineData("La escena cambia.", false)]
+    public void Scene_breaks_become_a_fleuron(string line, bool isBreak)
+    {
+        var paragraphs = ChatMarkup.Parse("Antes.\n\n" + line + "\n\nDespués.");
+        Assert.Equal(isBreak, Illumination.IsSceneBreak(paragraphs[1]));
+        Assert.False(Illumination.IsSceneBreak(paragraphs[0]));
     }
 }

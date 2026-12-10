@@ -246,6 +246,45 @@ public sealed class ImageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_last_drawn_scene_heads_the_chat_and_new_entries_fade_in()
+    {
+        var campaign = TestData.NewCampaign();
+        var ruin = new ImageRequest(ImageKind.Scene, "An old ruin", "La ruina");
+        var face = new ImageRequest(ImageKind.Portrait, "A face", "Mara") { Name = "Mara" };
+        var forest = new ImageRequest(ImageKind.Scene, "A dark forest", "El bosque");
+        var cave = new ImageRequest(ImageKind.Scene, "A cave", "La cueva");
+        foreach (var text in new[] { "Una ruina.\n" + Block(ruin), Block(face), Block(forest), Block(cave) })
+            campaign.Transcript.Add(new StoredMessage { Role = MessageRole.Assistant, Blocks = [StoredBlock.FromText(text)] });
+        var folder = Path.Combine(_root, "scenes");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, ruin.Key + ".png"), "PNG");
+        File.WriteAllText(Path.Combine(folder, face.Key + ".png"), "PNG");
+        var dm = new ReplyDm("Llegan al río.\n```image\n{\"title\":\"El río\",\"prompt\":\"A river\"}\n```");
+        var generator = new FakeGenerator();
+        var chat = new ChatViewModel(campaign, new FakeDmFactory(() => dm), images: new ImageStudio(generator, () => new AppSettings(), folder));
+
+        // The last scene that is drawn; a portrait never heads the chat. Nothing replayed fades in.
+        Assert.Equal("La ruina", chat.Scene!.Caption);
+        Assert.All(chat.Entries, e => Assert.False(e.Appear));
+
+        // The cave is drawn first and stays on top when the older forest is drawn after it.
+        await chat.Entries[3].Image!.GenerateCommand.ExecuteAsync(null);
+        Assert.Equal("La cueva", chat.Scene!.Caption);
+        await chat.Entries[2].Image!.GenerateCommand.ExecuteAsync(null);
+        Assert.Equal("La cueva", chat.Scene!.Caption);
+
+        // A new reply's scene takes over once it is drawn (pictures are off, so the player draws it), and both lines fade in.
+        chat.Input = "Seguimos";
+        await chat.SendCommand.ExecuteAsync(null);
+        Assert.Equal("La cueva", chat.Scene!.Caption);
+        Assert.True(chat.Entries[^2].Appear);
+        Assert.True(chat.Entries[^1].Appear);
+        await chat.Entries[^1].Image!.GenerateCommand.ExecuteAsync(null);
+        Assert.Equal("El río", chat.Scene!.Caption);
+        Assert.True(chat.HasScene);
+    }
+
+    [Fact]
     public async Task Party_portraits_go_on_the_sheet_and_into_the_scenes_they_appear_in()
     {
         var bram = new Characters.Character { Name = "Bram Hierro", Race = "human", Class = "fighter" };

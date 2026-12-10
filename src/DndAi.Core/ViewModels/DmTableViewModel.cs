@@ -1071,7 +1071,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         foreach (var channel in Channels.Where(c => c.Shows(message)))
         {
             if (channel == SelectedChannel)
-                Entries.Add(ToEntry(message));
+                Entries.Add(ToEntry(message) with { Appear = true });
             else
                 channel.Unread++;
         }

@@ -217,7 +217,7 @@
             <ItemsControl ItemsSource="{Binding Transcript.Items}" app:ChatScrolling.Focus="{Binding Search.Focused}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border x:Name="Bubble" Margin="0,0,0,18" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
+                        <Border x:Name="Bubble" app:Motion.FadeIn="{Binding Appear}" Margin="0,0,0,18" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0" CornerRadius="{DynamicResource CardRadius}">
                             <StackPanel>
                                 <StackPanel x:Name="Author" Orientation="Horizontal" Margin="0,0,0,4" Visibility="Collapsed">
@@ -254,6 +254,13 @@
                             </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Author}" Value="DungeonMaster" />
+                                    <Condition Binding="{Binding HasSpeaker}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Body" Property="app:ChatMarkupView.Illuminate" Value="True" />
+                            </MultiDataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding Author}" Value="DungeonMaster" />

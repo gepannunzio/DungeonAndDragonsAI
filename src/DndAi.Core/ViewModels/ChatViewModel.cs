@@ -34,6 +34,12 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
 
     public bool HasRules => Rules.Count > 0;
 
+    /// <summary>
+    /// A new entry that fades in when it shows up (with the visual effects on). Replayed entries don't, and neither does a
+    /// reply that was already on screen while the DM wrote it.
+    /// </summary>
+    public bool Appear { get; init; }
+
     /// <summary>Who wrote it, at a table a person runs ("DM", "Lira (Ana)"); null shows the usual label.</summary>
     public string? Speaker { get; init; }
 
@@ -492,11 +498,13 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
                 && Images.OwnPortraitOf(sheet.Character.Name) is null)
                 sheet.Portrait = portrait;
         }
+        foreach (var image in images)
+            WatchScene(image);
         if (narration.Length > 0 || images.Count > 0)
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules });
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules, Appear = live && !_liveShown });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
         foreach (var extra in images.Skip(1))
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra, Appear = live });
         foreach (var handout in handouts)
             GiveHandout(handout);
         if (live && handouts.Count > 0)
@@ -791,12 +799,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             CanRetry = true;
             _pendingInput = echo ?? retryText;
             if (echo is not null)
-                Entries.Add(new ChatEntry(ChatAuthor.Player, echo));
+                Entries.Add(new ChatEntry(ChatAuthor.Player, echo) { Appear = true });
             return;
         }
 
         if (echo is not null)
-            Entries.Add(new ChatEntry(ChatAuthor.Player, echo));
+            Entries.Add(new ChatEntry(ChatAuthor.Player, echo) { Appear = true });
         IsBusy = true;
         CanRetry = false;
         var succeeded = false;

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:DndAi.Core.ViewModels;assembly=DndAi.Core"
         xmlns:views="clr-namespace:DndAi.App.Views"
+        xmlns:app="clr-namespace:DndAi.App"
         Title="D&amp;D con Claude" Width="1360" Height="860" MinWidth="1000" MinHeight="600"
         Background="{DynamicResource WindowBackground}" FontFamily="{DynamicResource UiFont}"
         Foreground="{DynamicResource TextBrush}"
@@ -222,7 +223,7 @@
                            FontFamily="{DynamicResource NarrationFont}" FontSize="19"
                            Text="Creá una campaña nueva o abrí una guardada. Claude será tu Dungeon Master. Si un amigo te invitó, tocá &quot;Unirse a una partida&quot;." />
             </StackPanel>
-            <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+            <ContentControl Content="{Binding CurrentPage}" Focusable="False" app:Motion.FadeOnChange="True" />
         </Grid>
 
         <!-- Candlelight: the corners a little darker, over everything (off with the visual effects) -->

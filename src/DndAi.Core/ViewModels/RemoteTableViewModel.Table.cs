@@ -123,7 +123,8 @@ public sealed partial class RemoteTableViewModel
             _lines.Clear();
             speak = false;
         }
-        var added = entries.Skip(_lines.Count).Select(e => (e, ToEntry(e))).ToList();
+        // Lines that arrive while playing fade in; the first view and a fresh start just show.
+        var added = entries.Skip(_lines.Count).Select(e => (e, ToEntry(e) with { Appear = speak })).ToList();
         _lines.AddRange(added);
         // The characters who speak, in the order they first do, so each keeps a voice of their own.
         foreach (var (_, entry) in added.Where(a => a.Item2.Author == ChatAuthor.DungeonMaster))
