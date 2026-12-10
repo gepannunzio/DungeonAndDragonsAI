@@ -39,9 +39,11 @@
                     <!-- At a table a person runs: the sheet is changed right on it -->
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" DataContext="{Binding SheetEditor}"
                                 Visibility="{Binding HasCharacter, Converter={StaticResource BoolToVisibility}}">
-                        <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
+                        <Button Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
-                                ToolTip="Cambiás cualquier campo de tu hoja; el DM lo aprueba antes de que cambie" />
+                                ToolTip="Cambiás cualquier campo de tu hoja; el DM lo aprueba antes de que cambie">
+                            <app:IconLabel Icon="{StaticResource IconEdit}" Content="Editar la hoja" />
+                        </Button>
                         <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                         <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
@@ -78,13 +80,19 @@
                 <!-- At a table a person runs: the board and Claude's help open over the chat, as in the DM's app -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom"
                             Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}">
-                    <Button Content="🗺 Tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" Command="{Binding ToggleBoardCommand}"
-                            Visibility="{Binding HasBoard, Converter={StaticResource BoolToVisibility}}" ToolTip="El tablero que mostró el DM, en grande" />
-                    <Button Content="🤖 Claude" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" Command="{Binding ToggleClaudeCommand}"
-                            ToolTip="Preguntale reglas o cómo jugaría tu personaje; la respuesta la ves solo vos" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" Command="{Binding ToggleBoardCommand}"
+                            Visibility="{Binding HasBoard, Converter={StaticResource BoolToVisibility}}" ToolTip="El tablero que mostró el DM, en grande">
+                        <app:IconLabel Icon="{StaticResource IconMap}" Content="Tablero" />
+                    </Button>
+                    <Button Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" Command="{Binding ToggleClaudeCommand}"
+                            ToolTip="Preguntale reglas o cómo jugaría tu personaje; la respuesta la ves solo vos">
+                        <app:IconLabel Icon="{StaticResource IconOracle}" Content="Claude" />
+                    </Button>
                 </StackPanel>
-                <Button DockPanel.Dock="Right" Content="🔍" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="10,0,0,0" VerticalAlignment="Bottom"
-                        Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el chat (Ctrl+F)" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="10,0,0,0" VerticalAlignment="Bottom"
+                        Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el chat (Ctrl+F)">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" />
+                </Button>
                 <!-- At a table Claude runs: the party's journal the DM keeps -->
                 <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                         VerticalAlignment="Bottom" Command="{Binding Journal.OpenCommand}" ToolTip="Las personas, los lugares y las misiones que el grupo conoce"
@@ -147,9 +155,11 @@
             </DockPanel>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
-            <Button DockPanel.Dock="Right" Content="📎" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,0" MinHeight="52"
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,0" MinHeight="52"
                     VerticalAlignment="Bottom" Click="OnAttachImage" ToolTip="Mandar una imagen de tu PC (PNG o JPG) con el próximo mensaje"
-                    Visibility="{Binding CanAttachImage, Converter={StaticResource BoolToVisibility}}" />
+                    Visibility="{Binding CanAttachImage, Converter={StaticResource BoolToVisibility}}">
+                <Path Style="{StaticResource Icon}" Data="{StaticResource IconAttach}" />
+            </Button>
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
                      AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="160" MaxLength="1000"
                      VerticalScrollBarVisibility="Auto" PreviewKeyDown="OnInputKeyDown"
@@ -248,9 +258,11 @@
                                     <TextBlock Text="{Binding Status}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
                                                Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                                 </StackPanel>
-                                <Button x:Name="Listen" Content="🔊 Escuchar" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                <Button x:Name="Listen" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
                                         Padding="8,2" FontSize="12" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="Que el DM lo lea en voz alta"
-                                        Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                        Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}">
+                                    <app:IconLabel Icon="{StaticResource IconListen}" Content="Escuchar" />
+                                </Button>
                             </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
@@ -339,13 +351,17 @@
                                      RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
                                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <!-- At a table a person runs, the player changes their own sheet right on it; the DM approves each change -->
-                <Button Content="✏ Editar mi hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
+                <Button Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
                         Command="{Binding EditSheetCommand}" Visibility="{Binding SheetEditor.HasCharacter, Converter={StaticResource BoolToVisibility}}"
-                        ToolTip="Abre tu hoja entera para cambiar cualquier campo; el DM lo aprueba antes de que cambie" />
+                        ToolTip="Abre tu hoja entera para cambiar cualquier campo; el DM lo aprueba antes de que cambie">
+                    <app:IconLabel Icon="{StaticResource IconEdit}" Content="Editar mi hoja" />
+                </Button>
                 <!-- Level ups: the DM approves them at a table a person runs; the host's app applies them at one Claude runs, when they are due -->
                 <StackPanel Margin="18,0,18,16" Visibility="{Binding ShowsLevelUp, Converter={StaticResource BoolToVisibility}}">
-                    <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left"
-                            Command="{Binding OpenLevelUpCommand}" ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left"
+                            Command="{Binding OpenLevelUpCommand}" ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros">
+                        <app:IconLabel Icon="{StaticResource IconLevelUp}" Content="Subir de nivel" />
+                    </Button>
                     <TextBlock Text="{Binding LevelUpHint}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                     <TextBlock Text="{Binding LevelUpStatus}" Foreground="{DynamicResource NoticeBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
                                Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />

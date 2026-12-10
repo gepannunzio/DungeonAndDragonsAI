@@ -66,14 +66,22 @@
                 </Border>
             </Border>
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="{Binding Lobby.ButtonText}" Command="{Binding Lobby.TogglePanelCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa" />
-                <Button DockPanel.Dock="Right" Content="Cuaderno" Command="{Binding OpenNotebookCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El estado, el plan, el mundo, los PNJs y las sesiones de la campaña, y las skills del DM" />
-                <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Command="{Binding Journal.OpenCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce" />
-                <Button DockPanel.Dock="Right" Content="🔍" Command="{Binding Search.OpenCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Buscar en el chat (Ctrl+F)" />
+                <Button DockPanel.Dock="Right" Command="{Binding Lobby.TogglePanelCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa">
+                    <app:IconLabel Icon="{StaticResource IconPlayers}" Content="{Binding Lobby.ButtonText}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding OpenNotebookCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El estado, el plan, el mundo, los PNJs y las sesiones de la campaña, y las skills del DM">
+                    <app:IconLabel Icon="{StaticResource IconNotebook}" Content="Cuaderno" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Journal.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce">
+                    <app:IconLabel Icon="{StaticResource IconJournal}" Content="{Binding Journal.ButtonText}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Search.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Buscar en el chat (Ctrl+F)">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" />
+                </Button>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
                            VerticalAlignment="Bottom" Margin="16,0,0,4" />
                 <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
@@ -210,8 +218,10 @@
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource ChipButton}" Command="{Binding CloseRecapCommand}" ToolTip="Cerrar" />
-                    <Button DockPanel.Dock="Right" Content="🔊 Escuchar" Style="{StaticResource ChipButton}" Margin="0,0,8,4" Command="{Binding ListenRecapCommand}"
-                            ToolTip="Que la voz del DM lo lea" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Margin="0,0,8,4" Command="{Binding ListenRecapCommand}"
+                            ToolTip="Que la voz del DM lo lea">
+                        <app:IconLabel Icon="{StaticResource IconListen}" Content="Escuchar" />
+                    </Button>
                     <TextBlock Text="{Binding RecapTitle}" Style="{StaticResource DisplayText}" FontSize="18" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </DockPanel>
                 <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
@@ -224,12 +234,16 @@
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" Content="🌙 Terminar sesión" Style="{StaticResource ChipButton}" Margin="14,0,0,0" VerticalAlignment="Center"
+                <Button DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Margin="14,0,0,0" VerticalAlignment="Center"
                         Command="{Binding EndSessionCommand}"
-                        ToolTip="Manda tu mensaje (o «Terminamos la sesión por hoy.») y el DM cierra la escena y anota la sesión; la próxima vez la ves en «Previamente en…»" />
-                <CheckBox DockPanel.Dock="Right" Content="💡 Sugerencias" IsChecked="{Binding SuggestActions}" FontSize="12" VerticalAlignment="Center"
+                        ToolTip="Manda tu mensaje (o «Terminamos la sesión por hoy.») y el DM cierra la escena y anota la sesión; la próxima vez la ves en «Previamente en…»">
+                    <app:IconLabel Icon="{StaticResource IconEndSession}" Content="Terminar sesión" />
+                </Button>
+                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding SuggestActions}" FontSize="12" VerticalAlignment="Center"
                           Visibility="{Binding CanSuggest, Converter={StaticResource BoolToVisibility}}"
-                          ToolTip="El DM termina cada respuesta con algunas ideas de qué hacer; tocás una y queda escrita acá abajo para que la cambies o la mandes" />
+                          ToolTip="El DM termina cada respuesta con algunas ideas de qué hacer; tocás una y queda escrita acá abajo para que la cambies o la mandes">
+                    <app:IconLabel Icon="{StaticResource IconIdea}" Content="Sugerencias" />
+                </CheckBox>
                 <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
             </DockPanel>
             <!-- The DM's suggested actions (when the player asked for them): a click writes one in the box, nothing is sent yet -->
@@ -289,9 +303,11 @@
                 <DataTemplate>
                     <Border Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,6">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="⬆ Subir de nivel" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="10,0,0,0"
+                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="10,0,0,0"
                                     Command="{Binding DataContext.OpenLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}"
-                                    ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros" />
+                                    ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros">
+                                <app:IconLabel Icon="{StaticResource IconLevelUp}" Content="Subir de nivel" />
+                            </Button>
                             <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
                                 <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" puede subir de nivel." />
                             </TextBlock>
@@ -351,9 +367,11 @@
                                                Cursor="Hand" ToolTip="Abrir en grande" MouseLeftButtonUp="OnPictureClick" />
                                     </Border>
                                     <DockPanel Margin="0,6,0,0">
-                                        <Button DockPanel.Dock="Right" Content="🖼 Dibujar" Style="{StaticResource ChipButton}" Margin="12,0,0,0"
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Margin="12,0,0,0"
                                                 Command="{Binding GenerateCommand}" ToolTip="Dibujar esta imagen con tu placa de video"
-                                                Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}" />
+                                                Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}">
+                                            <app:IconLabel Icon="{StaticResource IconDraw}" Content="Dibujar" />
+                                        </Button>
                                         <TextBlock Text="{Binding Caption}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Foreground="{DynamicResource AccentBrush}"
@@ -362,9 +380,11 @@
                                     <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,0" MaxWidth="780"
                                                Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                                 </StackPanel>
-                                <Button x:Name="Listen" Content="🔊 Escuchar" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                <Button x:Name="Listen" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
                                         Padding="8,2" FontSize="12" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="Que el DM lo lea en voz alta"
-                                        Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                        Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}">
+                                    <app:IconLabel Icon="{StaticResource IconListen}" Content="Escuchar" />
+                                </Button>
                             </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
@@ -463,10 +483,14 @@
             </DockPanel>
             <!-- Rests: a short one puts the hit die in the tray; both write the line in the message, and the DM applies them -->
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}">
-                <Button Content="☕ Descanso corto" Style="{StaticResource ChipButton}" Command="{Binding ShortRestCommand}"
-                        ToolTip="Escribe el descanso en tu mensaje y prepara un dado de golpe en la bandeja: tocá «Tirar» por cada uno que gastes" />
-                <Button Content="🛏 Descanso largo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
-                        ToolTip="Escribe el descanso en tu mensaje; el DM dice si pueden descansar ahí y te devuelve los PV y los dados de golpe" />
+                <Button Style="{StaticResource ChipButton}" Command="{Binding ShortRestCommand}"
+                        ToolTip="Escribe el descanso en tu mensaje y prepara un dado de golpe en la bandeja: tocá «Tirar» por cada uno que gastes">
+                    <app:IconLabel Icon="{StaticResource IconShortRest}" Content="Descanso corto" />
+                </Button>
+                <Button Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
+                        ToolTip="Escribe el descanso en tu mensaje; el DM dice si pueden descansar ahí y te devuelve los PV y los dados de golpe">
+                    <app:IconLabel Icon="{StaticResource IconLongRest}" Content="Descanso largo" />
+                </Button>
             </StackPanel>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">

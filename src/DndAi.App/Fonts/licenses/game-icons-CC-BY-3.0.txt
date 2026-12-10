@@ -1,0 +1,16 @@
+Icons from game-icons.net
+========================
+
+The icons of the app's buttons and ornaments (src/DndAi.App/Themes/Icons.xaml) are from https://game-icons.net,
+made by Lorc (https://lorcblog.blogspot.com) and Delapouite (https://delapouite.com), under the Creative Commons
+Attribution 3.0 Unported license (CC BY 3.0): https://creativecommons.org/licenses/by/3.0/
+
+Icons made by Lorc: magnifying-glass, scroll-unfurled, lightning-helix, doorway, gears, quill-ink, campfire, moon,
+light-bulb, open-book, tied-scroll, wax-seal, treasure-map, padlock, conversation, crystal-ball, drama-masks,
+crossed-swords, laurels, skull-crossed-bones, glass-heart, quill, trophy.
+
+Icons made by Delapouite: notebook, meeple-group, wireframe-globe, night-sleep, upgrade, speaker, paint-brush,
+dice-twenty-faces-twenty, paper-clip, all-seeing-eye, sparkles, portrait, wood-frame, large-paint-brush, photo-camera.
+
+Changes: the SVG paths were converted to WPF path geometry and their coordinates rounded to a tenth of a unit; they are
+drawn in the app's own colors.

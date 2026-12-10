@@ -95,12 +95,17 @@
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource DisplayText}" FontSize="17" Margin="4,0,0,18">
                 <Run Text="D&amp;D " /><Run Text="con Claude" Foreground="{DynamicResource AccentBrush}" />
             </TextBlock>
-            <Button DockPanel.Dock="Top" Content="+ Nueva campaña" Style="{StaticResource PrimaryButton}"
-                    Command="{Binding NewCampaignCommand}" Margin="0,0,0,8" />
-            <Button DockPanel.Dock="Top" Content="⚡ Partida rápida" Style="{StaticResource SecondaryButton}"
-                    Command="{Binding OpenQuickGameCommand}" Margin="0,0,0,8" ToolTip="Un one-shot ya armado: elegís un héroe y a jugar" />
-            <Button DockPanel.Dock="Top" Content="Unirse a una partida" Style="{StaticResource SecondaryButton}"
-                    Command="{Binding JoinGameCommand}" Margin="0,0,0,12" ToolTip="Jugar en la mesa de un amigo con la invitación que te pasó" />
+            <Button DockPanel.Dock="Top" Style="{StaticResource PrimaryButton}" Command="{Binding NewCampaignCommand}" Margin="0,0,0,8">
+                <app:IconLabel Icon="{StaticResource IconNew}" Content="Nueva campaña" />
+            </Button>
+            <Button DockPanel.Dock="Top" Style="{StaticResource SecondaryButton}"
+                    Command="{Binding OpenQuickGameCommand}" Margin="0,0,0,8" ToolTip="Un one-shot ya armado: elegís un héroe y a jugar">
+                <app:IconLabel Icon="{StaticResource IconQuick}" Content="Partida rápida" />
+            </Button>
+            <Button DockPanel.Dock="Top" Style="{StaticResource SecondaryButton}"
+                    Command="{Binding JoinGameCommand}" Margin="0,0,0,12" ToolTip="Jugar en la mesa de un amigo con la invitación que te pasó">
+                <app:IconLabel Icon="{StaticResource IconJoin}" Content="Unirse a una partida" />
+            </Button>
 
             <!-- The online room: opened before picking a campaign, it follows whatever campaign is open -->
             <Border DockPanel.Dock="Top" DataContext="{Binding Room}" Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,20"
@@ -110,7 +115,9 @@
                     <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
                         <TextBlock Text="Abrila antes de elegir la campaña: tus amigos entran desde su app y arman su personaje o eligen uno."
                                    TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" />
-                        <Button Content="Abrir sala online" Style="{StaticResource SecondaryButton}" Command="{Binding OpenCommand}" Margin="0,8,0,0" />
+                        <Button Style="{StaticResource SecondaryButton}" Command="{Binding OpenCommand}" Margin="0,8,0,0">
+                            <app:IconLabel Icon="{StaticResource IconOnline}" Content="Abrir sala online" />
+                        </Button>
                         <TextBlock Text="{Binding Error}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" Foreground="{DynamicResource NoticeBrush}"
                                    Visibility="{Binding Error, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                     </StackPanel>
@@ -134,10 +141,14 @@
                                                ToolTip="Clic derecho: darle el rol de DM (en una campaña que dirigís vos)">
                                         <DockPanel.ContextMenu>
                                             <ContextMenu>
-                                                <MenuItem Header="🎭 Darle el rol de DM" CommandParameter="{Binding}"
+                                                <MenuItem Header="Darle el rol de DM" CommandParameter="{Binding}"
                                                           Command="{Binding PlacementTarget.Tag.GiveDmRoleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           ToolTipService.ShowOnDisabled="True" IsEnabled="{Binding PlacementTarget.Tag.CanGiveDmRole, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                          ToolTip="Dirige desde su app con la misma mesa que tenés vos; la campaña, la sala y Claude siguen en esta PC y vos jugás como uno más" />
+                                                          ToolTip="Dirige desde su app con la misma mesa que tenés vos; la campaña, la sala y Claude siguen en esta PC y vos jugás como uno más">
+                                                    <MenuItem.Icon>
+                                                        <Path Data="{StaticResource IconMasks}" Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource TextBrush}" />
+                                                    </MenuItem.Icon>
+                                                </MenuItem>
                                                 <MenuItem Header="Sacar de la sala" CommandParameter="{Binding}"
                                                           Command="{Binding PlacementTarget.Tag.KickCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                             </ContextMenu>
@@ -156,7 +167,9 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <Button DockPanel.Dock="Bottom" Content="Configuración" Command="{Binding ShowSettingsCommand}" Margin="0,12,0,0" />
+            <Button DockPanel.Dock="Bottom" Command="{Binding ShowSettingsCommand}" Margin="0,12,0,0">
+                <app:IconLabel Icon="{StaticResource IconSettings}" Content="Configuración" />
+            </Button>
             <TextBlock DockPanel.Dock="Bottom" Margin="4,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
                        Text="{Binding SetupProblem}"
                        Visibility="{Binding SetupProblem, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />

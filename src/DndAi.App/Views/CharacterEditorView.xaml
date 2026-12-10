@@ -1,6 +1,7 @@
 <UserControl x:Class="DndAi.App.Views.CharacterEditorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:DndAi.App"
              xmlns:views="clr-namespace:DndAi.App.Views">
     <!-- One character's paper sheet, filled in step by step. DataContext is a CharacterEditorViewModel. -->
     <UserControl.Resources>
@@ -735,8 +736,10 @@
                     <!-- A picture of the player's own as the character's portrait, kept with the sheet when the campaign starts -->
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <WrapPanel>
-                            <Button Content="📷 Elegir retrato" Style="{StaticResource PaperButton}" Padding="8,3" Margin="0,0,6,0" Click="OnChoosePortrait"
-                                    ToolTip="Una imagen tuya (PNG o JPG) como retrato del personaje: aparece en la hoja y Claude la usa al dibujar escenas" />
+                            <Button Style="{StaticResource PaperButton}" Padding="8,3" Margin="0,0,6,0" Click="OnChoosePortrait"
+                                    ToolTip="Una imagen tuya (PNG o JPG) como retrato del personaje: aparece en la hoja y Claude la usa al dibujar escenas">
+                                <app:IconLabel Icon="{StaticResource IconCamera}" Content="Elegir retrato" />
+                            </Button>
                             <Button Content="Quitar" Style="{StaticResource PaperButton}" Padding="8,3" Command="{Binding ClearPortraitCommand}"
                                     Visibility="{Binding HasPortrait, Converter={StaticResource BoolToVisibility}}" />
                         </WrapPanel>

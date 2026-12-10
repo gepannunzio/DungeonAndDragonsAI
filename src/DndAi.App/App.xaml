@@ -8,6 +8,8 @@
             <ResourceDictionary.MergedDictionaries>
                 <!-- Replaced at startup by the saved theme (see ThemeManager). -->
                 <ResourceDictionary Source="pack://application:,,,/Themes/Palettes/Pergamino.xaml" />
+                <!-- game-icons.net icons (CC BY 3.0), before Base.xaml so its styles and every view can use them. -->
+                <ResourceDictionary Source="Themes/Icons.xaml" />
                 <ResourceDictionary Source="Themes/Base.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <!-- The player's fonts for the sheet and the chat. ThemeManager sets them at startup and when a theme or font changes. -->
