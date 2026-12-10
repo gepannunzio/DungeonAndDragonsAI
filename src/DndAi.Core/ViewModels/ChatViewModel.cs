@@ -734,7 +734,14 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     private bool CanSend() => !IsBusy && !string.IsNullOrWhiteSpace(Input);
 
     [RelayCommand(CanExecute = nameof(CanSend))]
-    private async Task SendAsync()
+    private Task SendAsync()
+    {
+        // A plain message does not end the session, even after a «Terminar sesión» that did not get through.
+        _endingSession = false;
+        return SendInputAsync();
+    }
+
+    private async Task SendInputAsync()
     {
         // With others at the table, the host's line says who speaks and carries the messages they queued.
         var text = Table?.TakeBatch(Input) ?? Input.Trim();

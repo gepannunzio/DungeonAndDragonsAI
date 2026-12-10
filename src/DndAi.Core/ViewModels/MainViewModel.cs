@@ -8,6 +8,7 @@ using DndAi.Core.Images;
 using DndAi.Core.Rules;
 using DndAi.Core.Settings;
 using DndAi.Core.Speech;
+using DndAi.Core.Story;
 
 namespace DndAi.Core.ViewModels;
 
@@ -272,6 +273,8 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenQuickGame() => CurrentPage = new QuickGameViewModel(_campaignFactory, async campaign =>
     {
+        // The list tells two games with the same hook apart (the name is not in the DM's prompt).
+        campaign.Settings = campaign.Settings with { Name = QuickGame.FreeName(campaign.Settings.Name, (await _store.ListAsync()).Select(c => c.Name)) };
         await _store.SaveAsync(campaign);
         await RefreshAsync();
         await OpenChatAsync(campaign);

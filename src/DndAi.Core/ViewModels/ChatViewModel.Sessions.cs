@@ -60,7 +60,7 @@ public sealed partial class ChatViewModel
         if (string.IsNullOrWhiteSpace(Input))
             Input = EndSessionText;
         _endingSession = true;
-        return SendAsync();
+        return SendInputAsync();
     }
 
     /// <summary>A short rest for the character on the panel: one hit die goes in the tray, and the rest in the message.</summary>

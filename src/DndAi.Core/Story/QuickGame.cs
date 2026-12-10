@@ -128,6 +128,16 @@ public static class QuickGame
         .. companions ? Heroes.Where(h => h != hero).Select(h => h.Character with { Controller = CharacterController.Claude }) : [],
     ];
 
+    /// <summary>A name no campaign of the list has: a second game with the same hook is "… (2)".</summary>
+    public static string FreeName(string name, IEnumerable<string> taken)
+    {
+        var names = new HashSet<string>(taken, StringComparer.OrdinalIgnoreCase);
+        var candidate = name;
+        for (var i = 2; names.Contains(candidate); i++)
+            candidate = $"{name} ({i})";
+        return candidate;
+    }
+
     /// <summary>The whole campaign, ready to save and open.</summary>
     public static Campaign Create(CampaignFactory factory, Hero hero, Hook hook, bool companions)
     {

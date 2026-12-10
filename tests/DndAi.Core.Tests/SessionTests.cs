@@ -42,6 +42,17 @@ public sealed class SessionTests : IDisposable
         var long_ = PreviouslyOn.Text("## Sesión 9\n" + string.Join("\n", Enumerable.Repeat("- Pasó algo bastante largo de contar.", 80)), "")!;
         Assert.True(long_.Length <= PreviouslyOn.MaxLength + 1);
         Assert.EndsWith("…", long_);
+
+        // A sub-heading belongs to its entry, and a title on top is not an entry.
+        Assert.Equal("Sesión 2\nBotín\n- Una espada.", PreviouslyOn.Text("## Sesión 1\n- Llegaron.\n\n## Sesión 2\n### Botín\n- Una espada.", ""));
+        Assert.Equal("Sesión 2\n- Cruzaron.", PreviouslyOn.Text("# Sesiones\n\n## Sesión 1\n- Llegaron.\n\n## Sesión 2\n- Cruzaron.", ""));
+        Assert.Equal("Sesión 1\nBotín\n- Oro.", PreviouslyOn.Text("## Sesión 1\n### Botín\n- Oro.", ""));
+
+        // Without headings, a long log shows its end, where the latest entry is.
+        var plain = PreviouslyOn.Text(string.Join("\n", Enumerable.Range(1, 100).Select(i => $"- Pasó la cosa número {i}.")), "")!;
+        Assert.StartsWith("…- Pasó", plain);
+        Assert.EndsWith("- Pasó la cosa número 100.", plain);
+        Assert.True(plain.Length <= PreviouslyOn.MaxLength);
     }
 
     [Fact]
@@ -95,6 +106,29 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_failed_end_of_session_is_retried_as_one_but_a_new_message_is_not()
+    {
+        var store = new NotebookStore(_root);
+        var campaign = Started();
+        var dm = new EndingDm { FailNext = true };
+        var chat = new ChatViewModel(campaign, new FakeDmFactory(() => dm), notebook: store);
+
+        await chat.EndSessionCommand.ExecuteAsync(null);
+        Assert.True(chat.CanRetry);
+        await chat.RetryCommand.ExecuteAsync(null);
+        Assert.Contains(ChatViewModel.EndSessionNote, dm.Notes[^1]);
+        Assert.Contains("## Sesión 1", store.Read(campaign.Id, NotebookSection.Sessions));
+
+        // After a failed «Terminar sesión», a message the player writes is just a message.
+        dm.FailNext = true;
+        await chat.EndSessionCommand.ExecuteAsync(null);
+        chat.Input = "Mejor seguimos un rato.";
+        await chat.SendCommand.ExecuteAsync(null);
+        Assert.Equal("Mejor seguimos un rato.", dm.Texts[^1]);
+        Assert.DoesNotContain(ChatViewModel.EndSessionNote, dm.Notes[^1]);
+    }
+
+    [Fact]
     public async Task Rests_put_the_hit_die_in_the_tray_and_the_rest_in_the_message()
     {
         var campaign = TestData.NewCampaign();
@@ -144,7 +178,10 @@ public sealed class SessionTests : IDisposable
         var again = new DmTableViewModel(campaign);
         Assert.Equal(44, again.Party[0].Character.HitPoints);
         Assert.Equal(new SheetChange("Lira") { HitPoints = 44, TemporaryHitPoints = 0, HitDiceUsed = 0, DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
-            DmTableViewModel.LongRestChange(campaign.Party[1]));
+            DmTableViewModel.LongRestChange(campaign.Party[1], RulesEdition.Classic2014));
+        // With the 2024 rules a long rest gives back every hit die.
+        Assert.Equal(0, DmTableViewModel.LongRestChange(campaign.Party[0] with { HitDiceUsed = 4 }, RulesEdition.Revised2024).HitDiceUsed);
+        Assert.Equal(2, DmTableViewModel.LongRestChange(campaign.Party[0] with { HitDiceUsed = 4 }, RulesEdition.Classic2014).HitDiceUsed);
     }
 
     [Fact]
@@ -258,11 +295,37 @@ public sealed class SessionTests : IDisposable
     }
 
     /// <summary>Closes the session with a notebook entry when the app note asks for it.</summary>
+    [Fact]
+    public async Task A_second_quick_game_with_the_same_hook_gets_a_number()
+    {
+        var store = new InMemoryCampaignStore();
+        var settings = new InMemorySettingsStore();
+        var keys = new ApiKeyProvider(settings, new ReverseProtector(), () => null);
+        var vm = new MainViewModel(store, new CampaignFactory(TestData.Content, settings, RulesFolders.Under(_root)), settings, keys,
+            new FakeDmFactory(() => new EndingDm()), new FakeGenerators(), _ => "claude");
+        await vm.InitializeAsync();
+
+        for (var i = 0; i < 2; i++)
+        {
+            vm.OpenQuickGameCommand.Execute(null);
+            var page = Assert.IsType<QuickGameViewModel>(vm.CurrentPage);
+            page.Hook = QuickGame.Hooks[1];
+            await page.StartCommand.ExecuteAsync(null);
+            Assert.IsType<ChatViewModel>(vm.CurrentPage);
+        }
+
+        Assert.Equal(["Partida rápida: El faro apagado", "Partida rápida: El faro apagado (2)"], vm.Campaigns.Select(c => c.Name).Order());
+        Assert.Equal("Partida rápida (3)", QuickGame.FreeName("Partida rápida", ["partida rápida", "Partida rápida (2)"]));
+    }
+
     private sealed class EndingDm : IDungeonMaster
     {
         public List<string> Texts { get; } = [];
 
         public List<string> Notes { get; } = [];
+
+        /// <summary>The next message fails, as when the connection drops.</summary>
+        public bool FailNext { get; set; }
 
         public Task<DmTurnResult> StartCampaignAsync(Campaign campaign, CancellationToken cancellationToken = default) => Answer("Empieza.");
 
@@ -270,6 +333,11 @@ public sealed class SessionTests : IDisposable
         {
             Texts.Add(text);
             Notes.Add(appNote ?? "");
+            if (FailNext)
+            {
+                FailNext = false;
+                throw new DmModelException("Se cortó la conexión.");
+            }
             return Answer(appNote?.Contains("end today's session") == true
                 ? "El fuego se apaga y todos duermen.\n```notebook\n{\"session\": \"## Sesión 1\\n- Llegaron a la cueva.\"}\n```"
                 : "Amanece.");
