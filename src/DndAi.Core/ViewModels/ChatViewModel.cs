@@ -417,9 +417,13 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
         {
+            var wasFighting = Board.State is not null;
             Board.Apply(update);
             SyncHitPoints();
             OnPropertyChanged(nameof(InputPrompt));
+            // A fight just started: drums (replayed replies stay quiet).
+            if (live && !wasFighting && Board.State is not null)
+                Sfx.Play(SoundEffect.CombatStart);
         }
         var (withoutSheets, changes) = SheetBlock.Extract(withoutBoard);
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
@@ -471,6 +475,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });
         foreach (var handout in handouts)
             GiveHandout(handout);
+        if (live && handouts.Count > 0)
+            Sfx.Play(SoundEffect.Letter);
         return narration;
     }
 

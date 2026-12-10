@@ -679,6 +679,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         if (SelectedMember == sheet)
             SheetEditor.Load(proposal.Next);
         BoardEditor.SyncCharacter(proposal.Next);
+        Audio.Sfx.Play(Audio.SoundEffect.LevelUp);
     }
 
     [RelayCommand]
@@ -929,6 +930,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
                 : to is null ? $"📜 El DM reparte «{handout.Title}». Está en {where}." : $"📜 El DM le da a {to.Name} «{handout.Title}». Está en {where}.",
         });
         AssistantStatus = $"Listo: está en {where}.";
+        Audio.Sfx.Play(Audio.SoundEffect.Letter);
     }
 
     // --- Board --------------------------------------------------------------------------------------------------------------

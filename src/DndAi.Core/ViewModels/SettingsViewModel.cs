@@ -52,6 +52,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         _voice = Voices.FirstOrDefault(v => v.Id == settings.VoiceId) ?? Voices.FirstOrDefault();
         _voiceRate = Math.Clamp(settings.VoiceRate, 0.5, 2.0);
         _chatFont = UiFonts.ById(settings.ChatFont);
+        _chatFontSize = Appearance.ClampChatFontSize(settings.ChatFontSize);
+        _liveNarration = settings.LiveNarration;
+        _duckMusicForVoice = settings.DuckMusicForVoice;
+        _soundEffectsEnabled = settings.SoundEffectsEnabled;
+        _soundEffectsVolume = Math.Clamp(settings.SoundEffectsVolume, 0, 1);
+        _attentionAlerts = settings.AttentionAlerts;
         _images = images;
         _testImagePath = testImagePath ?? Path.Combine(Path.GetTempPath(), "DndAi", "prueba-imagen.png");
         _imagesEnabled = settings.ImagesEnabled;
@@ -69,8 +75,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<SettingsSection> Sections { get; } =
     [
-        new(SettingsPage.Look, "Apariencia", "Las letras de la hoja y del chat"),
-        new(SettingsPage.Sound, "Voz y música", "La voz del DM y la música de la escena"),
+        new(SettingsPage.Look, "Apariencia", "Las letras de la hoja y del chat, y su tamaño"),
+        new(SettingsPage.Sound, "Voz, música y sonidos", "La voz del DM, la música, los efectos y los avisos"),
         new(SettingsPage.Images, "Imágenes", "Los dibujos del DM"),
         new(SettingsPage.DungeonMaster, "Dungeon Master", "Claude Code o API, y el modelo"),
         new(SettingsPage.Rules, "Biblioteca", "Tus libros: reglas, guías del DM, monstruos, aventuras"),
@@ -251,12 +257,46 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private UiFont _chatFont;
 
-    private Appearance CurrentAppearance => new(UiThemes.DefaultId, SheetFont.Id, ChatFont.Id);
+    /// <summary>How big the chat's text is, in points; the player sees it change as they move the slider.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChatFontSizeText))]
+    private double _chatFontSize;
 
+    public double MinChatFontSize => Appearance.MinChatFontSize;
+
+    public double MaxChatFontSize => Appearance.MaxChatFontSize;
+
+    public string ChatFontSizeText => $"{ChatFontSize:0} pt";
+
+    private Appearance CurrentAppearance => new(UiThemes.DefaultId, SheetFont.Id, ChatFont.Id, Appearance.ClampChatFontSize(ChatFontSize));
 
     partial void OnSheetFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
 
     partial void OnChatFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
+
+    partial void OnChatFontSizeChanged(double value) => _applyAppearance(CurrentAppearance);
+
+    /// <summary>Show the DM's reply (and start reading it) while it is being written.</summary>
+    [ObservableProperty]
+    private bool _liveNarration;
+
+    /// <summary>The music plays softer while the DM speaks.</summary>
+    [ObservableProperty]
+    private bool _duckMusicForVoice;
+
+    /// <summary>The app's short sounds: dice, a critical, a page, a level up...</summary>
+    [ObservableProperty]
+    private bool _soundEffectsEnabled;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SoundEffectsVolumeText))]
+    private double _soundEffectsVolume;
+
+    public string SoundEffectsVolumeText => $"{SoundEffectsVolume * 100:0}%";
+
+    /// <summary>Blink in the taskbar and chime when something needs the player and the app is behind other windows.</summary>
+    [ObservableProperty]
+    private bool _attentionAlerts;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(UsesClaudeCode))]
@@ -349,6 +389,12 @@ public sealed partial class SettingsViewModel : ObservableObject
             AmbienceEnabled = AmbienceEnabled,
             AmbienceVolume = AmbienceVolume,
             ImageBackend = StableDiffusion.BackendId(ImageBackend.Value),
+            ChatFontSize = Appearance.ClampChatFontSize(ChatFontSize),
+            LiveNarration = LiveNarration,
+            DuckMusicForVoice = DuckMusicForVoice,
+            SoundEffectsEnabled = SoundEffectsEnabled,
+            SoundEffectsVolume = Math.Clamp(SoundEffectsVolume, 0, 1),
+            AttentionAlerts = AttentionAlerts,
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";

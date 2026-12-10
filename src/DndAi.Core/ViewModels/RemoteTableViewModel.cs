@@ -773,7 +773,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
         PendingRolls = view.PendingRolls ?? [];
         IsHumanDm = view.HumanDm;
-        UpdateBoard(view.Board);
+        UpdateBoard(view.Board, live: speak);
         Board.IsLocked = view.DmBusy;
         RollFeed.Show(view.Rolls);
         var me = view.Seat is null ? view.You : $"{view.Seat} ({view.You})";
@@ -783,8 +783,11 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateChannels(view);
         UpdateEntries(view.Entries, speak && view.Dm is null);
         UpdateDm(view.Dm, view.Rolls);
-        UpdateSheet(state.Character);
+        UpdateSheet(state.Character, live: speak);
         UpdateRequests(view.RollRequests);
+        // Something written just reached this player's sheet.
+        if (speak && (view.Sheet?.Handouts?.Count ?? 0) > (_handouts?.Count ?? 0))
+            Audio.Sfx.Play(Audio.SoundEffect.Letter);
         SetHandouts(view.Sheet?.Handouts);
         ShowPortrait(view.Sheet?.Portrait, view.Sheet?.PortraitVersion);
         OnPropertyChanged(nameof(CanAttachImage));
@@ -795,11 +798,14 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     private bool _wasMyTurn;
 
-    private void UpdateBoard(LobbyBoard? board)
+    private void UpdateBoard(LobbyBoard? board, bool live = false)
     {
         var key = board is null ? null : System.Text.Json.JsonSerializer.Serialize(board, LobbyRpc.Json);
         if (key == _boardKey)
             return;
+        // A fight just started (or the DM just showed the board): drums. Not on joining, when the board was already there.
+        if (live && _boardKey is null && key is not null)
+            Audio.Sfx.Play(Audio.SoundEffect.CombatStart);
         _boardKey = key;
         Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
         UpdateBoardRows(board);
@@ -811,7 +817,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         _wasMyTurn = myTurn;
     }
 
-    private void UpdateSheet(Character? character)
+    private void UpdateSheet(Character? character, bool live = false)
     {
         SheetEditor.Load(IsHumanDm ? character : null);
         OnPropertyChanged(nameof(LevelUpHint));
@@ -828,7 +834,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             }
         }
         else
+        {
+            var level = Sheet.Character.Level;
             Sheet.Update(character);
+            if (live && character.Level > level)
+                Audio.Sfx.Play(Audio.SoundEffect.LevelUp);
+        }
     }
 
     /// <summary>The portrait this player picked while making the character they sent, until they sit with it.</summary>

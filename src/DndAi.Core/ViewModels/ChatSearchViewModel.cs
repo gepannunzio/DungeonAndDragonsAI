@@ -62,6 +62,12 @@ public sealed partial class ChatSearchViewModel : ObservableObject
     [RelayCommand]
     private void Open()
     {
+        if (IsOpen)
+        {
+            // Ctrl+F again puts the cursor back in the box, where the search was.
+            OnPropertyChanged(nameof(IsOpen));
+            return;
+        }
         IsOpen = true;
         Find(keep: null);
     }

@@ -481,7 +481,8 @@ public sealed partial class MainViewModel : ObservableObject
             images: new ImageStudio(_images, _settings.Load, ImageFolder(campaign.Id)),
             lobbyRelays: _lobbyRelays, notes: _notes,
             room: Room.IsOpen ? Room : null, roomSeats: roomSeats, save: c => _store.SaveAsync(c),
-            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings), sheetZoom: new SheetZoomViewModel(_settings), notebook: _notebooks) { Input = input };
+            ambience: new AmbienceViewModel(_ambienceSource, _music, _settings), sheetZoom: new SheetZoomViewModel(_settings), notebook: _notebooks,
+            settings: _settings.Load) { Input = input };
         CurrentPage = chat;
         await chat.StartAsync();
         await RefreshAsync();

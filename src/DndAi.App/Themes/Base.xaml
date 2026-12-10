@@ -15,6 +15,8 @@
     <local:FontPreviewConverter x:Key="FontPreview" />
     <local:ImageFileConverter x:Key="ImageFile" />
     <local:ZoomWidthConverter x:Key="ZoomWidth" />
+    <local:SpeakingParagraphConverter x:Key="SpeakingParagraph" />
+    <local:DieSizeConverter x:Key="DieSize" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">
@@ -620,4 +622,72 @@
 
     <!-- The armor class shield. -->
     <Geometry x:Key="ShieldGeometry">M45,3 L84,13 V40 C84,62 66,76 45,81 C24,76 6,62 6,40 V13 Z</Geometry>
+
+    <!--
+        One die with its own shape (a DieFace: d4 triangle, d6 square, d8 diamond, d10 kite, d12 pentagon, d20 hexagon), drawn in a
+        44x44 box that a Viewbox scales: the item container sets the size. While the dice tumble each face leans a little
+        (DieFace.Lean); a dropped die is faint, a natural 20 shines gold and a natural 1 cracks.
+    -->
+    <DataTemplate x:Key="DieFaceTemplate">
+        <Viewbox Stretch="Uniform">
+            <Grid Width="44" Height="44" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <RotateTransform Angle="{Binding Lean}" />
+                </Grid.RenderTransform>
+                <Path x:Name="Body" Data="M22,2 L40,12 L40,32 L22,42 L4,32 L4,12 Z" Fill="{DynamicResource RaisedBackground}"
+                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" StrokeLineJoin="Round" />
+                <Path x:Name="Facets" Data="M22,11 L32,29 L12,29 Z" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.8" Opacity="0.35" />
+                <Path x:Name="Crack" Data="M13,9 L19,17 L15,22 L23,30 L20,36" Stroke="{DynamicResource FumbleBrush}" StrokeThickness="1.6"
+                      StrokeLineJoin="Round" Visibility="Collapsed" />
+                <TextBlock x:Name="Value" Text="{Binding Value}" FontSize="15" FontWeight="Bold" FontFamily="{DynamicResource NumberFont}"
+                           Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+        </Viewbox>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Shape}" Value="d4">
+                <Setter TargetName="Body" Property="Data" Value="M22,3 L42,40 L2,40 Z" />
+                <Setter TargetName="Facets" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="Value" Property="Margin" Value="0,12,0,0" />
+                <Setter TargetName="Value" Property="FontSize" Value="13" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Shape}" Value="d6">
+                <Setter TargetName="Body" Property="Data" Value="M7,5 L37,5 Q39,5 39,7 L39,37 Q39,39 37,39 L7,39 Q5,39 5,37 L5,7 Q5,5 7,5 Z" />
+                <Setter TargetName="Facets" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Shape}" Value="d8">
+                <Setter TargetName="Body" Property="Data" Value="M22,1 L43,22 L22,43 L1,22 Z" />
+                <Setter TargetName="Facets" Property="Data" Value="M1,22 L43,22" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Shape}" Value="d10">
+                <Setter TargetName="Body" Property="Data" Value="M22,1 L42,17 L22,43 L2,17 Z" />
+                <Setter TargetName="Facets" Property="Data" Value="M2,17 L22,25 L42,17 M22,25 L22,43" />
+                <Setter TargetName="Value" Property="Margin" Value="0,0,0,8" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Shape}" Value="d12">
+                <Setter TargetName="Body" Property="Data" Value="M22,2 L42,16.5 L34.4,40 L9.6,40 L2,16.5 Z" />
+                <Setter TargetName="Facets" Property="Data" Value="M22,9 L34,18 L29.5,33 L14.5,33 L10,18 Z" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kept}" Value="False">
+                <Setter TargetName="Body" Property="Opacity" Value="0.4" />
+                <Setter TargetName="Facets" Property="Opacity" Value="0.15" />
+                <Setter TargetName="Value" Property="Opacity" Value="0.5" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsCritical}" Value="True">
+                <Setter TargetName="Body" Property="Stroke" Value="{DynamicResource CriticalBrush}" />
+                <Setter TargetName="Body" Property="StrokeThickness" Value="3" />
+                <Setter TargetName="Body" Property="Effect">
+                    <Setter.Value>
+                        <DropShadowEffect Color="#FFD65C" BlurRadius="14" ShadowDepth="0" Opacity="0.95" />
+                    </Setter.Value>
+                </Setter>
+                <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource CriticalBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsFumble}" Value="True">
+                <Setter TargetName="Body" Property="Stroke" Value="{DynamicResource FumbleBrush}" />
+                <Setter TargetName="Body" Property="StrokeThickness" Value="3" />
+                <Setter TargetName="Crack" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource FumbleBrush}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
 </ResourceDictionary>

@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using DndAi.Core.Ambience;
 using DndAi.Core.Audio;
 using DndAi.Core.Campaigns;
+using DndAi.Core.Characters;
+using DndAi.Core.Combat;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
 using DndAi.Core.Lobby;
@@ -155,6 +157,82 @@ public sealed class TableFeelTests : IDisposable
             tray.Prepare("Bram, Sigilo", new DiceExpression(1, 20, 3));
             Assert.Equal(DieOutcome.Plain, tray.Outcome);
             Assert.Equal([new DieFace(20, "20")], tray.Faces);
+        }
+        finally
+        {
+            Sfx.Player = previous;
+        }
+    }
+
+    [Fact]
+    public async Task A_fight_starting_and_a_letter_arriving_sound_in_the_chat()
+    {
+        var sounds = new RecordingSounds();
+        var previous = Sfx.Player;
+        Sfx.Player = sounds;
+        try
+        {
+            var campaign = TestData.NewCampaign();
+            campaign.Party.Add(CharacterTests.Bram());
+            const string reply = "¡Emboscada!\n```board\n{\"turn\":\"bram\",\"tokens\":[{\"id\":\"bram\",\"name\":\"Bram\",\"side\":\"party\",\"pos\":\"C3\"}]}\n```\n"
+                + "```handout\n{\"to\": \"Bram\", \"title\": \"Carta\", \"text\": \"Vení solo.\"}\n```";
+            var chat = new ChatViewModel(campaign, new FakeDmFactory(() => new ReplyDm(reply)));
+            chat.Input = "Sigo el camino";
+            await chat.SendCommand.ExecuteAsync(null);
+
+            Assert.True(chat.Board.IsActive);
+            lock (sounds.Played)
+            {
+                Assert.Contains(SoundEffect.CombatStart, sounds.Played);
+                Assert.Contains(SoundEffect.Letter, sounds.Played);
+            }
+        }
+        finally
+        {
+            Sfx.Player = previous;
+        }
+    }
+
+    [Fact]
+    public async Task The_joined_player_hears_a_fight_start_and_a_letter_arrive()
+    {
+        var sounds = new RecordingSounds();
+        var previous = Sfx.Player;
+        Sfx.Player = sounds;
+        try
+        {
+            var lira = CharacterTests.Bram() with { Name = "Lira" };
+            LobbySnapshot Snapshot(LobbyBoard? board, params Handout[] handouts)
+            {
+                var sheet = new CharacterSheetViewModel(lira);
+                foreach (var handout in handouts)
+                    sheet.AddHandout(handout);
+                return new LobbySnapshot([new LobbyEntry("dm", "La niebla cubre el valle.")],
+                    new Dictionary<string, LobbySheet> { ["Lira"] = LobbySheet.From(sheet) }, false, null,
+                    new Dictionary<string, Character> { ["Lira"] = lira }, board);
+            }
+            var host = new LobbyHost("La cripta", [new LobbySeat("Lira", "Elfa · Pícara 5")], code: "K7QM2X");
+            host.Publish(Snapshot(null));
+            var lobby = new FakeRemoteLobby(host);
+            var token = await lobby.JoinAsync("Ana", "K7QM2X", "Lira");
+            var table = new RemoteTableViewModel(lobby, token, await lobby.StateAsync(token, null),
+                _ => Task.FromException<IRemoteLobby>(new LobbyException("Sin internet.")), delay: (_, _) => Task.CompletedTask,
+                trayDelay: _ => Task.CompletedTask);
+            table.Start();
+
+            var state = new BoardState { Turn = "lira", Tokens = [new BoardToken { Id = "lira", Name = "Lira", Side = TokenSide.Party, Pos = new GridPos(1, 1) }] };
+            host.Publish(Snapshot(LobbyBoard.From(state), new Handout("Carta", "Vení solo.", "Lira")));
+            for (var i = 0; i < 250 && !(table.Board.IsActive && table.Sheet!.Handouts.Count == 1); i++)
+                await Task.Delay(20);
+
+            Assert.True(table.Board.IsActive);
+            Assert.Single(table.Sheet!.Handouts);
+            lock (sounds.Played)
+            {
+                Assert.Contains(SoundEffect.CombatStart, sounds.Played);
+                Assert.Contains(SoundEffect.Letter, sounds.Played);
+            }
+            await table.DisposeAsync();
         }
         finally
         {
@@ -400,6 +478,42 @@ public sealed class TableFeelTests : IDisposable
         chat.Search.NextCommand.Execute(null);
         Assert.Same(chat.Search.Focused, chat.Transcript.Items[0]);
         Assert.Equal("Paso 3", chat.Search.Focused!.Text);
+    }
+
+    // --- Settings -----------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_chat_size_shows_as_it_moves_and_the_new_settings_are_kept()
+    {
+        var store = new InMemorySettingsStore();
+        var keys = new ApiKeyProvider(store, new ReverseProtector(), () => null);
+        var applied = new List<Appearance>();
+        var vm = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add);
+        Assert.Equal(18, vm.ChatFontSize);
+        Assert.True(vm.LiveNarration && vm.DuckMusicForVoice && vm.SoundEffectsEnabled && vm.AttentionAlerts);
+
+        vm.ChatFontSize = 22.4;
+        Assert.Equal(22, applied[^1].ChatFontSize);
+        vm.CancelCommand.Execute(null);
+        Assert.Equal(18, applied[^1].ChatFontSize);
+
+        var again = new SettingsViewModel(store, keys, () => { }, _ => null, applied.Add)
+        {
+            ChatFontSize = 40, LiveNarration = false, DuckMusicForVoice = false, SoundEffectsEnabled = false, SoundEffectsVolume = 0.25,
+            AttentionAlerts = false,
+        };
+        Assert.Equal("25%", again.SoundEffectsVolumeText);
+        again.SaveCommand.Execute(null);
+        var saved = store.Load();
+        Assert.Equal(Appearance.MaxChatFontSize, saved.ChatFontSize);
+        Assert.Equal(Appearance.MaxChatFontSize, Appearance.From(saved).ChatFontSize);
+        Assert.False(saved.LiveNarration || saved.DuckMusicForVoice || saved.SoundEffectsEnabled || saved.AttentionAlerts);
+        Assert.Equal(0.25, saved.SoundEffectsVolume);
+
+        // Anything odd in the file falls back to the usual size.
+        Assert.Equal(18, Appearance.ClampChatFontSize(double.NaN));
+        Assert.Equal(18, Appearance.ClampChatFontSize(0));
+        Assert.Equal(Appearance.MinChatFontSize, Appearance.ClampChatFontSize(3));
     }
 
     // --- Attention ----------------------------------------------------------------------------------------------------------

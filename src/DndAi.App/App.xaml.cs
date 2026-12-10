@@ -53,6 +53,21 @@ public partial class App : Application
         // The scene's music: free tracks downloaded the first time each one plays.
         var ambience = new AmbienceInstaller(AmbienceInstaller.DefaultDirectory, http);
 
+        // The app's short sounds (dice, a critical, a page...), made from math and kept as WAV files the first time.
+        var sounds = new DndAi.Core.Audio.SoundEffectsLibrary(DndAi.Core.Audio.SoundEffectsLibrary.DefaultDirectory);
+        DndAi.Core.Audio.Sfx.Player = new SoundEffectsPlayer(sounds, settings);
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                sounds.MakeAll();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Each sound is tried again when it is played.
+            }
+        });
+
         // Playing from afar: the room server (relay/) the app publishes to the host's Cloudflare account on the first start,
         // or one deployed by hand, set in Configuración.
         // The books that came with the app (a "biblioteca" folder next to DndAi.exe) are installed in the library once.
@@ -65,6 +80,8 @@ public partial class App : Application
         var window = new MainWindow { DataContext = viewModel };
         // The app ends with this window, even with a sheet window still open on another monitor.
         MainWindow = window;
+        // Something at the table needs the player while they look elsewhere: the taskbar blinks.
+        AttentionFlasher.Follow(window, settings);
         window.Show();
         await viewModel.InitializeAsync();
     }

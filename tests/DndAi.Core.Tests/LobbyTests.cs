@@ -861,7 +861,10 @@ public class RollFeedTests
         Assert.Equal("Lira (Ana) · Lira, Ataque", feed.Title);
         Assert.Equal("Lira, Ataque: d20+5 = 25 (20+5)", feed.Detail);
         Assert.Equal("d20", feed.Sides);
-        Assert.Equal(RollFeedViewModel.TumbleFrames, frames.Count(f => f.SequenceEqual([new DieFace(20, "7")])));
+        Assert.Equal(RollFeedViewModel.TumbleFrames, frames.Count(f => f.Select(d => d.Value).SequenceEqual(["7"])));
+        // Tumbling dice lean; landed ones sit straight.
+        Assert.All(frames.Take(RollFeedViewModel.TumbleFrames), f => Assert.NotEqual(0, f[0].Lean));
+        Assert.Equal(0, feed.Faces[0].Lean);
 
         gate.SetResult();
         await feed.Running;

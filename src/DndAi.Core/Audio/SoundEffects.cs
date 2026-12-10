@@ -296,6 +296,8 @@ public static class SoundSynth
 /// <summary>Writes each sound to a WAV file once (<c>%AppData%\DndAi\sonidos</c>), for a player that plays files.</summary>
 public sealed class SoundEffectsLibrary
 {
+    private readonly object _gate = new();
+
     public SoundEffectsLibrary(string folder) => Folder = folder;
 
     public static string DefaultDirectory =>
@@ -309,12 +311,27 @@ public sealed class SoundEffectsLibrary
         variant = effect == SoundEffect.DiceRoll ? Math.Abs(variant) % SoundSynth.DiceVariants : 0;
         var name = $"{effect.ToString().ToLowerInvariant()}{(effect == SoundEffect.DiceRoll ? "-" + variant : "")}-v{SoundSynth.Version}.wav";
         var path = Path.Combine(Folder, name);
-        if (File.Exists(path))
+        // The app makes them all in the background at start while a screen may already ask for one.
+        lock (_gate)
+        {
+            if (File.Exists(path))
+                return path;
+            Directory.CreateDirectory(Folder);
+            var partial = path + ".part";
+            WaveFile.Write(partial, SoundSynth.Make(effect, variant));
+            File.Move(partial, path, overwrite: true);
             return path;
-        Directory.CreateDirectory(Folder);
-        var partial = path + ".part";
-        WaveFile.Write(partial, SoundSynth.Make(effect, variant));
-        File.Move(partial, path, overwrite: true);
-        return path;
+        }
+    }
+
+    /// <summary>Makes every sound's file now, so the first roll does not wait for its sound to be made.</summary>
+    public void MakeAll()
+    {
+        foreach (var effect in Enum.GetValues<SoundEffect>())
+        {
+            var variants = effect == SoundEffect.DiceRoll ? SoundSynth.DiceVariants : 1;
+            for (var variant = 0; variant < variants; variant++)
+                PathOf(effect, variant);
+        }
     }
 }

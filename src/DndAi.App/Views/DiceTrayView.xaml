@@ -4,84 +4,109 @@
     <!-- The dice tray, the same for the host and for a player who joined. DataContext is a DiceTrayViewModel. -->
     <StackPanel>
         <TextBlock Text="DADOS" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <!-- The die tumbles while IsRolling and bounces when it lands. -->
-            <Grid x:Name="Die" Width="76" Height="76" RenderTransformOrigin="0.5,0.5">
-                <Grid.RenderTransform>
-                    <TransformGroup>
-                        <RotateTransform Angle="0" />
-                        <ScaleTransform ScaleX="1" ScaleY="1" />
-                    </TransformGroup>
-                </Grid.RenderTransform>
-                <Grid.Style>
-                    <Style TargetType="Grid">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsRolling}" Value="True">
-                                <DataTrigger.EnterActions>
-                                    <BeginStoryboard x:Name="Tumble">
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(RotateTransform.Angle)"
-                                                             From="0" To="360" Duration="0:0:0.3" RepeatBehavior="Forever" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <StopStoryboard BeginStoryboardName="Tumble" />
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleX)"
-                                                             From="1.3" To="1" Duration="0:0:0.35">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <ElasticEase Oscillations="2" Springiness="4" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(ScaleTransform.ScaleY)"
-                                                             From="1.3" To="1" Duration="0:0:0.35">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <ElasticEase Oscillations="2" Springiness="4" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.ExitActions>
-                            </DataTrigger>
-                        </Style.Triggers>
+        <!--
+            The dice, each with its own shape: they tumble (leaning this way and that) while IsRolling and bounce when they land.
+            A natural 20 shines and pulses; a natural 1 cracks and shakes.
+        -->
+        <Grid x:Name="Dice" MinHeight="76" RenderTransformOrigin="0.5,0.5" Margin="0,0,0,8">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                    <TranslateTransform X="0" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsRolling}" Value="True">
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
+                                                         From="1.25" To="1" Duration="0:0:0.35">
+                                            <DoubleAnimation.EasingFunction>
+                                                <ElasticEase Oscillations="2" Springiness="4" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"
+                                                         From="1.25" To="1" Duration="0:0:0.35">
+                                            <DoubleAnimation.EasingFunction>
+                                                <ElasticEase Oscillations="2" Springiness="4" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Outcome}" Value="Critical">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard BeginTime="0:0:0.35">
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
+                                                         To="1.18" Duration="0:0:0.22" AutoReverse="True" RepeatBehavior="2x" />
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"
+                                                         To="1.18" Duration="0:0:0.22" AutoReverse="True" RepeatBehavior="2x" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Outcome}" Value="Fumble">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard BeginTime="0:0:0.35">
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)">
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.05" Value="-7" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.10" Value="7" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.15" Value="-5" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.20" Value="5" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.25" Value="-2" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0.30" Value="0" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <ItemsControl ItemsSource="{Binding Faces}" ItemTemplate="{StaticResource DieFaceTemplate}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel HorizontalAlignment="Center" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Width" Value="{Binding DataContext.Faces.Count, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource DieSize}}" />
+                        <Setter Property="Height" Value="{Binding DataContext.Faces.Count, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource DieSize}}" />
+                        <Setter Property="Margin" Value="3" />
                     </Style>
-                </Grid.Style>
-                <Polygon Points="38,2 70,20 70,56 38,74 6,56 6,20" Fill="{DynamicResource RaisedBackground}"
-                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Effect="{DynamicResource AccentGlow}" />
-                <TextBlock Text="{Binding Face}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Grid>
-
-            <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                <ItemsControl ItemsSource="{Binding Dice}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Content="{Binding}" ContentStringFormat="d{0}" Style="{StaticResource ChipButton}"
-                                    Command="{Binding DataContext.SelectDieCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding}" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                    <Button Content="−" Style="{StaticResource ChipButton}" Command="{Binding RemoveDieCommand}" ToolTip="Un dado menos" />
-                    <Button Content="+" Style="{StaticResource ChipButton}" Command="{Binding AddDieCommand}" ToolTip="Un dado más" />
-                    <TextBlock Text="{Binding Expression}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0" />
-                    <Button Content="−1" Style="{StaticResource ChipButton}" Command="{Binding DecreaseModifierCommand}" ToolTip="Modificador" />
-                    <Button Content="+1" Style="{StaticResource ChipButton}" Command="{Binding IncreaseModifierCommand}" ToolTip="Modificador" />
-                </StackPanel>
-            </StackPanel>
+                </ItemsControl.ItemContainerStyle>
+            </ItemsControl>
         </Grid>
+
+        <ItemsControl ItemsSource="{Binding Dice}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Content="{Binding}" ContentStringFormat="d{0}" Style="{StaticResource ChipButton}"
+                            Command="{Binding DataContext.SelectDieCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+            <Button Content="−" Style="{StaticResource ChipButton}" Command="{Binding RemoveDieCommand}" ToolTip="Un dado menos" />
+            <Button Content="+" Style="{StaticResource ChipButton}" Command="{Binding AddDieCommand}" ToolTip="Un dado más" />
+            <TextBlock Text="{Binding Expression}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0" />
+            <Button Content="−1" Style="{StaticResource ChipButton}" Command="{Binding DecreaseModifierCommand}" ToolTip="Modificador" />
+            <Button Content="+1" Style="{StaticResource ChipButton}" Command="{Binding IncreaseModifierCommand}" ToolTip="Modificador" />
+        </StackPanel>
 
         <ComboBox Margin="0,10,0,0" ItemsSource="{Binding ModeOptions}" SelectedItem="{Binding Mode}" DisplayMemberPath="Label"
                   IsEnabled="{Binding CanUseMode}" ToolTip="Ventaja y desventaja aplican a un solo d20" />
