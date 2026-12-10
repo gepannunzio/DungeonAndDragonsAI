@@ -36,6 +36,8 @@
     <SolidColorBrush x:Key="InkMutedBrush" Color="#6E6050" />
     <SolidColorBrush x:Key="PenBrush" Color="#24345C" />
     <SolidColorBrush x:Key="MarkBrush" Color="#8E2A1B" />
+    <!-- Letters on the red mark (chosen tabs, ribbons, red buttons): the paper's color, flat (PaperBrush is textured) -->
+    <SolidColorBrush x:Key="MarkTextBrush" Color="#F8F0DC" />
     <SolidColorBrush x:Key="HoverBrush" Color="#17000000" />
     <SolidColorBrush x:Key="HighlightBrush" Color="#66FFD65C" />
     <!-- The paragraph the DM's voice is reading: a faint gold wash -->
@@ -49,10 +51,33 @@
     <FontFamily x:Key="UiFont">pack://application:,,,/Fonts/#Alegreya Sans</FontFamily>
     <FontFamily x:Key="LabelFont">pack://application:,,,/Fonts/#Cinzel</FontFamily>
     <FontFamily x:Key="HandFont">pack://application:,,,/Fonts/#Kalam</FontFamily>
+    <!-- Illuminated initials (the first letter of the DM's replies) and the biggest titles -->
+    <FontFamily x:Key="InitialFont">pack://application:,,,/Fonts/#Cinzel Decorative</FontFamily>
     <FontFamily x:Key="NumberFont">pack://application:,,,/Fonts/#EB Garamond</FontFamily>
     <FontWeight x:Key="DisplayWeight">Bold</FontWeight>
     <FontWeight x:Key="LabelWeight">SemiBold</FontWeight>
-    <CornerRadius x:Key="CardRadius">2</CornerRadius>
-    <CornerRadius x:Key="ControlRadius">2</CornerRadius>
-    <DropShadowEffect x:Key="AccentGlow" ShadowDepth="0" BlurRadius="0" Opacity="0" />
+    <CornerRadius x:Key="CardRadius">5</CornerRadius>
+    <CornerRadius x:Key="ControlRadius">3</CornerRadius>
+    <!-- Gold light around the main buttons under the mouse -->
+    <DropShadowEffect x:Key="AccentGlow" ShadowDepth="0" BlurRadius="14" Color="#E8B84A" Opacity="0.8" />
+
+    <!-- Gold leaf: the frames of seals, initials and ornaments -->
+    <SolidColorBrush x:Key="GoldBrush" Color="#A88224" />
+    <SolidColorBrush x:Key="GoldLightBrush" Color="#D9B65A" />
+    <!-- Red wax: the main buttons and the seals on letters -->
+    <RadialGradientBrush x:Key="SealBrush" Center="0.4,0.35" GradientOrigin="0.35,0.3" RadiusX="0.8" RadiusY="0.95">
+        <GradientStop Color="#A63A2A" Offset="0" />
+        <GradientStop Color="#8E2A1B" Offset="0.55" />
+        <GradientStop Color="#6C1C11" Offset="1" />
+    </RadialGradientBrush>
+    <!-- The parchment's grain over the window's gradient; the app makes it at startup (ThemeManager, Core's Look/Parchment) -->
+    <SolidColorBrush x:Key="ParchmentGrain" Color="Transparent" />
+    <!-- Candlelight: the window's corners a little darker (off with the visual effects) -->
+    <RadialGradientBrush x:Key="VignetteBrush" Center="0.5,0.45" GradientOrigin="0.5,0.45" RadiusX="0.75" RadiusY="0.8">
+        <GradientStop Color="#002A1405" Offset="0.62" />
+        <GradientStop Color="#1C2A1405" Offset="0.85" />
+        <GradientStop Color="#382A1405" Offset="1" />
+    </RadialGradientBrush>
+    <!-- A thin scroll bar's thumb -->
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#8C7148" />
 </ResourceDictionary>

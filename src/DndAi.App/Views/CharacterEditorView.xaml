@@ -51,7 +51,7 @@
                                         <Setter TargetName="Circle" Property="Fill" Value="{DynamicResource RuleBrush}" />
                                         <Setter TargetName="Circle" Property="Stroke" Value="{DynamicResource RuleBrush}" />
                                         <Setter TargetName="Mark" Property="Text" Value="✓" />
-                                        <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource PaperBrush}" />
+                                        <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource MarkTextBrush}" />
                                         <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource InkBrush}" />
                                         <Setter TargetName="Summary" Property="Visibility" Value="Visible" />
                                     </DataTrigger>
@@ -62,7 +62,7 @@
                                         <Setter TargetName="Step" Property="Background" Value="{DynamicResource PaperAltBrush}" />
                                         <Setter TargetName="Circle" Property="Fill" Value="{DynamicResource MarkBrush}" />
                                         <Setter TargetName="Circle" Property="Stroke" Value="{DynamicResource MarkBrush}" />
-                                        <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource PaperBrush}" />
+                                        <Setter TargetName="Mark" Property="Foreground" Value="{DynamicResource MarkTextBrush}" />
                                         <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource InkBrush}" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>

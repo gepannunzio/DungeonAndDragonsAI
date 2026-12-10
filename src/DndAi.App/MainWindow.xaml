@@ -53,6 +53,9 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
+        <!-- The parchment's grain over the window's gradient (the panels carry their own) -->
+        <Rectangle Grid.ColumnSpan="3" Fill="{DynamicResource ParchmentGrain}" IsHitTestVisible="False" />
+
         <!-- Sidebar: campaigns. It slides shut to the left; the content keeps its width so nothing rewraps while it moves. -->
         <Border ClipToBounds="True" Background="{DynamicResource SidebarBackground}">
             <Border.Style>
@@ -221,5 +224,8 @@
             </StackPanel>
             <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
         </Grid>
+
+        <!-- Candlelight: the corners a little darker, over everything (off with the visual effects) -->
+        <Rectangle Grid.ColumnSpan="3" Fill="{DynamicResource VignetteBrush}" IsHitTestVisible="False" Visibility="{DynamicResource EffectsVisibility}" />
     </Grid>
 </Window>

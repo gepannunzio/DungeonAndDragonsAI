@@ -60,6 +60,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _soundEffectsEnabled = settings.SoundEffectsEnabled;
         _soundEffectsVolume = Math.Clamp(settings.SoundEffectsVolume, 0, 1);
         _attentionAlerts = settings.AttentionAlerts;
+        _visualEffects = settings.VisualEffects;
         _images = images;
         _testImagePath = testImagePath ?? Path.Combine(Path.GetTempPath(), "DndAi", "prueba-imagen.png");
         _imagesEnabled = settings.ImagesEnabled;
@@ -270,7 +271,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string ChatFontSizeText => $"{ChatFontSize:0} pt";
 
-    private Appearance CurrentAppearance => new(UiThemes.DefaultId, SheetFont.Id, ChatFont.Id, Appearance.ClampChatFontSize(ChatFontSize));
+    private Appearance CurrentAppearance => new(UiThemes.DefaultId, SheetFont.Id, ChatFont.Id, Appearance.ClampChatFontSize(ChatFontSize), VisualEffects);
+
+    /// <summary>The candlelight at the edges, letters that unfold, the dramatic moments; the player sees it change at once.</summary>
+    [ObservableProperty]
+    private bool _visualEffects;
+
+    partial void OnVisualEffectsChanged(bool value) => _applyAppearance(CurrentAppearance);
 
     partial void OnSheetFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
 
@@ -407,6 +414,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             SoundEffectsEnabled = SoundEffectsEnabled,
             SoundEffectsVolume = Math.Clamp(SoundEffectsVolume, 0, 1),
             AttentionAlerts = AttentionAlerts,
+            VisualEffects = VisualEffects,
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";

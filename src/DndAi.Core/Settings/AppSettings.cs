@@ -68,6 +68,12 @@ public sealed record AppSettings
     /// <summary>Whether the app blinks in the taskbar and chimes when something needs the player and the window is behind others.</summary>
     public bool AttentionAlerts { get; init; } = true;
 
+    /// <summary>
+    /// Whether the app shows its visual effects: the candlelight at the window's edges, letters that unfold, the screen losing
+    /// its color at 0 hit points, the level-up and victory banners.
+    /// </summary>
+    public bool VisualEffects { get; init; } = true;
+
     /// <summary>Size of the chat's text, in points (the DM's narration; the rest scales with it).</summary>
     public double ChatFontSize { get; init; } = 18;
 

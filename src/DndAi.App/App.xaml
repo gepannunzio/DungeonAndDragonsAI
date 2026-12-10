@@ -17,6 +17,8 @@
             <sys:Double x:Key="ChatFontSize">18</sys:Double>
             <sys:Double x:Key="ChatPlayerFontSize">16</sys:Double>
             <sys:Double x:Key="ChatNoteFontSize">14</sys:Double>
+            <!-- The visual effects (Configuración → Apariencia); ThemeManager sets it at startup and when the setting changes. -->
+            <Visibility x:Key="EffectsVisibility">Visible</Visibility>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -59,6 +59,7 @@ En la pestaña **Actions** del repositorio, abrí la última corrida verde del w
   - **Exportar** arma un archivo `.dndai` con la campaña (configuración, grupo, la conversación con el DM o la mesa, mapas y criaturas propias), sus imágenes y el cuaderno del DM. **Tus notas personales no van.** Ojo: el archivo trae la historia y el cuaderno, con los secretos del DM.
   - **Importar…** pregunta si la seguís **desde donde quedó** o la empezás **desde el principio** (el mismo mundo, los mismos personajes como se crearon y el mismo plan del cuaderno, sin lo que pasó). La campaña entra como una nueva (si ya tenés una con ese nombre, se llama «… (importada)») y se abre.
   - Si la siguen desde donde quedó con Claude Code, el primer mensaje le pasa al DM lo que pasó hasta ahí, porque la sesión de Claude Code quedó en la otra PC. Una campaña creada con la API key necesita una API key en la PC que la importa (el motor de cada campaña no cambia).
+- **El aspecto**: la app es un manuscrito. El papel tiene fibras y manchas de pergamino (la app las dibuja sola, no descarga nada), los bordes de la ventana se oscurecen como a la luz de una vela, los botones principales son sellos de lacre que brillan en dorado al pasar el mouse, la pestaña elegida lleva una cinta de marcador y las barras de desplazamiento son finas. La luz de vela y los demás efectos se apagan en **Configuración → Apariencia → Efectos visuales**.
 - La primera vez que abrís la app sin servidor de salas, te ofrece **Jugar online con tus amigos** (ver [A distancia](#132-a-distancia-cada-uno-con-su-app)). Si tocás **Ahora no**, no te lo vuelve a preguntar.
 
 ---
@@ -437,7 +438,7 @@ Está ordenada por secciones; se ve una a la vez.
 
 | Sección | Qué tiene |
 |---|---|
-| Apariencia | La letra de la hoja y la del chat, y **el tamaño del chat** (14 a 28 puntos). La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
+| Apariencia | La letra de la hoja y la del chat, **el tamaño del chat** (14 a 28 puntos) y **Efectos visuales** (prendidos: la luz de vela en los bordes y, más adelante en este manual, las cartas, los momentos dramáticos y los fundidos). La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
 | Voz, música y sonidos | La voz del DM (voz, velocidad, probar, apagar) y **una voz distinta para cada personaje que habla** (prendida); la música de la escena (encender, volumen, bajarla mientras habla el DM); los efectos de sonido (encender, volumen); los avisos en la barra de tareas. |
 | Imágenes | Placa de video, **Probar las imágenes**, dibujar solas. |
 | Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key (aplican a las campañas nuevas), **mostrar la respuesta del DM mientras la escribe** y **sugerir acciones al final de cada respuesta** (apagada; es la misma casilla **💡 Sugerencias** del chat), que aplican a todas. |
