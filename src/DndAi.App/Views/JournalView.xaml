@@ -1,0 +1,81 @@
+<UserControl x:Class="DndAi.App.Views.JournalView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The party's journal: the quests, people and places the DM wrote down, in three columns. DataContext is a JournalViewModel. -->
+    <UserControl.Resources>
+        <DataTemplate x:Key="JournalEntry">
+            <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,0,0,1" Padding="0,8,0,10">
+                <StackPanel>
+                    <DockPanel>
+                        <Border x:Name="Status" DockPanel.Dock="Right" CornerRadius="2" Padding="7,1" Margin="8,2,0,0" VerticalAlignment="Top"
+                                BorderThickness="1" BorderBrush="{DynamicResource SecondaryBrush}"
+                                Visibility="{Binding IsQuest, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock x:Name="StatusText" Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SecondaryBrush}" />
+                        </Border>
+                        <TextBlock x:Name="Name" Text="{Binding Name}" FontFamily="{DynamicResource DisplayFont}" FontSize="15" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding Note}" FontFamily="{DynamicResource ChatFont}" FontSize="15" Margin="0,3,0,0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextBrush}"
+                               Visibility="{Binding Note, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="Done">
+                    <Setter TargetName="Status" Property="BorderBrush" Value="{DynamicResource HitPointsBrush}" />
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource HitPointsBrush}" />
+                    <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Failed">
+                    <Setter TargetName="Status" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                    <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <TextBlock Text="Diario del grupo" Style="{StaticResource DisplayText}" FontSize="26" />
+            <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Text="Lo que el grupo sabe hasta ahora: el DM lo anota a medida que juegan. Lo que los personajes no descubrieron no aparece." />
+        </StackPanel>
+
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource MutedText}" Margin="0,24,0,0" TextWrapping="Wrap"
+                   Text="Todavía no hay nada anotado. Cuando conozcan a alguien, lleguen a un lugar o acepten una misión, el DM lo va a escribir acá."
+                   Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Visibility="{Binding HasQuests, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock DockPanel.Dock="Top" Text="MISIONES" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Quests}" ItemTemplate="{StaticResource JournalEntry}" />
+                </ScrollViewer>
+            </DockPanel>
+
+            <DockPanel Grid.Column="2" Visibility="{Binding HasPeople, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock DockPanel.Dock="Top" Text="PERSONAS" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding People}" ItemTemplate="{StaticResource JournalEntry}" />
+                </ScrollViewer>
+            </DockPanel>
+
+            <DockPanel Grid.Column="4" Visibility="{Binding HasPlaces, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock DockPanel.Dock="Top" Text="LUGARES" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Places}" ItemTemplate="{StaticResource JournalEntry}" />
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

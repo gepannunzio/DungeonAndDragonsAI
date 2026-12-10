@@ -47,7 +47,8 @@ En la pestaña **Actions** del repositorio, abrí la última corrida verde del w
 
 ## 2. La pantalla principal
 
-- **Barra lateral**: la lista de campañas, **+ Nueva campaña**, **Unirse a una partida**, **Abrir sala online** y **Configuración**. El botón **‹** (o Ctrl+B) oculta la lista.
+- **Barra lateral**: la lista de campañas, **+ Nueva campaña**, **⚡ Partida rápida**, **Unirse a una partida**, **Abrir sala online** y **Configuración**. El botón **‹** (o Ctrl+B) oculta la lista.
+- **⚡ Partida rápida**: un one-shot para jugar ya, con Claude de DM, reglas 2024 y nivel 3, sin armar personajes ni plan. Elegís uno de cuatro héroes armados por la app (Tavi Roca, guerrera humana; Ilo Brezal, pícaro mediano; Sereth Vaun, mago elfo; Dalla Piedrahonda, clériga enana: hojas completas con equipo, monedas y conjuros) y cómo empieza la historia (tres ganchos, o **Que lo decida el DM**). Con **Con compañeros** (tildado) los otros tres van con vos y los juega el DM; sin tildar vas solo, que a nivel 3 es más difícil. **¡A jugar!** crea la campaña («Partida rápida: …», heroica, de una sesión) y el DM arranca la primera escena. Queda en la lista como cualquier otra.
 - **Menú de cada campaña**: clic derecho o el botón **⋯**.
   - **Abrir**.
   - **Renombrar** (también F2): cambia solo el nombre que ves en la lista. La partida y el DM siguen igual.
@@ -142,7 +143,17 @@ Si la campaña empieza en un nivel mayor que 1, cada personaje (a mano o hecho p
 
 **Avisos**: si la app está detrás de otras ventanas y el DM responde, te piden una tirada, es tu turno, alguien te escribe o (si dirigís) un jugador te manda algo para aprobar, la app **titila en la barra de tareas** hasta que la traés al frente y, con los sonidos prendidos, suena una campanita (una sola vez aunque lleguen varias cosas juntas). Mientras la mirás, no pasa nada. Se apaga en **Configuración → Voz, música y sonidos → Los avisos**.
 
+**Previamente en…**: al abrir una campaña ya empezada, arriba del chat aparece un recuadro con la última sesión que el DM anotó en el cuaderno (o, si todavía no anotó ninguna, dónde quedó la partida). **🔊 Escuchar** lo lee con la voz del DM y **✕** lo cierra; también se va solo cuando mandás tu primer mensaje.
+
+**Terminar sesión**: **🌙 Terminar sesión** (arriba del cuadro donde escribís) manda lo que escribiste, o «Terminamos la sesión por hoy.» si no escribiste nada, y le pide al DM que cierre la escena en un buen lugar y anote la sesión en el cuaderno. La próxima vez que abras la campaña, esa anotación es el «Previamente en…».
+
+**Descansos**: debajo del personaje elegido en el panel del grupo. **☕ Descanso corto** escribe «Bram hace un descanso corto y gasta un dado de golpe.» en tu mensaje y prepara el dado de golpe con tu Constitución en la bandeja: tocá **Tirar** (una vez por cada dado que gastes) y mandalo; el DM te suma los PV y marca los dados gastados. **🛏 Descanso largo** escribe el descanso en tu mensaje; el DM decide si pueden descansar ahí y, si pueden, te devuelve los PV y los dados de golpe. Con la mesa abierta, cada uno descansa con su personaje; los compañeros que lleva el DM descansan con el grupo.
+
 **Notas del DM (cosas escritas)**: cuando tu personaje recibe o encuentra algo escrito (una carta, una inscripción, un acertijo), el DM te lo entrega y queda guardado en la pestaña **Historia** de tu hoja para releerlo. Si se lo da a otro jugador, solo lo lee él.
+
+**Diario del grupo**: el botón **Diario** de arriba abre lo que el grupo sabe hasta ahora, en tres columnas: **Misiones** (las abiertas primero, con su estado: Abierta, Cumplida o Fallida), **Personas** y **Lugares**, cada una con una nota corta. Lo escribe el DM a medida que juegan (solo lo que los personajes vieron o saben, nunca sus secretos), y cuando anota algo nuevo el botón dice **Diario •** hasta que lo abrís. Se arma de nuevo al abrir la campaña. Lo ven también los jugadores que se unen: en la app con el mismo botón, en el navegador al final del dorso de la hoja. En una mesa con DM humano no hay diario (podés usar el cuaderno).
+
+**Sugerencias de acciones**: si tildás **💡 Sugerencias** (arriba del cuadro donde escribís), el DM termina cada respuesta con dos a cuatro ideas cortas de qué podría hacer tu personaje. Tocás una y queda escrita en el cuadro (delante de lo que ya tenías, por ejemplo una tirada) para que la cambies o la mandes; nada se envía solo, y podés hacer cualquier otra cosa. Vienen apagadas; el tilde queda guardado para todas las campañas. Son para jugar solo: con la mesa abierta a otros jugadores el DM no las escribe y la casilla no aparece.
 
 ---
 
@@ -157,6 +168,16 @@ En el chat, **Hoja completa** abre la hoja de papel **en una ventana aparte**, c
 **Tocá cualquier número para preparar su tirada** en la bandeja de dados; se tira con **Tirar**.
 
 **La hoja la lleva el DM.** Cuando pasa algo en el juego (daño, curación, descansos, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten. Vos no podés editarla, y pedirle "dame 100 de oro" no sirve: tiene que pasar en la partida. (En una mesa con DM humano es distinto: ver [Hojas](#143-hojas).)
+
+**Objetos mágicos**: cuando el DM te da un objeto mágico, aparece en **Objetos mágicos** con su tipo, su rareza, si requiere sintonización y su texto (los del SRD llegan con su nombre en castellano). El DM también te sintoniza con ellos (tres como máximo, y solo los que lo requieren) y te los saca si los perdés o los gastás. Un arma mágica suma su bonificador al ataque y al daño en la tabla de ataques: una «Espada larga +1» reemplaza a la espada larga común.
+
+**Subir de nivel**: cuando a tu personaje le alcanza la experiencia, o el DM te da un nivel por un hito de la historia, aparece «**Bram puede subir de nivel.**» arriba del cuadro de texto (y **⬆ Subir de nivel** debajo de su hoja).
+
+1. **⬆ Subir de nivel** abre el mismo asistente paso a paso de la mesa con DM humano: los **PV** (promedio, o tirar el dado de golpe), la **mejora de característica** (+2 a una, +1 a dos, o una dote) cuando el nivel la da, la **subclase** cuando llega su nivel, la **pericia** si su clase la gana, los **trucos y conjuros nuevos** y, si su clase puede, **cambiar un conjuro**. A la derecha ves cómo queda la hoja.
+2. **Subir de nivel** lo aplica: si elegiste tirar, la app tira el dado en ese momento. La hoja cambia, queda guardada (la ves al volver a abrir la campaña) y en el chat queda «⬆ Bram sube a nivel 6» con lo que cambió.
+3. El DM se entera con tu próximo mensaje: la app le pasa la hoja nueva. Lo que la app no aplica sola (una dote, los rasgos de una subclase que no está en el SRD) lo aplica él.
+
+El DM nunca te cambia el nivel por su cuenta: lo da con la experiencia o con un hito, y el resto lo elegís vos. Los compañeros que juega el DM los subís vos también, desde su hoja. Con la mesa abierta, cada jugador sube el suyo (ver [Cómo se juega en la mesa](#134-cómo-se-juega-en-la-mesa)).
 
 **Zoom**: arriba a la derecha (**−**, **100%**, **+**), o con Ctrl + ruedita, o Ctrl + «+», «−» y «0». En 100% la hoja ocupa el ancho de la ventana, y la app recuerda el zoom.
 
@@ -199,6 +220,7 @@ El DM lee cada respuesta en voz alta, en tu PC, gratis y sin internet.
 - En el chat: **■ Callar** corta la voz, **🔊 Escuchar** relee una respuesta.
 - **El párrafo que se está leyendo se marca** con un fondo dorado suave, también mientras el DM sigue escribiendo.
 - Con la respuesta en vivo, la voz arranca con el primer párrafo terminado y sigue con los demás a medida que llegan.
+- **Una voz para cada personaje**: cuando un PNJ habla, el DM empieza ese párrafo con su nombre en negrita (**Mara:** —¿Otra vez vos?) y la app lo lee con una voz natural propia, de mujer o de hombre según le dijo el DM (o, si no lo dijo, según el nombre: los que terminan en «a» suenan como de mujer). Cada personaje conserva su voz toda la campaña y nunca usa la del narrador; el nombre no se lee. Funciona solo con una voz «natural» elegida para el narrador (hay cinco de mujer y cinco de hombre; con más personajes se repiten). Con una voz «básica», o con la casilla **Una voz distinta para cada personaje que habla** apagada (en **Configuración → Voz, música y sonidos**), el narrador lee todo, nombres incluidos. La primera vez que habla un personaje la app todavía puede adivinar su voz; desde la respuesta siguiente usa la que dijo el DM.
 - En **Configuración → Voz, música y sonidos** elegís la voz y la velocidad, la probás o la apagás.
 
 Solo se leen las respuestas nuevas, nunca las de antes al abrir la campaña.
@@ -236,7 +258,7 @@ Cada tema se baja la primera vez que suena (entre 1 y 10 MB). En **Configuració
 
 Cada campaña tiene su cuaderno: **Estado**, **Arco y plan**, **Mundo y facciones**, **PNJs**, **Sesiones** y **Preferencias**. El botón **Cuaderno** (en el chat o en tu mesa de DM) lo abre.
 
-- En una campaña con Claude, el plan, el mundo y los PNJs están tapados para no spoilearte (**Leer igual** los muestra). El DM los escribe y actualiza solo, y suma una entrada a **Sesiones** cuando cierra una escena importante. Las campañas viejas empiezan con el cuaderno vacío y el DM lo completa en su próxima respuesta.
+- En una campaña con Claude, el plan, el mundo y los PNJs están tapados para no spoilearte (**Leer igual** los muestra). El DM los escribe y actualiza solo, y suma una entrada a **Sesiones** cuando cierra una escena importante o cuando tocás **🌙 Terminar sesión**; la última entrada es el «Previamente en…» que ves al volver a abrir la campaña. Las campañas viejas empiezan con el cuaderno vacío y el DM lo completa en su próxima respuesta.
 - Si dirigís vos, escribís cada página (se guarda al cambiar de página o con **Guardar**) y el asistente la lee cuando le preguntás.
 - **Solo lo ve quien dirige**: el anfitrión, o el jugador al que le diste el rol de DM ([14.8](#148-que-dirija-otro-jugador)). Mientras dirige otro, el anfitrión juega como uno más y no lo abre; los jugadores nunca lo ven.
 - Debajo están las **skills del DM**: la persona, las guías y la configuración fijas de la campaña, y las reglas que se le mandan en cada turno. **Abrir la carpeta** muestra los archivos en `%AppData%\DndAi\cuadernos`.
@@ -311,6 +333,7 @@ Para que cada uno arme su propio personaje:
 - Cada uno actúa solo por su personaje, y el DM resuelve cada personaje solo con lo que dijo y tiró su jugador.
 - En combate, cada uno mueve su ficha en su turno (en la app arrastrándola, en el navegador tocando la ficha y después la casilla).
 - Tu PC revisa cada personaje que llega: nivel, puntos de vida y atributos posibles, nombres sin repetir y textos sin pedidos fuera del juego.
+- **Subir de nivel**: cuando le toca a un personaje (experiencia o un nivel que dio el DM), su jugador ve **⬆ Subir de nivel** debajo de su hoja. En la app elige paso a paso y toca **Subir de nivel**; en el navegador, el botón lo sube con lo recomendado (PV promedio, la mejora que más le sirve a su clase y la subclase del SRD). Lo aplica tu PC, que revisa que le toque y lo que eligió, y el DM se entera con el próximo mensaje. Vos subís el tuyo y los que nadie tomó.
 
 ---
 
@@ -343,6 +366,7 @@ Con **📎** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próximo
 - **Armas y ataques**: en edición, el recuadro **Ataques y conjuros** muestra cada arma con su nombre, **Mág.** (bonificador mágico, se suma al ataque y al daño), **Ataq.**, **Daño** (como «1d8+3»), **Tipo** y una línea de notas (alcance, propiedades, «+1d6 fuego»). Lo que no cambies sigue calculándose solo (si sube la Fuerza, sube el ataque). **+ Agregar ataque** suma uno a mano (si el nombre es de un arma del SRD, como «Daga de plata», arranca con sus números); **✕** saca un arma de la hoja y **Recalcular las armas** borra los cambios a mano y vuelve a las armas del equipo.
 - Cada jugador puede hacer lo mismo con la suya («✏ Editar mi hoja»), pero su cambio **espera tu aprobación** en **Cambios de hoja pedidos** (**Aprobar** o **Rechazar**). Si cerrás la campaña antes de decidir, los pedidos se pierden.
 - Todo cambio queda anotado en el canal privado de ese personaje («📝 Lira (Ana) cambia la hoja de Lira (aprobado por el DM): po 0 → 40»).
+- **Descanso largo**: debajo de la hoja elegida, **🛏 Descanso largo** (ese personaje) o **🛏 Todo el grupo**. Deja los PV al máximo, saca los PV temporales, devuelve los dados de golpe (todos con las reglas 5.5e; con las de 5e, la mitad del nivel, al menos uno) y borra las salvaciones de muerte. La Mesa lo anuncia y cada cambio queda en el canal de su personaje, como cualquier cambio de hoja. Los espacios de conjuro y los usos de rasgos los lleva cada jugador.
 
 ### 14.4 Tablero
 
@@ -379,6 +403,7 @@ La respuesta la ves solo vos y **la podés cambiar antes de usarla**:
 
 - **Pasarlo a mi mensaje** la copia para que la cambies y la mandes. Con una imagen, la adjunta a tu próximo mensaje.
 - **Repartir a:** la pone, con el título que elijas, en la pestaña Historia de **todos** o de **un personaje** (solo su jugador se entera, en su canal).
+- **Guardar en el cuaderno** (solo con un resumen de la sesión): lo agrega, con su título y como lo dejaste, al final de **Sesiones** en tu cuaderno.
 
 Con una imagen, los jugadores ven **solo la imagen**, nunca el pedido.
 
@@ -413,9 +438,9 @@ Está ordenada por secciones; se ve una a la vez.
 | Sección | Qué tiene |
 |---|---|
 | Apariencia | La letra de la hoja y la del chat, y **el tamaño del chat** (14 a 28 puntos). La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
-| Voz, música y sonidos | La voz del DM (voz, velocidad, probar, apagar); la música de la escena (encender, volumen, bajarla mientras habla el DM); los efectos de sonido (encender, volumen); los avisos en la barra de tareas. |
+| Voz, música y sonidos | La voz del DM (voz, velocidad, probar, apagar) y **una voz distinta para cada personaje que habla** (prendida); la música de la escena (encender, volumen, bajarla mientras habla el DM); los efectos de sonido (encender, volumen); los avisos en la barra de tareas. |
 | Imágenes | Placa de video, **Probar las imágenes**, dibujar solas. |
-| Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key (aplican a las campañas nuevas), y **mostrar la respuesta del DM mientras la escribe** (aplica a todas). |
+| Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key (aplican a las campañas nuevas), **mostrar la respuesta del DM mientras la escribe** y **sugerir acciones al final de cada respuesta** (apagada; es la misma casilla **💡 Sugerencias** del chat), que aplican a todas. |
 | Reglas | Tus manuales de 5.5e: **Importar PDF…** y **Quitar**. |
 | Jugar online | Dirección del servidor de salas y **Publicar el servidor desde la app**. |
 

@@ -29,6 +29,9 @@
         <DataTemplate DataType="{x:Type vm:RelaySetupViewModel}">
             <views:RelaySetupView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:QuickGameViewModel}">
+            <views:QuickGameView />
+        </DataTemplate>
         <!-- What can be done with one campaign of the list: right click on it, or its «⋯» button. Each item gets its own copy. -->
         <ContextMenu x:Key="CampaignMenu" x:Shared="False">
             <MenuItem Header="Abrir" Click="OnOpenMenu" InputGestureText="Enter" />
@@ -90,6 +93,8 @@
             </TextBlock>
             <Button DockPanel.Dock="Top" Content="+ Nueva campaña" Style="{StaticResource PrimaryButton}"
                     Command="{Binding NewCampaignCommand}" Margin="0,0,0,8" />
+            <Button DockPanel.Dock="Top" Content="⚡ Partida rápida" Style="{StaticResource SecondaryButton}"
+                    Command="{Binding OpenQuickGameCommand}" Margin="0,0,0,8" ToolTip="Un one-shot ya armado: elegís un héroe y a jugar" />
             <Button DockPanel.Dock="Top" Content="Unirse a una partida" Style="{StaticResource SecondaryButton}"
                     Command="{Binding JoinGameCommand}" Margin="0,0,0,12" ToolTip="Jugar en la mesa de un amigo con la invitación que te pasó" />
 

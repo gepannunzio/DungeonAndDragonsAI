@@ -37,6 +37,23 @@ public sealed partial record SheetChange(string Name)
 
     public IReadOnlyList<string> RemoveItems { get; init; } = [];
 
+    /// <summary>Magic items the DM gives: an SRD item by name (English or Spanish) comes with its kind, rarity and text.</summary>
+    public IReadOnlyList<MagicItem> AddMagicItems { get; init; } = [];
+
+    /// <summary>Magic items taken away, by name (the sheet's Spanish one, or the SRD's English one).</summary>
+    public IReadOnlyList<string> RemoveMagicItems { get; init; } = [];
+
+    /// <summary>Items the character attunes to (only items that need it, three at most) or stops being attuned to.</summary>
+    public IReadOnlyList<string> Attune { get; init; } = [];
+
+    public IReadOnlyList<string> Unattune { get; init; } = [];
+
+    /// <summary>A magic weapon's bonus on the attacks table (0 takes it off).</summary>
+    public IReadOnlyList<WeaponBonus> WeaponBonuses { get; init; } = [];
+
+    /// <summary>The DM grants a level (a milestone): the player levels up in the app, which applies it and tells the DM.</summary>
+    public bool LevelUp { get; init; }
+
     // The rest of the sheet, changed by hand at a table a person runs (the DM's sheet block never sends these).
 
     public const int MaxText = 4000;
@@ -123,8 +140,12 @@ public sealed partial record SheetChange(string Name)
             equipment = Items.Remove(equipment, item);
         foreach (var item in AddItems)
             equipment = Items.Add(equipment, item);
+        var magic = MagicItemsAfter(character.MagicItems);
+        var attacks = WeaponBonuses.Count == 0 ? character.AttackEdits : CleanEdits(WithBonuses(character, character.AttackEdits));
         return character with
         {
+            MagicItems = magic,
+            AttackEdits = attacks,
             CurrentHitPoints = hp == character.MaxHitPoints ? null : hp,
             TemporaryHitPoints = Math.Max(0, TemporaryHitPoints ?? character.TemporaryHitPoints),
             HitDiceUsed = Math.Clamp(HitDiceUsed ?? character.HitDiceUsed, 0, character.Level),
@@ -186,6 +207,63 @@ public sealed partial record SheetChange(string Name)
             MagicItems = MagicItems is { } items ? CleanItems(items) : c.MagicItems,
             AttackEdits = AttackEdits is { } edits ? CleanEdits(edits) : c.AttackEdits,
         };
+    }
+
+    /// <summary>The magic items after the DM's additions, removals and attunements (unchanged when the block has none).</summary>
+    private IReadOnlyList<MagicItem> MagicItemsAfter(IReadOnlyList<MagicItem> items)
+    {
+        if (AddMagicItems.Count == 0 && RemoveMagicItems.Count == 0 && Attune.Count == 0 && Unattune.Count == 0)
+            return items;
+        var list = items.ToList();
+        foreach (var name in RemoveMagicItems)
+        {
+            var index = list.FindIndex(i => Characters.MagicItems.SameItem(i.Name, name));
+            if (index >= 0)
+                list.RemoveAt(index);
+        }
+        list.AddRange(AddMagicItems);
+        foreach (var name in Unattune)
+            list = list.Select(i => Characters.MagicItems.SameItem(i.Name, name) ? i with { Attuned = false } : i).ToList();
+        foreach (var name in Attune)
+        {
+            var index = list.FindIndex(i => Characters.MagicItems.SameItem(i.Name, name) && i.RequiresAttunement && !i.Attuned);
+            if (index >= 0 && list.Count(i => i.Attuned) < MagicItem.MaxAttuned)
+                list[index] = list[index] with { Attuned = true };
+        }
+        // Items given most recently first lose their attunement when a block asks for more than three.
+        return CleanItems(list);
+    }
+
+    /// <summary>
+    /// The attacks table with the DM's magic weapons: a weapon the sheet has gets its row's bonus; one it lacks gets a row of
+    /// its own, named as the DM wrote it.
+    /// </summary>
+    private IReadOnlyList<AttackEdit> WithBonuses(Character character, IReadOnlyList<AttackEdit> edits)
+    {
+        var list = edits.ToList();
+        var rows = Weapons.WeaponAttacks(character).Select(a => a.Name).ToList();
+        foreach (var bonus in WeaponBonuses)
+        {
+            var amount = Math.Clamp(bonus.Bonus, 0, 3);
+            // The row the weapon names: "Longsword", "espada larga" and "Espada larga +1" all mean the sheet's "Espada larga".
+            var row = rows.FirstOrDefault(r => Weapons.Normalize(r) == Weapons.Normalize(bonus.Weapon.Trim()))
+                ?? (Weapons.FindIn(bonus.Weapon) is [var known] ? rows.FirstOrDefault(r => r == known.Name) : null);
+            var index = list.FindIndex(e => row is not null
+                ? e.Of is { } of && string.Equals(of.Trim(), row, StringComparison.OrdinalIgnoreCase)
+                : e.Of is null && Weapons.Normalize(e.Name) == Weapons.Normalize((bonus.Name ?? bonus.Weapon).Trim()));
+            if (index >= 0)
+                // Without its bonus, a row the DM named for the magic ("Espada larga +1") goes back to the weapon's own name.
+                list[index] = list[index] with
+                {
+                    MagicBonus = amount,
+                    Name = bonus.Name is { Length: > 0 } named ? named : amount == 0 && list[index].Of is { } of ? of : list[index].Name,
+                };
+            else if (amount > 0)
+                list.Add(new AttackEdit { Of = row, Name = bonus.Name ?? row ?? bonus.Weapon, MagicBonus = amount });
+        }
+        // A row that only carried a bonus the DM took off goes back to following the sheet.
+        return list.Where(e => e.Of is not { } of || e.MagicBonus != 0 || (e.Name.Trim().Length > 0 && Weapons.Normalize(e.Name.Trim()) != Weapons.Normalize(of.Trim()))
+            || e.AttackBonus is not null || e.Damage is not null || e.DamageType is not null || e.Notes is not null || e.Hidden).ToList();
     }
 
     /// <summary>Named items only, inside the length limits, known rarities, attuned only when it needs it and to three at most.</summary>
@@ -389,8 +467,59 @@ public static partial class SheetBlock
             Platinum = Int(coins, "pp"),
             AddItems = Strings(item, "add_items"),
             RemoveItems = Strings(item, "remove_items"),
+            AddMagicItems = MagicItemsIn(item, "add_magic_items"),
+            RemoveMagicItems = Strings(item, "remove_magic_items"),
+            Attune = Strings(item, "attune"),
+            Unattune = Strings(item, "unattune"),
+            WeaponBonuses = BonusesIn(item, "weapon_bonus"),
+            LevelUp = item.TryGetProperty("level_up", out var up) && up.ValueKind == JsonValueKind.True,
         };
     }
+
+    /// <summary>
+    /// The DM's magic items: a name (an SRD item, English or Spanish, comes complete) or an object with name, kind, rarity,
+    /// attunement and a short description for an item of the DM's own.
+    /// </summary>
+    private static IReadOnlyList<MagicItem> MagicItemsIn(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array)
+            return [];
+        var items = new List<MagicItem>();
+        foreach (var entry in list.EnumerateArray().Take(10))
+        {
+            var written = entry.ValueKind == JsonValueKind.String ? entry.GetString() : Str(entry, "name");
+            if (string.IsNullOrWhiteSpace(written))
+                continue;
+            if (Characters.MagicItems.Find(written) is { } srd)
+            {
+                items.Add(srd.ToItem() with { Attuned = srd.RequiresAttunement && entry.ValueKind == JsonValueKind.Object && Bool(entry, "attuned") });
+                continue;
+            }
+            var attunement = entry.ValueKind == JsonValueKind.Object && Bool(entry, "attunement");
+            items.Add(new MagicItem
+            {
+                Name = written.Trim(),
+                Kind = Str(entry, "kind") ?? "",
+                Rarity = Str(entry, "rarity")?.Trim().ToLowerInvariant().Replace(' ', '-') ?? "",
+                RequiresAttunement = attunement,
+                Attuned = attunement && Bool(entry, "attuned"),
+                Description = Str(entry, "description") ?? "",
+            });
+        }
+        return items;
+    }
+
+    private static IReadOnlyList<WeaponBonus> BonusesIn(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray()
+                .Where(e => Str(e, "weapon") is { Length: > 0 } && Int(e, "bonus") is not null)
+                .Take(10)
+                .Select(e => new WeaponBonus(Str(e, "weapon")!.Trim(), Int(e, "bonus")!.Value, Str(e, "name") is { Length: > 0 } n ? n.Trim() : null))
+                .ToList()
+            : [];
+
+    private static bool Bool(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     /// <summary>
     /// The sheets as the app shows them, sent to the DM with each player message, so a change the DM forgot to write
@@ -406,7 +535,7 @@ public static partial class SheetBlock
             var coins = c.Coins;
             var hitDie = Srd5e.ClassById(c.Class)?.HitDie ?? 8;
             return $"- {c.Name}: hp {c.HitPoints}/{c.MaxHitPoints}, temp_hp {c.TemporaryHitPoints}, hit_dice_used {c.HitDiceUsed} of {c.Level}d{hitDie}, "
-                + $"death_saves {c.DeathSaveSuccesses} successes / {c.DeathSaveFailures} failures, inspiration {(c.Inspiration ? "yes" : "no")}, xp {c.Experience}, "
+                + $"death_saves {c.DeathSaveSuccesses} successes / {c.DeathSaveFailures} failures, inspiration {(c.Inspiration ? "yes" : "no")}, level {c.Level}, xp {c.Experience}, "
                 + $"coins {coins.Copper} cp {coins.Silver} sp {coins.Electrum} ep {coins.Gold} gp {coins.Platinum} pp. "
                 + $"Equipment: {(string.IsNullOrWhiteSpace(c.Equipment) ? "none" : c.Equipment.Replace("\n", ", ").Trim())}"
                 + (c.Spells.Count > 0 ? $" | spells: {SrdSpells.DmText(c.Spells)}" : "")
@@ -437,6 +566,9 @@ public static partial class SheetBlock
             ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim()).Where(x => x.Length > 0).ToList()
             : [];
 }
+
+/// <summary>A magic weapon in a DM's sheet block: the weapon as the sheet or the SRD names it, its bonus, and an optional name for the row.</summary>
+public sealed record WeaponBonus(string Weapon, int Bonus, string? Name = null);
 
 /// <summary>Adds and removes items in the free-text equipment list ("Cota de malla, espada larga, 10 antorchas").</summary>
 internal static class Items

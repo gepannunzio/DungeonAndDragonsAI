@@ -42,6 +42,8 @@
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa" />
                 <Button DockPanel.Dock="Right" Content="Cuaderno" Command="{Binding OpenNotebookCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El estado, el plan, el mundo, los PNJs y las sesiones de la campaña, y las skills del DM" />
+                <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Command="{Binding Journal.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce" />
                 <Button DockPanel.Dock="Right" Content="🔍" Command="{Binding Search.OpenCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Buscar en el chat (Ctrl+F)" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
@@ -173,9 +175,51 @@
         <!-- Searching the chat (Ctrl+F) -->
         <views:ChatSearchBar DockPanel.Dock="Top" DataContext="{Binding Search}" />
 
+        <!-- «Previamente en…»: the last session the DM wrote in the notebook, when the campaign opens again -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,14" MaxWidth="820" HorizontalAlignment="Left"
+                Visibility="{Binding HasRecap, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource ChipButton}" Command="{Binding CloseRecapCommand}" ToolTip="Cerrar" />
+                    <Button DockPanel.Dock="Right" Content="🔊 Escuchar" Style="{StaticResource ChipButton}" Margin="0,0,8,4" Command="{Binding ListenRecapCommand}"
+                            ToolTip="Que la voz del DM lo lea" />
+                    <TextBlock Text="{Binding RecapTitle}" Style="{StaticResource DisplayText}" FontSize="18" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
+                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding Recap}" FontFamily="{DynamicResource ChatFont}" FontSize="{DynamicResource ChatFontSize}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextBrush}" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right" Content="🌙 Terminar sesión" Style="{StaticResource ChipButton}" Margin="14,0,0,0" VerticalAlignment="Center"
+                        Command="{Binding EndSessionCommand}"
+                        ToolTip="Manda tu mensaje (o «Terminamos la sesión por hoy.») y el DM cierra la escena y anota la sesión; la próxima vez la ves en «Previamente en…»" />
+                <CheckBox DockPanel.Dock="Right" Content="💡 Sugerencias" IsChecked="{Binding SuggestActions}" FontSize="12" VerticalAlignment="Center"
+                          Visibility="{Binding CanSuggest, Converter={StaticResource BoolToVisibility}}"
+                          ToolTip="El DM termina cada respuesta con algunas ideas de qué hacer; tocás una y queda escrita acá abajo para que la cambies o la mandes" />
+                <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+            </DockPanel>
+            <!-- The DM's suggested actions (when the player asked for them): a click writes one in the box, nothing is sent yet -->
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Suggestions}" Margin="0,0,0,4"
+                          Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource ChipButton}" Padding="10,5" Margin="0,0,6,6" FontSize="13" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.UseSuggestionCommand, ElementName=Root}" ToolTip="Escribirla abajo (podés cambiarla antes de enviar)">
+                            <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="420" />
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
@@ -208,6 +252,25 @@
 
         <!-- The scene's music -->
         <views:AmbienceBar DockPanel.Dock="Bottom" Margin="0,8,0,0" DataContext="{Binding Ambience}" />
+
+        <!-- Level ups that are due (the experience is there, or the DM granted one): the app applies them and tells the DM -->
+        <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding LevelUpCandidates}" Margin="0,8,0,0"
+                      Visibility="{Binding HasLevelUpCandidates, Converter={StaticResource BoolToVisibility}}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,6">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="⬆ Subir de nivel" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="10,0,0,0"
+                                    Command="{Binding DataContext.OpenLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}"
+                                    ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros" />
+                            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
+                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" puede subir de nivel." />
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
         <!-- Status / retry -->
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0"
@@ -362,6 +425,13 @@
                 <ComboBox ItemsSource="{Binding VisibleParty}" SelectedItem="{Binding SelectedMember}" DisplayMemberPath="Name"
                           ToolTip="Con la mesa abierta ves solo la hoja de tu personaje, como cualquier jugador" />
             </DockPanel>
+            <!-- Rests: a short one puts the hit die in the tray; both write the line in the message, and the DM applies them -->
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}">
+                <Button Content="☕ Descanso corto" Style="{StaticResource ChipButton}" Command="{Binding ShortRestCommand}"
+                        ToolTip="Escribe el descanso en tu mensaje y prepara un dado de golpe en la bandeja: tocá «Tirar» por cada uno que gastes" />
+                <Button Content="🛏 Descanso largo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
+                        ToolTip="Escribe el descanso en tu mensaje; el DM dice si pueden descansar ahí y te devuelve los PV y los dados de golpe" />
+            </StackPanel>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
             <views:MiniSheetView DataContext="{Binding SelectedMember}" Margin="18,0,18,16"
@@ -401,6 +471,36 @@
         </Border>
     </Grid>
 
+
+    <!-- A level up, step by step: the app applies it and tells the DM with the next message -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource WindowBackground}"
+          Visibility="{Binding IsLevelUpOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="36,22,36,20">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseLevelUpCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                <TextBlock Text="Elegí paso a paso. A la derecha ves cómo queda la hoja; la app lo aplica y se lo cuenta al DM con tu próximo mensaje."
+                           Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+                <TextBlock Text="{Binding LevelUpStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,0,0,8"
+                           Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                <Button Content="Subir de nivel" Style="{StaticResource PrimaryButton}" Padding="20,8" HorizontalAlignment="Left"
+                        Command="{Binding ApplyLevelUpCommand}" ToolTip="Si elegiste tirar los PV, la app tira el dado ahora" />
+            </StackPanel>
+            <views:LevelUpView DataContext="{Binding LevelUpEditor}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- The party's journal, over the chat -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
+          Visibility="{Binding Journal.IsOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="24,16,24,20">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="← Volver a la partida" Command="{Binding Journal.CloseCommand}" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Padding="24,18">
+                <views:JournalView DataContext="{Binding Journal}" />
+            </Border>
+        </DockPanel>
+    </Grid>
 
     <!-- The campaign's notebook and the DM's skills, over the chat -->
     <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"

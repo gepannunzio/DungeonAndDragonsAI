@@ -139,6 +139,9 @@ public sealed class LobbyServer : ILobbyServer
             var body = await Read<RollBody>(context);
             return Answer(_host.Roll(context.Request.Headers[TokenHeader].ToString(), body?.Expression, body?.Label, body?.Mode ?? Dice.RollMode.Normal));
         });
+        // At a table Claude runs, a level that is due goes up with the app's suggestion (the host's app checks it and tells the DM).
+        app.MapPost("/api/levelup", (HttpContext context) =>
+            Answer(_host.RequestLevelUp(context.Request.Headers[TokenHeader].ToString())));
         app.MapPost("/api/leave", (HttpContext context) =>
         {
             _host.Leave(context.Request.Headers[TokenHeader].ToString());

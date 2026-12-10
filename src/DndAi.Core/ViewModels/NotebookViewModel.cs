@@ -147,6 +147,21 @@ public sealed partial class NotebookViewModel : ObservableObject
     /// <summary>A page the DM changed was saved: the remote DM's app sends it on to the host's PC.</summary>
     public event Action<NotebookSection, string>? Saved;
 
+    /// <summary>
+    /// Adds an entry at the end of the session log and saves it (a remote DM's app sends it on to the host's PC). False when
+    /// there is no notebook to write here.
+    /// </summary>
+    public bool AppendSession(string entry)
+    {
+        if (_store is null || !IsEditable || Pages.FirstOrDefault(p => p.Section == NotebookSection.Sessions) is not { } page)
+            return false;
+        var log = page.Text.Trim();
+        page.Text = log.Length == 0 ? entry.Trim() : log + "\n\n" + entry.Trim();
+        page.IsDirty = true;
+        Save();
+        return !page.IsDirty;
+    }
+
     /// <summary>Saves the pages the DM changed.</summary>
     [RelayCommand]
     public void Save()
@@ -223,6 +238,7 @@ public static partial class DmSkills
             pages.Add(Skill("Imágenes", DmGuardrails.ImageRules, EveryTurn));
             pages.Add(Skill("Música", DmGuardrails.AmbienceRules, EveryTurn));
             pages.Add(Skill("Notas escritas", DmGuardrails.HandoutRules, EveryTurn));
+            pages.Add(Skill("Diario, voces y sugerencias", DmGuardrails.StoryRules, EveryTurn));
             pages.Add(Skill("Cuaderno", DmGuardrails.NotebookRules, EveryTurn));
         }
         pages.Add(Skill("Cómo dirigir la campaña", DmGuardrails.Craft, EveryTurn));

@@ -28,6 +28,9 @@ public sealed class GameContent
     /// <summary>How the DM gives the characters written handouts. Added at send time.</summary>
     public required string DmHandoutRules { get; init; }
 
+    /// <summary>How the DM keeps the players' journal, marks who speaks and suggests actions (see <see cref="Story.JournalBlock"/>). Added at send time.</summary>
+    public required string DmStoryRules { get; init; }
+
     /// <summary>How the DM keeps the campaign's notebook (see <see cref="Notebook.NotebookBlock"/>). Added at send time.</summary>
     public required string DmNotebookRules { get; init; }
 
@@ -74,6 +77,7 @@ public sealed class GameContent
             DmImageRules = prompts.Single(p => p.Key == "dm-images.md").Value,
             DmAmbienceRules = prompts.Single(p => p.Key == "dm-ambience.md").Value,
             DmHandoutRules = prompts.Single(p => p.Key == "dm-handouts.md").Value,
+            DmStoryRules = prompts.Single(p => p.Key == "dm-story.md").Value,
             DmNotebookRules = prompts.Single(p => p.Key == "dm-notebook.md").Value,
             DmCraft = prompts.Single(p => p.Key == "dm-craft.md").Value,
             DmRules = prompts.Single(p => p.Key == "dm-rules.md").Value,

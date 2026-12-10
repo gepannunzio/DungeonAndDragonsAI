@@ -30,7 +30,9 @@ public sealed record LobbySnapshot(
     string? Status,
     IReadOnlyDictionary<string, Character>? Characters = null,
     LobbyBoard? Board = null,
-    LobbyAmbience? Ambience = null)
+    LobbyAmbience? Ambience = null,
+    IReadOnlyList<Story.JournalEntry>? Journal = null,
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null)
 {
     /// <summary>The page shows the latest lines only; the whole story stays in the host's app.</summary>
     public const int MaxEntries = 200;
@@ -51,7 +53,8 @@ public sealed record LobbySnapshot(
             characters[sheet.Name] = sheet.Character;
         }
         return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State),
-            LobbyAmbience.From(chat.Mood));
+            LobbyAmbience.From(chat.Mood), chat.Journal.IsEmpty ? null : chat.Journal.Entries.TakeLast(300).ToList(),
+            chat.Cast.Genders is { Count: > 0 } voices ? voices : null);
     }
 }
 
@@ -144,7 +147,9 @@ public sealed record LobbyView(
     Campaigns.RulesEdition? Edition = null,
     IReadOnlyList<string>? WhisperTargets = null,
     LobbyDmView? Dm = null,
-    LobbyCreationView? Creation = null);
+    LobbyCreationView? Creation = null,
+    IReadOnlyList<Story.JournalEntry>? Journal = null,
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null);
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);
@@ -200,7 +205,8 @@ public sealed record LobbySheet(
     IReadOnlyList<string>? MagicItems = null,
     string? Portrait = null,
     long? PortraitVersion = null,
-    IReadOnlyList<string>? Proficiencies = null)
+    IReadOnlyList<string>? Proficiencies = null,
+    bool LevelUpReady = false)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -216,7 +222,8 @@ public sealed record LobbySheet(
         s.HasMagicItems ? s.MagicItems.Select(i => i.Text).ToList() : null,
         // The portrait's file, when it is drawn or brought, for the joined player's app to fetch.
         PortraitFile(s), PortraitFile(s) is null ? null : Version(s.Portrait!.ImagePath!),
-        s.HasProficiencies ? s.ProficiencyLines : null);
+        s.HasProficiencies ? s.ProficiencyLines : null,
+        s.LevelUpReady);
 
     private static string? PortraitFile(CharacterSheetViewModel s) =>
         s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;

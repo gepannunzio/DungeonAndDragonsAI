@@ -61,12 +61,36 @@ public sealed class Campaign
     /// <summary>At a table a person runs, the maps the DM painted and kept to use again.</summary>
     public List<Combat.SavedMap> Maps { get; init; } = [];
 
+    /// <summary>
+    /// At a campaign Claude runs, the level ups the players made in the app, in order. The DM never changes a level, so the
+    /// replay of the conversation puts each one back where it was made (<see cref="CampaignLevelUp.At"/>).
+    /// </summary>
+    public List<CampaignLevelUp> LevelUps { get; init; } = [];
+
     [JsonIgnore]
     public bool HasStarted => Transcript.Count > 0;
 
     /// <summary>A person runs this campaign and Claude only helps them.</summary>
     [JsonIgnore]
     public bool IsHumanDm => Settings.Dm == DmKind.Human;
+}
+
+/// <summary>A level up made in the app at a campaign Claude runs: where in the conversation, what was picked and the sheet it left.</summary>
+public sealed record CampaignLevelUp
+{
+    /// <summary>How many messages the conversation held when it was made; the replay applies it right after them.</summary>
+    public int At { get; init; }
+
+    /// <summary>The character's whole sheet after the level up.</summary>
+    public required Characters.Character Sheet { get; init; }
+
+    public Characters.LevelUpChoice? Choice { get; init; }
+
+    /// <summary>The hit die rolled for hit points, when the player chose to roll.</summary>
+    public int? Rolled { get; init; }
+
+    /// <summary>"Nivel 4: +8 PV, Mejora de característica…", for the chat.</summary>
+    public string Summary { get; init; } = "";
 }
 
 public sealed record CampaignSummary(Guid Id, string Name, DateTimeOffset UpdatedAt, int MessageCount);

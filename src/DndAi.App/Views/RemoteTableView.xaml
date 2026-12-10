@@ -85,6 +85,10 @@
                 </StackPanel>
                 <Button DockPanel.Dock="Right" Content="🔍" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="10,0,0,0" VerticalAlignment="Bottom"
                         Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el chat (Ctrl+F)" />
+                <!-- At a table Claude runs: the party's journal the DM keeps -->
+                <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                        VerticalAlignment="Bottom" Command="{Binding Journal.OpenCommand}" ToolTip="Las personas, los lugares y las misiones que el grupo conoce"
+                        Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                     <TextBlock Text="{Binding Players, StringFormat='En la mesa: {0}'}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
@@ -331,16 +335,16 @@
                 <Button Content="✏ Editar mi hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,16" HorizontalAlignment="Left"
                         Command="{Binding EditSheetCommand}" Visibility="{Binding SheetEditor.HasCharacter, Converter={StaticResource BoolToVisibility}}"
                         ToolTip="Abre tu hoja entera para cambiar cualquier campo; el DM lo aprueba antes de que cambie" />
-                <!-- At a table a person runs: level ups the DM approves, and Claude's help on the host's PC -->
+                <!-- Level ups: the DM approves them at a table a person runs; the host's app applies them at one Claude runs, when they are due -->
+                <StackPanel Margin="18,0,18,16" Visibility="{Binding ShowsLevelUp, Converter={StaticResource BoolToVisibility}}">
+                    <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left"
+                            Command="{Binding OpenLevelUpCommand}" ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros" />
+                    <TextBlock Text="{Binding LevelUpHint}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding LevelUpStatus}" Foreground="{DynamicResource NoticeBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
+                <!-- At a table a person runs: Claude's help on the host's PC -->
                 <StackPanel Margin="18,0,18,16" Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}}">
-                    <StackPanel Visibility="{Binding HasSheet, Converter={StaticResource BoolToVisibility}}">
-                        <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" HorizontalAlignment="Left"
-                                Command="{Binding OpenLevelUpCommand}" ToolTip="Elegís paso a paso (PV, mejora o dote, subclase, conjuros) y se lo mandás al DM para que lo apruebe" />
-                        <TextBlock Text="{Binding LevelUpHint}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        <TextBlock Text="{Binding LevelUpStatus}" Foreground="{DynamicResource NoticeBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
-                                   Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                        <Border Height="14" />
-                    </StackPanel>
                     <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
                                Text="Para preguntarle a Claude reglas o cómo jugaría tu personaje, tocá «🤖 Claude» arriba." />
                 </StackPanel>
@@ -434,16 +438,27 @@
         <DockPanel Margin="36,22,36,20">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
                 <Button DockPanel.Dock="Left" Content="← Volver a la partida" Command="{Binding CloseLevelUpCommand}" Margin="0,0,16,0" VerticalAlignment="Center" />
-                <TextBlock Text="Elegí paso a paso. A la derecha ves cómo queda tu hoja; el DM lo revisa y lo aprueba."
+                <TextBlock Text="{Binding LevelUpIntro}"
                            Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
             </DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
                 <TextBlock Text="{Binding LevelUpStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,0,0,8"
                            Visibility="{Binding LevelUpStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
-                <Button Content="Mandárselo al DM" Style="{StaticResource PrimaryButton}" Padding="20,8" HorizontalAlignment="Left"
-                        Command="{Binding RequestLevelUpCommand}" ToolTip="Si elegiste tirar los PV, la tirada la hace la app del DM al aprobarlo" />
+                <Button Content="{Binding LevelUpSendText}" Style="{StaticResource PrimaryButton}" Padding="20,8" HorizontalAlignment="Left"
+                        Command="{Binding RequestLevelUpCommand}" ToolTip="Si elegiste tirar los PV, la tirada la hace la app del DM o del anfitrión" />
             </StackPanel>
             <views:LevelUpView DataContext="{Binding LevelUpEditor}" />
+        </DockPanel>
+    </Grid>
+
+    <!-- The party's journal, as the host's DM keeps it -->
+    <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
+          Visibility="{Binding Journal.IsOpen, Converter={StaticResource BoolToVisibility}}">
+        <DockPanel Margin="24,16,24,20">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="← Volver a la partida" Command="{Binding Journal.CloseCommand}" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Padding="24,18">
+                <views:JournalView DataContext="{Binding Journal}" />
+            </Border>
         </DockPanel>
     </Grid>
 

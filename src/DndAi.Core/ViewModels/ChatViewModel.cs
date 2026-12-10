@@ -76,9 +76,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         LobbyServerFactory? lobbyServers = null, LobbyRelayFactory? lobbyRelays = null, Notes.NotesStore? notes = null,
         LobbyViewModel? room = null, IReadOnlyDictionary<string, string>? roomSeats = null, Func<Campaign, Task>? save = null,
         AmbienceViewModel? ambience = null, SheetZoomViewModel? sheetZoom = null, Notebook.NotebookStore? notebook = null,
-        Func<Settings.AppSettings>? settings = null)
+        Func<Settings.AppSettings>? settings = null, Action<Settings.AppSettings>? saveSettings = null)
     {
         _settings = settings ?? (() => new Settings.AppSettings());
+        _saveSettings = saveSettings;
+        _suggestActions = _settings().SuggestActions;
         _notebookStore = notebook;
         Notebook = new NotebookViewModel(notebook, campaign);
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
@@ -86,21 +88,29 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
         Narrator = narrator ?? new NarratorViewModel(null, () => new Settings.AppSettings());
+        // Each character who speaks gets a voice of their own.
+        Narrator.Cast = Cast;
         Images = images ?? ImageStudio.None;
         Ambience = ambience ?? new AmbienceViewModel(null, null, null);
         // The music plays softer while the DM speaks.
         Ambience.Follow(Narrator);
         _dmFactory = dmFactory;
-        roller ??= new DiceRoller();
+        _roller = roller ??= new DiceRoller();
         Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
         Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
-        foreach (var message in campaign.Transcript.Where(m => !m.Hidden))
+        for (var i = 0; i < campaign.Transcript.Count; i++)
         {
+            // Level ups made in the app go back in where they were made.
+            ReplayLevelUps(i);
+            var message = campaign.Transcript[i];
+            if (message.Hidden)
+                continue;
             if (message.Role == MessageRole.User)
             {
+                Suggestions = [];
                 if (message.DisplayText.Length > 0)
                     Entries.Add(new ChatEntry(ChatAuthor.Player, message.DisplayText));
             }
@@ -109,6 +119,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
                 AddNarration(message.DisplayText);
             }
         }
+        ReplayLevelUps(campaign.Transcript.Count);
         // The music of the mood the game was left in.
         _ = Ambience.SetMoodAsync(_mood);
         foreach (var sheet in Party)
@@ -140,6 +151,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             AttachRoom(roomSeats);
         }
         UpdateVisibleParty();
+        RefreshLevelUps();
+        ShowRecap();
     }
 
     /// <summary>The characters the players can take: the ones the player controls; the DM's companions stay with the DM.</summary>
@@ -256,6 +269,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             AttachRoom(null);
         OnPropertyChanged(nameof(InputPrompt));
         OnPropertyChanged(nameof(HostSeatOptions));
+        OnPropertyChanged(nameof(CanSuggest));
         if (Table?.HostSeat is not null)
         {
             _hostSeatChosen = true;
@@ -279,6 +293,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         }
         else
             RollFeed.Reset();
+        if (Table is { } open)
+            TakeTableLevelUps(open);
+        RefreshLevelUps();
         PublishToLobby();
         _ = SeatNewPlayersThenSendAsync();
     }
@@ -429,7 +446,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var (withoutPictures, pictures) = ImageBlock.Extract(withoutSheets);
         var (withoutMusic, mood) = AmbienceBlock.Extract(withoutPictures);
         var (withoutHandouts, handouts) = HandoutBlock.Extract(withoutMusic);
-        var (withoutNotes, notes) = Core.Notebook.NotebookBlock.Extract(withoutHandouts);
+        var withoutStory = TakeStoryBlocks(withoutHandouts, live);
+        var (withoutNotes, notes) = Core.Notebook.NotebookBlock.Extract(withoutStory);
         var (narration, rules) = RulesBlock.Extract(withoutNotes);
         // Replayed replies only hide their notebook blocks: the files already hold them.
         if (live && notes.Count > 0 && _notebookStore is { } store)
@@ -455,8 +473,14 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         foreach (var change in changes)
         {
             if (Party.FirstOrDefault(p => SheetBlock.IsFor(change, p.Character)) is { } sheet)
+            {
                 sheet.Update(change.ApplyTo(sheet.Character));
+                if (change.LevelUp)
+                    GrantMilestone(sheet);
+            }
         }
+        if (changes.Count > 0)
+            RefreshLevelUps();
         // Older campaigns' DMs never send awaiting_roll, so a reply that asks for a roll counts too.
         if (Board.State is not null && !(update?.State?.AwaitingRoll ?? false))
             Board.SetAwaitingRoll(RollRequest.IsAsking(narration));
@@ -588,6 +612,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     {
         Campaign.Settings = Campaign.Settings with { Name = name };
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(RecapTitle));
     }
 
     /// <summary>The line under the title: "Oscura · Corta · Nivel 1".</summary>
@@ -682,6 +707,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EndSessionCommand))]
     private bool _isBusy;
 
     partial void OnIsBusyChanged(bool value)
@@ -708,11 +734,20 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     private bool CanSend() => !IsBusy && !string.IsNullOrWhiteSpace(Input);
 
     [RelayCommand(CanExecute = nameof(CanSend))]
-    private async Task SendAsync()
+    private Task SendAsync()
+    {
+        // A plain message does not end the session, even after a «Terminar sesión» that did not get through.
+        _endingSession = false;
+        return SendInputAsync();
+    }
+
+    private async Task SendInputAsync()
     {
         // With others at the table, the host's line says who speaks and carries the messages they queued.
         var text = Table?.TakeBatch(Input) ?? Input.Trim();
         Input = "";
+        Suggestions = [];
+        Recap = null;
         await RunAsync((dm, live) => Send(dm, text, live), echo: text);
     }
 
@@ -725,7 +760,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         var sheets = SheetBlock.StatusNote(Party.Select(p => p.Character).ToList(),
             Images.IsAvailable ? c => Party.FirstOrDefault(p => p.Character == c)?.HasPortrait ?? false : null);
         var table = Table is { } host ? LobbyHost.TableNote(host) : null;
-        var notes = new[] { sheets, table }.Concat(_introductions).Where(n => n is not null).ToList();
+        var notes = new[] { sheets, table }.Concat(_introductions).Concat(_levelNotes).Append(SuggestionsNote())
+            .Append(_endingSession ? EndSessionNote : null).Where(n => n is not null).ToList();
         return notes.Count == 0 ? null : string.Join("\n\n", notes);
     }
 
@@ -786,7 +822,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             succeeded = true;
             // A refused message was never stored, so the new characters still wait for a turn that gets through.
             if (result.StopReason != DmStopReason.Refusal)
+            {
                 _introductions.Clear();
+                _levelNotes.Clear();
+                _endingSession = false;
+            }
         }
         catch (DmModelException ex)
         {
@@ -810,8 +850,10 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             }
             IsBusy = false;
         }
-        // Characters made and messages sent while the DM was thinking go out in the next turn.
+        // Characters made and messages sent while the DM was thinking go out in the next turn, and level ups apply now.
         await SeatNewPlayersAsync();
+        if (Table is { } open)
+            TakeTableLevelUps(open);
         if (succeeded)
             SendLobbyMessages();
     }

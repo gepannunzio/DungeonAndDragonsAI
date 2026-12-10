@@ -651,7 +651,8 @@ public sealed partial class LobbyHost
                 human ? _settings!.Edition : null,
                 human ? WhisperTargets(participant) : null,
                 isDm ? _dmView : null,
-                CreationViewFor(participant));
+                CreationViewFor(participant),
+                _snapshot.Journal, _snapshot.Voices);
         }
     }
 
@@ -1468,16 +1469,37 @@ public sealed partial class LobbyHost
         {
             if (Find(token) is not { } participant)
                 return new(false, GoneError);
-            if (!IsHumanDmLocked)
-                return new(false, "Acá el nivel lo sube el DM.");
             if (participant.Seat is not { } seat)
                 return new(false, "Elegí un personaje antes.");
-            _events.RemoveAll(e => e.Kind == TableMessageKind.LevelUpRequest && SameSeat(e.Channel, seat));
-            _events.Add(new TableMessage { Speaker = Speaker(participant), Text = "", Kind = TableMessageKind.LevelUpRequest, Channel = seat, LevelUpChoice = choice });
-            Bump();
+            if (!IsHumanDmLocked)
+            {
+                // At a table Claude runs, the host's app applies it (it checks the experience or the DM's milestone) and tells the DM.
+                _levelUps.RemoveAll(l => SameSeat(l.Seat, seat));
+                _levelUps.Add((seat, choice));
+                Bump();
+            }
+            else
+            {
+                _events.RemoveAll(e => e.Kind == TableMessageKind.LevelUpRequest && SameSeat(e.Channel, seat));
+                _events.Add(new TableMessage { Speaker = Speaker(participant), Text = "", Kind = TableMessageKind.LevelUpRequest, Channel = seat, LevelUpChoice = choice });
+                Bump();
+            }
         }
         Changed?.Invoke();
         return new(true);
+    }
+
+    /// <summary>Level ups the players sent at a table Claude runs, for the host's chat to apply: the seat and what they picked.</summary>
+    private readonly List<(string Seat, LevelUpChoice? Choice)> _levelUps = [];
+
+    public IReadOnlyList<(string Seat, LevelUpChoice? Choice)> TakeLevelUps()
+    {
+        lock (_gate)
+        {
+            var taken = _levelUps.ToList();
+            _levelUps.Clear();
+            return taken;
+        }
     }
 
     /// <summary>A participant has to make a character now: a new campaign is being set up, or a saved one has none free for them.</summary>

@@ -53,6 +53,12 @@ public sealed record AppSettings
     /// <summary>Whether the DM's reply shows (and starts being read) while it is being written, instead of all at once at the end.</summary>
     public bool LiveNarration { get; init; } = true;
 
+    /// <summary>Whether the characters who speak in the DM's replies get natural voices of their own (with a natural narrator voice).</summary>
+    public bool NpcVoices { get; init; } = true;
+
+    /// <summary>Whether the DM ends each reply with a few things the player's character could do (playing alone; off by default).</summary>
+    public bool SuggestActions { get; init; }
+
     /// <summary>Whether the app plays its short sounds (dice, a critical, a page, a level up...).</summary>
     public bool SoundEffectsEnabled { get; init; } = true;
 

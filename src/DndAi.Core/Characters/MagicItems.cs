@@ -114,6 +114,24 @@ public static partial class MagicItems
 
     public static string SpanishName(string englishName) => SpanishNames.Value.GetValueOrDefault(englishName.Trim()) ?? englishName.Trim();
 
+    /// <summary>The SRD item a name means (English or Spanish, either edition, accents and case aside), or null.</summary>
+    public static SrdItem? Find(string? name)
+    {
+        var wanted = Weapons.Normalize((name ?? "").Trim());
+        if (wanted.Length == 0)
+            return null;
+        return For(RulesEdition.Revised2024).Concat(For(RulesEdition.Classic2014))
+            .FirstOrDefault(i => Weapons.Normalize(i.EnglishName) == wanted || Weapons.Normalize(i.SpanishName) == wanted);
+    }
+
+    /// <summary>Whether a sheet's item is the one a name means: the same name, or the same SRD item by its other name.</summary>
+    public static bool SameItem(string itemName, string name)
+    {
+        if (Weapons.Normalize(itemName.Trim()) == Weapons.Normalize(name.Trim()))
+            return true;
+        return Find(name) is { } srd && Weapons.Normalize(srd.SpanishName) == Weapons.Normalize(itemName.Trim());
+    }
+
     private static string Chapter(RulesEdition edition) =>
         GameContent.Load().ChaptersFor(edition).FirstOrDefault(c => c.Key.Contains("magic items", StringComparison.OrdinalIgnoreCase)).Value ?? "";
 
