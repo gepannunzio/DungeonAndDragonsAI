@@ -113,8 +113,13 @@ public sealed class VoiceTests : IDisposable
         chat.Input = "Abro la puerta";
         await chat.SendCommand.ExecuteAsync(null);
 
+        // The voice was ready for the reply while it was written, and reads it on its own thread.
+        for (var i = 0; i < 200 && (speaker.Spoken.Count == 0 || !narrator.IsSpeaking); i++)
+            await Task.Delay(10);
         Assert.Equal([("Se abre la puerta.", "piper:es_MX-ald-medium", 1.5)], speaker.Spoken);
         Assert.True(narrator.IsSpeaking);
+        Assert.Same(chat.Entries[^1], narrator.SpeakingEntry);
+        Assert.Equal(0, narrator.SpeakingParagraph);
         narrator.StopCommand.Execute(null);
         // The cancelled speech ends on another thread when there is no UI thread.
         for (var i = 0; i < 100 && narrator.IsSpeaking; i++)

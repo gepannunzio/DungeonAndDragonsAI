@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DndAi.Core.Audio;
 using DndAi.Core.Dice;
 
 namespace DndAi.Core.ViewModels;
@@ -17,6 +18,9 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     public static readonly TimeSpan FrameDelay = TimeSpan.FromMilliseconds(55);
 
     private readonly DiceRoller _roller;
+
+    /// <summary>Only for the faces flashing by, so the animation never takes rolls from <see cref="_roller"/>.</summary>
+    private readonly DiceRoller _tumble = new();
     private readonly Action<string> _onResult;
     private readonly Func<TimeSpan, Task> _delay;
     private readonly Func<DiceExpression, RollMode, string?, Task<DiceRoll>>? _remote;
@@ -73,6 +77,28 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     /// <summary>The face shown on the die: random while tumbling, then the result.</summary>
     [ObservableProperty]
     private string _face = "20";
+
+    /// <summary>Every die of the roll, each with its own shape: random while tumbling, then what fell.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<DieFace> _faces = [new DieFace(20, "20")];
+
+    /// <summary>How the last roll landed: a natural 20 or 1 on a lone d20 gets its effect. Plain while rolling.</summary>
+    [ObservableProperty]
+    private DieOutcome _outcome;
+
+    partial void OnSidesChanged(int value) => ShowIdleFaces();
+
+    partial void OnCountChanged(int value) => ShowIdleFaces();
+
+    /// <summary>The dice about to be rolled, each showing its highest face.</summary>
+    private void ShowIdleFaces()
+    {
+        if (IsRolling)
+            return;
+        var top = Sides.ToString(CultureInfo.InvariantCulture);
+        Faces = Enumerable.Range(0, Math.Clamp(Count, 1, RollFeedViewModel.MaxShownDice)).Select(_ => new DieFace(Sides, top)).ToList();
+        Outcome = DieOutcome.Plain;
+    }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RollCommand), nameof(UseManualResultCommand))]
@@ -131,6 +157,7 @@ public sealed partial class DiceTrayViewModel : ObservableObject
         Context = context;
         Error = null;
         Face = expression.Sides.ToString(CultureInfo.InvariantCulture);
+        ShowIdleFaces();
         Prepared?.Invoke();
     }
 
@@ -160,15 +187,20 @@ public sealed partial class DiceTrayViewModel : ObservableObject
     {
         Error = null;
         IsRolling = true;
+        Outcome = DieOutcome.Plain;
+        Sfx.Play(SoundEffect.DiceRoll);
         try
         {
             var expression = Expression;
             var mode = CanUseMode ? Mode.Value : RollMode.Normal;
             var rolling = _remote?.Invoke(expression, mode, Label);
+            // Advantage and disadvantage roll two d20s.
+            var shown = mode == RollMode.Normal ? expression.Count : 2;
             // The die keeps tumbling while the host answers.
             for (var i = 0; i < AnimationFrames || rolling is { IsCompleted: false }; i++)
             {
                 Face = _roller.RollDie(expression.Sides).ToString(CultureInfo.InvariantCulture);
+                Faces = DieFace.Tumbling(_tumble, expression.Sides, shown, RollFeedViewModel.MaxShownDice);
                 await _delay(FrameDelay);
             }
 
@@ -181,9 +213,12 @@ public sealed partial class DiceTrayViewModel : ObservableObject
             {
                 Error = ex.Message;
                 Face = expression.Sides.ToString(CultureInfo.InvariantCulture);
+                IsRolling = false;
+                ShowIdleFaces();
                 return;
             }
             Face = roll.Kept.Sum().ToString(CultureInfo.InvariantCulture);
+            Land(roll);
             Publish(roll);
         }
         finally
@@ -210,7 +245,19 @@ public sealed partial class DiceTrayViewModel : ObservableObject
         ManualResult = "";
         var roll = DiceRoller.Manual(expression, total, CanUseMode ? Mode.Value : RollMode.Normal);
         Face = (total - expression.Modifier).ToString(CultureInfo.InvariantCulture);
+        Land(roll);
         Publish(roll);
+    }
+
+    /// <summary>Shows what fell, and how: a lone d20's 20 shines and its 1 cracks, with their sounds.</summary>
+    private void Land(DiceRoll roll)
+    {
+        Faces = DieFace.Of(roll, RollFeedViewModel.MaxShownDice);
+        Outcome = roll.IsCriticalHit ? DieOutcome.Critical : roll.IsCriticalMiss ? DieOutcome.Fumble : DieOutcome.Plain;
+        if (Outcome == DieOutcome.Critical)
+            Sfx.Play(SoundEffect.Critical);
+        else if (Outcome == DieOutcome.Fumble)
+            Sfx.Play(SoundEffect.Fumble);
     }
 
     private void Publish(DiceRoll roll)

@@ -838,7 +838,7 @@ public class RollFeedTests
     [Fact]
     public async Task New_rolls_tumble_land_on_the_hosts_faces_and_go_away()
     {
-        var frames = new List<IReadOnlyList<string>>();
+        var frames = new List<IReadOnlyList<DieFace>>();
         var gate = new TaskCompletionSource();
         var feed = new RollFeedViewModel(async t =>
         {
@@ -855,12 +855,13 @@ public class RollFeedTests
 
         Assert.True(feed.IsVisible);
         Assert.True(feed.IsLanded);
-        Assert.Equal(["20"], feed.Faces);
+        Assert.Equal([new DieFace(20, "20", Outcome: DieOutcome.Critical)], feed.Faces);
+        Assert.Equal(DieOutcome.Critical, feed.Outcome);
         Assert.Equal("25", feed.TotalText);
         Assert.Equal("Lira (Ana) · Lira, Ataque", feed.Title);
         Assert.Equal("Lira, Ataque: d20+5 = 25 (20+5)", feed.Detail);
         Assert.Equal("d20", feed.Sides);
-        Assert.Equal(RollFeedViewModel.TumbleFrames, frames.Count(f => f.SequenceEqual(["7"])));
+        Assert.Equal(RollFeedViewModel.TumbleFrames, frames.Count(f => f.SequenceEqual([new DieFace(20, "7")])));
 
         gate.SetResult();
         await feed.Running;

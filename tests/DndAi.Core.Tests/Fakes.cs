@@ -45,6 +45,23 @@ internal sealed class FakeModelClient : IDmModelClient
         return Task.FromResult(_responses.Dequeue()(request));
     }
 
+    /// <summary>How many calls asked for the reply as it is written.</summary>
+    public int LiveCalls { get; private set; }
+
+    /// <summary>Answers like <see cref="SendAsync"/>, reporting the reply's text in two pieces first, as a stream would.</summary>
+    public async Task<DmModelResponse> SendLiveAsync(DmModelRequest request, IProgress<string> live, CancellationToken cancellationToken = default)
+    {
+        LiveCalls++;
+        var response = await SendAsync(request, cancellationToken);
+        var text = string.Join("", response.Content.Where(b => b.Kind == BlockKind.Text).Select(b => b.Text));
+        if (text.Length > 0)
+        {
+            live.Report(text[..(text.Length / 2)]);
+            live.Report(text);
+        }
+        return response;
+    }
+
     public static readonly DmUsage Usage = new(10, 5, 0, 0);
 }
 
@@ -104,6 +121,34 @@ internal sealed class FakeCliRunner : IClaudeCliRunner
 
     public FakeCliRunner Fail(int exitCode, string stdout, string stderr = "") => Then(_ => new ClaudeCliResult(exitCode, stdout, stderr));
 
+    /// <summary>
+    /// Answers as <c>--output-format stream-json --include-partial-messages</c> does: a message whose text comes in the given
+    /// pieces, then the result line with the whole text.
+    /// </summary>
+    public FakeCliRunner Stream(params string[] pieces) => Then(_ => new ClaudeCliResult(0, StreamLines(pieces), ""));
+
+    public static string StreamLines(IReadOnlyList<string> pieces, string sessionId = "s")
+    {
+        var lines = new List<object>
+        {
+            new { type = "system", subtype = "init", session_id = sessionId },
+            new { type = "stream_event", @event = new { type = "message_start", message = new { id = "m1" } } },
+            new { type = "stream_event", @event = new { type = "content_block_start", index = 0, content_block = new { type = "text", text = "" } } },
+        };
+        lines.AddRange(pieces.Select(p => (object)new
+        {
+            type = "stream_event", @event = new { type = "content_block_delta", index = 0, delta = new { type = "text_delta", text = p } },
+        }));
+        lines.Add(new { type = "stream_event", @event = new { type = "content_block_stop", index = 0 } });
+        lines.Add(new { type = "assistant", message = new { id = "m1", content = new[] { new { type = "text", text = string.Concat(pieces) } } } });
+        lines.Add(new
+        {
+            type = "result", subtype = "success", is_error = false, result = string.Concat(pieces), session_id = sessionId,
+            usage = new { input_tokens = 3, output_tokens = 7, cache_read_input_tokens = 100, cache_creation_input_tokens = 50 },
+        });
+        return string.Join("\n", lines.Select(l => JsonSerializer.Serialize(l)));
+    }
+
     public FakeCliRunner Then(Func<ClaudeCliRequest, ClaudeCliResult> result)
     {
         _results.Enqueue(result);
@@ -113,7 +158,14 @@ internal sealed class FakeCliRunner : IClaudeCliRunner
     public Task<ClaudeCliResult> RunAsync(ClaudeCliRequest request, CancellationToken cancellationToken = default)
     {
         Requests.Add(request);
-        return Task.FromResult(_results.Dequeue()(request));
+        var result = _results.Dequeue()(request);
+        // A caller that reads the output as it comes gets it line by line, as the real runner hands it over.
+        if (request.OnOutputLine is { } onLine)
+        {
+            foreach (var line in result.Stdout.Split('\n'))
+                onLine(line);
+        }
+        return Task.FromResult(result);
     }
 }
 

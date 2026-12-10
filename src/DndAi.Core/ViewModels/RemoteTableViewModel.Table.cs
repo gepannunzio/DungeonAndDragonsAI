@@ -90,6 +90,7 @@ public sealed partial class RemoteTableViewModel
         SelectedChannel.Unread = 0;
         foreach (var (line, entry) in _lines.Where(l => SelectedChannel.Shows(l.Line)))
             Entries.Add(entry);
+        Transcript.ShowLatest();
     }
 
     private void UpdateChannels(LobbyView view)
@@ -129,6 +130,9 @@ public sealed partial class RemoteTableViewModel
             ShowChannel();
             return;
         }
+        // Something new at the table while this player looks elsewhere: the app blinks in the taskbar.
+        if (speak && added.Count > 0)
+            Audio.Attention.Request(added.Any(a => a.Item2.Author == ChatAuthor.DungeonMaster) ? Audio.AttentionReason.DmReplied : Audio.AttentionReason.Message);
         foreach (var (line, entry) in added)
         {
             foreach (var channel in Channels.Where(c => c.Shows(line)))
@@ -141,7 +145,7 @@ public sealed partial class RemoteTableViewModel
             if (!IsHumanDm && !Channels.Any(c => c.Shows(line)))
                 Entries.Add(entry);
             if (speak && entry.Author == ChatAuthor.DungeonMaster)
-                _ = Narrator.ReadNewAsync(entry.Text);
+                _ = Narrator.ReadNewAsync(entry.Text, entry);
         }
     }
 

@@ -227,6 +227,16 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     /// <summary>The lines of the channel the DM is looking at.</summary>
     public ObservableCollection<ChatEntry> Entries { get; } = [];
 
+    private TranscriptWindow? _transcript;
+
+    /// <summary>The end of the transcript, which is what the screen draws; older messages come in with «Ver anteriores».</summary>
+    public TranscriptWindow Transcript => _transcript ??= new TranscriptWindow(Entries);
+
+    private ChatSearchViewModel? _search;
+
+    /// <summary>Searching the transcript (Ctrl+F).</summary>
+    public ChatSearchViewModel Search => _search ??= new ChatSearchViewModel(Entries, Transcript);
+
     private void ShowChannel()
     {
         Entries.Clear();
@@ -234,6 +244,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         // The open channel also shows the DM's hidden rolls, to the DM only.
         foreach (var message in Campaign.Table.Where(SelectedChannel.Shows))
             Entries.Add(ToEntry(message));
+        Transcript.ShowLatest();
     }
 
     public ChatEntry ToEntry(TableMessage message) =>
@@ -330,6 +341,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     private void OnDmRolled(DiceRoll roll, string? label)
     {
         var creature = Dice.Context == CreatureRoll;
+        History.AddOwn(roll, label, LobbyHost.DmSpeaker);
         PostDmRoll(roll, label, SelectedChannel.Seat, HiddenRoll || (creature && !BoardEditor.ShowCreatureRolls), creature: creature);
     }
 
@@ -361,6 +373,17 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
 
     /// <summary>Everyone's rolls at the table as they happen, the private ones too: the DM sees them all.</summary>
     public RollFeedViewModel RollFeed { get; }
+
+    /// <summary>The rolls of this session: the DM's own (hidden ones too) and the players'.</summary>
+    public RollHistoryViewModel History { get; } = new();
+
+    /// <summary>The table's latest rolls: the new ones fly across the screen and go in the history.</summary>
+    public void ShowRolls(IReadOnlyList<LobbyDiceRoll>? rolls)
+    {
+        RollFeed.Show(rolls);
+        // The DM's own rolls are already in the history, from the tray.
+        History.AddTable((rolls ?? []).Where(r => r.Roller != LobbyHost.DmSpeaker).ToList(), _ => false);
+    }
 
     public DiceTrayViewModel Dice { get; }
 
@@ -1081,7 +1104,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         // A player may have brought a portrait for their character.
         if (_images.ShowOwnPortraits(Party))
             Publish();
-        RollFeed.Show(Table?.Rolls);
+        ShowRolls(Table?.Rolls);
         OnPropertyChanged(nameof(Players));
         OnPropertyChanged(nameof(HasPlayers));
         SeatNewPlayers();
@@ -1093,7 +1116,12 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         if (Table is not { } table)
             return;
         var queued = false;
-        foreach (var message in table.TakeTableEvents())
+        var events = table.TakeTableEvents();
+        // A player wrote, rolled or asked for something while the DM looks elsewhere: the app blinks in the taskbar.
+        if (events.Count > 0 && table.RemoteDmId is null)
+            Audio.Attention.Request(events.Any(e => e.Kind is TableMessageKind.Sheet or TableMessageKind.LevelUpRequest)
+                ? Audio.AttentionReason.PlayerRequest : Audio.AttentionReason.Message);
+        foreach (var message in events)
         {
             // While someone else runs the game, the players' requests wait for their app, which approves them.
             if (table.RemoteDmId is not null && message.Kind is TableMessageKind.Sheet or TableMessageKind.Move or TableMessageKind.LevelUpRequest)

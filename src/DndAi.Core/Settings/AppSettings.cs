@@ -47,6 +47,24 @@ public sealed record AppSettings
     /// <summary>How loud the music plays, from 0 to 1. Low, so the DM's voice is heard over it.</summary>
     public double AmbienceVolume { get; init; } = 0.3;
 
+    /// <summary>Whether the music plays softer while the DM's voice speaks.</summary>
+    public bool DuckMusicForVoice { get; init; } = true;
+
+    /// <summary>Whether the DM's reply shows (and starts being read) while it is being written, instead of all at once at the end.</summary>
+    public bool LiveNarration { get; init; } = true;
+
+    /// <summary>Whether the app plays its short sounds (dice, a critical, a page, a level up...).</summary>
+    public bool SoundEffectsEnabled { get; init; } = true;
+
+    /// <summary>How loud those sounds play, from 0 to 1.</summary>
+    public double SoundEffectsVolume { get; init; } = 0.6;
+
+    /// <summary>Whether the app blinks in the taskbar and chimes when something needs the player and the window is behind others.</summary>
+    public bool AttentionAlerts { get; init; } = true;
+
+    /// <summary>Size of the chat's text, in points (the DM's narration; the rest scales with it).</summary>
+    public double ChatFontSize { get; init; } = 18;
+
     /// <summary>"cuda" for NVIDIA cards, "vulkan" for other cards (<see cref="Images.StableDiffusion.ParseBackend"/>).</summary>
     public string ImageBackend { get; init; } = "cuda";
 

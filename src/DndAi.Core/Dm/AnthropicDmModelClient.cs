@@ -27,13 +27,44 @@ public sealed class AnthropicDmModelClient : IDmModelClient
         _model = model;
     }
 
-    public async Task<DmModelResponse> SendAsync(DmModelRequest request, CancellationToken cancellationToken = default)
+    public Task<DmModelResponse> SendAsync(DmModelRequest request, CancellationToken cancellationToken = default) =>
+        CallAsync(() => _client.Beta.Messages.Create(BuildParams(request, _model), cancellationToken));
+
+    public async Task<DmModelResponse> SendLiveAsync(DmModelRequest request, IProgress<string> live, CancellationToken cancellationToken = default)
     {
-        var parameters = BuildParams(request, _model);
+        try
+        {
+            return await CallAsync(() => Observe(_client.Beta.Messages.CreateStreaming(BuildParams(request, _model), cancellationToken), live).Aggregate());
+        }
+        catch (Exception ex) when (ex is not DmModelException and not OperationCanceledException)
+        {
+            // Streaming is a nicety: if putting the streamed reply together fails, ask again for the whole one.
+            live.Report("");
+            return await SendAsync(request, cancellationToken);
+        }
+    }
+
+    /// <summary>Passes the stream through, handing the text written so far to <paramref name="live"/>.</summary>
+    private static async IAsyncEnumerable<BetaRawMessageStreamEvent> Observe(IAsyncEnumerable<BetaRawMessageStreamEvent> events, IProgress<string> live)
+    {
+        var text = new System.Text.StringBuilder();
+        await foreach (var e in events)
+        {
+            if (e.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var written) && written.Text is { Length: > 0 } piece)
+            {
+                text.Append(piece);
+                live.Report(text.ToString());
+            }
+            yield return e;
+        }
+    }
+
+    private static async Task<DmModelResponse> CallAsync(Func<Task<BetaMessage>> call)
+    {
         BetaMessage response;
         try
         {
-            response = await _client.Beta.Messages.Create(parameters, cancellationToken);
+            response = await call();
         }
         // Most specific first: the player sees a message they can act on.
         catch (AnthropicUnauthorizedException ex)
