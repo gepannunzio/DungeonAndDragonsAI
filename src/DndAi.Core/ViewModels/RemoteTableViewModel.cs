@@ -199,7 +199,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             (command, ct) => _lobby.DmAsync(_token, command, ct),
             (key, ct) => _lobby.ImageAsync(_token, key, ct),
             (bytes, ct) => _lobby.UploadAsync(_token, "chat", bytes, ct),
-            _imageFolder, Path.Combine(_imageFolder, "cuaderno-dm"));
+            _imageFolder, Path.Combine(_imageFolder, "cuaderno-dm"))
+        {
+            Typing = (on, channel) => _lobby.TypingAsync(_token, on, channel, _stop.Token),
+        };
         _dmLink = link;
         try
         {
@@ -477,6 +480,39 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <summary>Who is at the table, such as "Anfitrión (Bram) · Ana (Lira)".</summary>
     [ObservableProperty]
     private string _players = "";
+
+    /// <summary>The same people, each with whether their app or page is there right now (the green dot).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<LobbyPerson> _people = [];
+
+    private TypingSignal? _typingSignal;
+
+    /// <summary>Tells the table this player is writing, and where.</summary>
+    private TypingSignal Typing => _typingSignal ??= new TypingSignal((on, channel) => _lobby.TypingAsync(_token, on, channel, _stop.Token));
+
+    /// <summary>Who writes where this player can see it, as the last view said.</summary>
+    private IReadOnlyList<LobbyTyping>? _typingSeen;
+
+    /// <summary>The selected channel as the table names it: null for the table, the DM's, or the character a whisper goes to.</summary>
+    private string? TypingChannel => SelectedChannel?.Kind switch
+    {
+        RemoteChannelKind.Dm => LobbyHost.DmChannel,
+        RemoteChannelKind.Whisper => SelectedChannel.With,
+        _ => null,
+    };
+
+    /// <summary>«Lira (Ana) está escribiendo…» in the channel open now; null when nobody writes there.</summary>
+    public string? TypingLine => TypingText.In(_typingSeen, TypingChannel);
+
+    partial void OnInputChanged(string value) => SignalTyping();
+
+    private void SignalTyping()
+    {
+        if (Seat is null || IsEnded)
+            Typing.Stop();
+        else
+            Typing.Typed(Input, TypingChannel);
+    }
 
     [ObservableProperty]
     private bool _dmBusy;
@@ -809,6 +845,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         DmBusy = view.DmBusy;
         HostStatus = view.Status;
         Players = string.Join(" · ", view.Players);
+        People = view.People ?? view.Players.Select(p => new LobbyPerson(p, true)).ToList();
+        _typingSeen = view.Typing;
+        OnPropertyChanged(nameof(TypingLine));
+        if (_dmLink is { } dmLink)
+            dmLink.People = People.Where(p => p.Name != view.You + " (DM)").ToList();
+        DmTable?.ShowTyping(view.Typing, People);
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
         PendingRolls = view.PendingRolls ?? [];
         IsHumanDm = view.HumanDm;

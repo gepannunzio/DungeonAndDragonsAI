@@ -139,7 +139,14 @@
                         Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
-                    <TextBlock Text="{Binding Players, StringFormat='En la mesa: {0}'}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
+                    <!-- Who is at the table, a green dot for each one whose app is there now -->
+                    <ItemsControl ItemsSource="{Binding People}" ItemTemplate="{StaticResource PersonChip}" Focusable="False" Margin="0,4,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -185,6 +192,9 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
             </DockPanel>
+            <!-- Who else is writing in the channel open now -->
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TypingLine}" Style="{StaticResource MutedText}" FontSize="12" FontStyle="Italic" Margin="2,0,0,4"
+                       Visibility="{Binding TypingLine, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             <!-- A picture from this PC, going with this message -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasAttachedImage, Converter={StaticResource BoolToVisibility}}">
                 <Image DockPanel.Dock="Left" Source="{Binding AttachedImage.ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="90" MaxWidth="160" Stretch="Uniform" />
@@ -586,7 +596,15 @@
                 <TextBlock Text="Esperando al anfitrión" Style="{StaticResource SectionTitle}" Margin="0,14,0,4" />
                 <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}"
                            Text="Está eligiendo la campaña o armando una nueva. Cuando la abra, acá vas a elegir tu personaje o armar uno." />
-                <TextBlock Text="{Binding Players, StringFormat='En la sala: {0}'}" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,12,0,0" />
+                <TextBlock Text="EN LA SALA" Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                <!-- Who is at the table, a green dot for each one whose app is there now -->
+                <ItemsControl ItemsSource="{Binding People}" ItemTemplate="{StaticResource PersonChip}" Focusable="False" Margin="0,4,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
                 <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,10,0,0"
                            Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <Button Content="Salir de la sala" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,18,0,0" HorizontalAlignment="Left"

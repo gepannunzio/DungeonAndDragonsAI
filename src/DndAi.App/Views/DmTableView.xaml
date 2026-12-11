@@ -131,7 +131,17 @@
                                VerticalAlignment="Bottom" Margin="16,0,0,4" />
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                 </DockPanel>
-                <TextBlock Text="{Binding Players}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Players}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding HasPeople, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                <!-- Who is at the table, a green dot for each one whose app is there now -->
+                <ItemsControl ItemsSource="{Binding People}" ItemTemplate="{StaticResource PersonChip}" Focusable="False" Margin="0,4,0,0"
+                              Visibility="{Binding HasPeople, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
                 <!-- Someone in the room runs the game from their app; the host plays from theirs -->
                 <TextBlock Text="Para que dirija otro jugador de la sala: clic derecho en su nombre en la sala online (barra lateral) → «🎭 Darle el rol de DM»."
                            Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
@@ -182,6 +192,9 @@
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />
+            <!-- Who else is writing in the channel open now -->
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TypingLine}" Style="{StaticResource MutedText}" FontSize="12" FontStyle="Italic" Margin="2,0,0,4"
+                       Visibility="{Binding TypingLine, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             <!-- A picture Claude drew or one from this PC, going with this message -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasAttachedImage, Converter={StaticResource BoolToVisibility}}">
                 <Image DockPanel.Dock="Left" Source="{Binding AttachedImage.ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="90" MaxWidth="160" Stretch="Uniform" />

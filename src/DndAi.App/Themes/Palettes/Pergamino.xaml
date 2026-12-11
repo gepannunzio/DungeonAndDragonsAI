@@ -35,6 +35,8 @@
     <SolidColorBrush x:Key="HealBrush" Color="#6FA14A" />
     <SolidColorBrush x:Key="DamageTextBrush" Color="#9E2414" />
     <SolidColorBrush x:Key="HealTextBrush" Color="#3D6B22" />
+    <!-- Someone at the table whose app is there right now -->
+    <SolidColorBrush x:Key="OnlineBrush" Color="#4F9A5B" />
     <!-- The ruler and the areas of effect laid on the board: vermilion ink over the squares, lapis for the measure -->
     <SolidColorBrush x:Key="AreaFillBrush" Color="#47C0471F" />
     <SolidColorBrush x:Key="AreaStrokeBrush" Color="#A3341A" />

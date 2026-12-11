@@ -164,11 +164,20 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         _selectedAsk = RollAsk.All[0];
         ShowChannel();
         Lobby = room;
+        _typing = new TypingSignal((on, channel) =>
+        {
+            // From the DM's own app, through the host; here, straight to the room.
+            if (_remote is { } link)
+                return link.TypingAsync(on, channel);
+            Table?.HostTyping(on, channel);
+            return Task.CompletedTask;
+        });
         if (remote is not null)
             StartMirror(remote);
         if (room is not null)
         {
             room.Changed += OnRoomChanged;
+            room.TypingChanged += OnTypingChanged;
             AttachRoom(roomSeats);
             FollowRemoteDm();
         }
@@ -264,6 +273,14 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         }
     }
 
+    /// <summary>The players at the table, each with whether their app is there right now (the green dot); empty shows <see cref="Players"/>.</summary>
+    public IReadOnlyList<LobbyPerson> People =>
+        _remote is not null ? _remote.People
+        : Table is { } table ? table.Participants.Where(p => p.Seat is not null).Select(p => new LobbyPerson($"{p.Name} ({p.Seat})", p.Connected)).ToList()
+        : [];
+
+    public bool HasPeople => People.Count > 0;
+
     public ObservableCollection<TableChannelViewModel> Channels { get; } = [];
 
     [ObservableProperty]
@@ -274,6 +291,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
     {
         value ??= Channels[0];
         ShowChannel();
+        // Still writing, now somewhere else.
+        SignalTyping();
+        OnPropertyChanged(nameof(TypingLine));
     }
 
     /// <summary>The lines of the channel the DM is looking at.</summary>
@@ -332,6 +352,48 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private string _input = "";
+
+    /// <summary>Tells the players the DM is writing, in the channel open now (whispers are only read).</summary>
+    private readonly TypingSignal _typing;
+
+    partial void OnInputChanged(string value) => SignalTyping();
+
+    private void SignalTyping()
+    {
+        if ((Table is null && _remote is null) || SelectedChannel is null or { IsWhispers: true })
+            _typing.Stop();
+        else
+            _typing.Typed(Input, SelectedChannel.Seat);
+    }
+
+    /// <summary>Who writes to the DM in the channel open now: the table, or that character's private channel; the mirror gets it from its view.</summary>
+    private IReadOnlyList<LobbyTyping>? _remoteTyping;
+
+    /// <summary>«Lira (Ana) está escribiendo…» under the open channel; null when nobody writes there.</summary>
+    public string? TypingLine
+    {
+        get
+        {
+            if (SelectedChannel is null or { IsWhispers: true })
+                return null;
+            var typing = _remote is not null ? _remoteTyping : Table?.TypingForHost();
+            return TypingText.In(typing, SelectedChannel.Seat);
+        }
+    }
+
+    /// <summary>On the DM's own app: who writes and who is there, as the host's view for this DM says.</summary>
+    public void ShowTyping(IReadOnlyList<LobbyTyping>? typing, IReadOnlyList<LobbyPerson>? people = null)
+    {
+        _remoteTyping = typing;
+        OnPropertyChanged(nameof(TypingLine));
+        if (people is not null)
+        {
+            OnPropertyChanged(nameof(People));
+            OnPropertyChanged(nameof(HasPeople));
+        }
+    }
+
+    private void OnTypingChanged() => OnPropertyChanged(nameof(TypingLine));
 
     /// <summary>The DM's next rolls stay behind the screen: only the DM sees them.</summary>
     [ObservableProperty]
@@ -1298,6 +1360,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         }
         ShowRolls(Table?.Rolls);
         OnPropertyChanged(nameof(Players));
+        OnPropertyChanged(nameof(People));
+        OnPropertyChanged(nameof(HasPeople));
         OnPropertyChanged(nameof(HasPlayers));
         SeatNewPlayers();
         FollowRemoteDm();
@@ -1397,6 +1461,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
     /// <summary>Leaving the campaign: the notes are saved, and the room waits for the next campaign.</summary>
     public async Task LeaveAsync()
     {
+        _typing.Stop();
         await StopHostPlayerAsync();
         if (Table is { } table)
         {
@@ -1408,6 +1473,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         if (Lobby is not null)
         {
             Lobby.Changed -= OnRoomChanged;
+            Lobby.TypingChanged -= OnTypingChanged;
             Lobby.DmRoleGiver = null;
             if (Table is { } room)
             {

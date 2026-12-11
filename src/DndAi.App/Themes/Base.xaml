@@ -884,6 +884,37 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Someone at the table: a green dot while their app or page is there, a hollow one when it went quiet (a LobbyPerson) -->
+    <DataTemplate x:Key="PersonChip">
+        <StackPanel Orientation="Horizontal" Margin="0,0,12,2" ToolTipService.InitialShowDelay="300">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="ToolTip" Value="Sin conexión" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Online}" Value="True">
+                            <Setter Property="ToolTip" Value="Conectado" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center" StrokeThickness="1">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="Transparent" />
+                        <Setter Property="Stroke" Value="{DynamicResource MutedTextBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Online}" Value="True">
+                                <Setter Property="Fill" Value="{DynamicResource OnlineBrush}" />
+                                <Setter Property="Stroke" Value="{DynamicResource OnlineBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- A spell level's slots (a SheetSlotRow): the level and a lapis circle per slot, hollow once it is spent. -->
     <DataTemplate x:Key="SpellSlotRowTemplate">
         <StackPanel Orientation="Horizontal" Margin="0,2,16,2" Background="Transparent" ToolTip="{Binding Detail}">

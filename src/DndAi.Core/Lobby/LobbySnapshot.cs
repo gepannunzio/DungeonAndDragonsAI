@@ -184,7 +184,9 @@ public sealed record LobbyView(
     LobbyDmView? Dm = null,
     LobbyCreationView? Creation = null,
     IReadOnlyList<Story.JournalEntry>? Journal = null,
-    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null);
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null,
+    IReadOnlyList<LobbyPerson>? People = null,
+    IReadOnlyList<LobbyTyping>? Typing = null);
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);

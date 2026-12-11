@@ -353,6 +353,7 @@ Para que cada uno arme su propio personaje:
 
 ### 13.4 Cómo se juega en la mesa
 
+- **Quién está y quién escribe**: arriba de la mesa ves a todos con un punto verde si su app (o su página) está conectada ahora, y un punto vacío si se fue o se le cortó (pasa a los 45 segundos sin noticias). En tu panel de la mesa ves lo mismo. Mientras alguien escribe, abajo del chat dice «Lira (Ana) está escribiendo…» (o «Lira (Ana) y Bram están escribiendo…»); se borra cuando manda el mensaje, cuando vacía el cuadro o cuando deja de escribir unos segundos.
 - Las tiradas las hace tu PC y todos ven el dado rodar, con el nombre de quien tira. Viajan solas al DM con el próximo mensaje de quien tiró (si no tiene nada que agregar, toca Enviar).
 - Lo que escribe cada uno va al DM apenas está libre, con su nombre ("Lira (Ana): abro la puerta"). Si el DM está pensando, el mensaje espera al turno siguiente.
 - Cada uno actúa solo por su personaje, y el DM resuelve cada personaje solo con lo que dijo y tiró su jugador.
@@ -374,6 +375,8 @@ Si al crear la campaña elegís **Yo soy el DM (Claude me asiste)**, vos dirigí
 - **Mesa**: la lee todo el grupo.
 - **Un canal por personaje**: privado entre vos y ese jugador.
 - **Susurros**: lo que los jugadores se dicen entre ellos. Vos lo leés, pero ahí no escribís.
+
+Mientras escribís, el jugador de ese canal ve «El DM está escribiendo…» (en Mesa, todos); y vos ves «Lira (Ana) está escribiendo…» debajo del canal donde te escribe un jugador (Mesa o el suyo). Un susurro que se está escribiendo solo lo ve el que lo va a recibir. Arriba, los jugadores sentados tienen su punto verde mientras su app está conectada.
 
 Con el **clip** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próximo mensaje, en Mesa o en el canal de un personaje; los jugadores también, en Mesa o en su canal con vos (en los susurros no). Las pestañas con mensajes nuevos muestran cuántos. Cada jugador tiene en su app **Mesa**, **DM (privado)** y un **susurro** por cada otro jugador sentado.
 

@@ -43,6 +43,10 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--acc
 header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 header h1 { font-family: var(--serif); font-weight: 600; font-size: 20px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #players { font-size: 13px; color: var(--muted); }
+#players .who { white-space: nowrap; margin-left: 10px; }
+#players .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; border: 1px solid #8a7656; }
+#players .dot.on { background: #4f9a5b; border-color: #4f9a5b; }
+#typing { padding: 0 20px; color: var(--muted); font-size: 13px; font-style: italic; min-height: 1.3em; }
 .tabs { display: none; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; padding: 10px; color: var(--muted); }
 .tabs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -300,6 +304,7 @@ h3.lab { margin: 14px 0 4px; }
       <div id="board" class="hidden"><div id="boardHead"><span id="boardTitle"></span><button id="boardToggle" title="Achicá el tablero a esta línea y abrilo cuando quieras">Minimizar</button></div><div id="initiative"></div><div id="map"></div><div id="boardNote"></div></div>
       <div id="ambience" class="hidden"><span id="ambienceName"></span><a id="ambienceLink" target="_blank" rel="noopener noreferrer">Buscar música en YouTube</a></div>
       <div id="log" aria-live="polite"></div>
+      <div id="typing"></div>
       <div id="status"></div>
       <div id="composer">
         <div class="caption" id="prompt"></div>
@@ -479,7 +484,8 @@ h3.lab { margin: 14px 0 4px; }
     seat = v.seat;
     $("title").textContent = v.title;
     document.title = v.title + " · Mesa de D&D";
-    $("players").textContent = "En la mesa: " + v.players.join(", ");
+    renderPeople(v.people || v.players.map(function (p) { return { name: p, online: true }; }));
+    $("typing").textContent = typingText((v.typing || []).filter(function (t) { return !t.channel; }).map(function (t) { return t.who; }));
     $("prompt").textContent = v.seat ? "¿Qué hace " + v.seat + "?" : "¿Qué hacés, " + v.you + "?";
     $("status").textContent = v.dmBusy ? "El DM está pensando…" : (v.status || "");
     var queuedKey = JSON.stringify(v.queued);
@@ -494,6 +500,47 @@ h3.lab { margin: 14px 0 4px; }
     renderBoard(v.board || null);
     renderAmbience(v.ambience || null);
     renderJournal(v.journal || []);
+  }
+
+  // Who is at the table, with a green dot for those whose app or page is there right now.
+  function renderPeople(people) {
+    var box = $("players");
+    box.textContent = "En la mesa:";
+    people.forEach(function (p) {
+      var who = el("span", "who");
+      who.appendChild(el("i", p.online ? "dot on" : "dot"));
+      who.appendChild(document.createTextNode(p.name));
+      who.title = p.online ? "Conectado" : "Sin conexión";
+      box.appendChild(who);
+    });
+  }
+
+  function typingText(names) {
+    names = names.filter(function (n, i) { return names.indexOf(n) === i; });
+    if (!names.length) return "";
+    if (names.length === 1) return names[0] + " está escribiendo…";
+    if (names.length === 2) return names[0] + " y " + names[1] + " están escribiendo…";
+    return "Varios están escribiendo…";
+  }
+
+  // Tells the others this player is writing: on with the first letters, renewed while they type, off when they send,
+  // empty the box or stop for a few seconds. Best effort: a lost request only loses the mark.
+  var typingOn = false, typingSent = 0, typingIdle = 0;
+  function typed() {
+    clearTimeout(typingIdle);
+    if (!$("input").value.trim()) { stopTyping(); return; }
+    var now = Date.now();
+    if (!typingOn || now - typingSent >= 8000) {
+      typingOn = true; typingSent = now;
+      api("POST", "/api/typing", { on: true }).then(null, function () { });
+    }
+    typingIdle = setTimeout(stopTyping, 6000);
+  }
+  function stopTyping() {
+    clearTimeout(typingIdle);
+    if (!typingOn) return;
+    typingOn = false;
+    api("POST", "/api/typing", { on: false }).then(null, function () { });
   }
 
   // The party's journal the DM keeps (quests, people and places the characters know), on the back of the sheet under the story.
@@ -1056,6 +1103,8 @@ h3.lab { margin: 14px 0 4px; }
       $("send").disabled = false;
       if (!r.ok) { $("sendError").textContent = (r.data && r.data.error) || "No se pudo enviar."; if (r.status === 401) backToJoin(); return; }
       $("input").value = "";
+      // The host already knows they stopped: the line went.
+      clearTimeout(typingIdle); typingOn = false;
     }, function () { $("send").disabled = false; $("sendError").textContent = "No se pudo enviar. ¿Seguís en la misma red?"; });
   }
 
@@ -1063,6 +1112,7 @@ h3.lab { margin: 14px 0 4px; }
   $("code").addEventListener("keydown", function (e) { if (e.key === "Enter") join(); });
   $("send").addEventListener("click", send);
   $("input").addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+  $("input").addEventListener("input", typed);
   $("dice").addEventListener("click", function (e) { var d = e.target.getAttribute && e.target.getAttribute("data-e"); if (d) prepare(d, null); });
   $("rollExpr").addEventListener("click", function () {
     if (!$("expr").value.trim()) return;

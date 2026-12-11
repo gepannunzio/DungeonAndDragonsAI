@@ -405,6 +405,7 @@ public sealed partial class LobbyHost
             }
             _queue.RemoveAll(q => q.From == participant);
             _pendingRolls.RemoveAll(r => r.From == participant);
+            _typing.Remove(participant.Id);
             var verb = kicked ? "salió de la mesa" : "dejó la mesa";
             _notes.Add(participant.Seat is null ? $"{participant.Name} {verb}." : $"{participant.Name} {verb}; {participant.Seat} queda libre y lo lleva el DM.");
             Bump();
@@ -421,6 +422,7 @@ public sealed partial class LobbyHost
     /// <param name="image">At a table a person runs, a picture this participant brought (<see cref="Upload"/>) to go with the line.</param>
     public LobbyResult Say(string? token, string? text, bool toDm = false, string? whisperTo = null, string? image = null)
     {
+        bool wasTyping;
         lock (_gate)
         {
             if (Find(token) is not { } participant)
@@ -440,8 +442,14 @@ public sealed partial class LobbyHost
             {
                 return refusedForDm;
             }
+            // The line went: they are not writing any more.
+            wasTyping = _typing.Remove(participant.Id);
+            if (wasTyping)
+                Bump();
         }
         Changed?.Invoke();
+        if (wasTyping)
+            TypingChanged?.Invoke();
         return new(true);
     }
 
@@ -627,11 +635,8 @@ public sealed partial class LobbyHost
                 return null;
             participant.LastSeen = _clock();
             var sheet = participant.Seat is not null && _snapshot.Sheets.TryGetValue(participant.Seat, out var s) ? s : null;
-            var players = _participants.Select(Listed).ToList();
-            var hostSeats = HostSeats();
-            // While someone else runs the game, the host is one more participant and is listed as such.
-            if (RemoteDmLocked() is null)
-                players.Insert(0, IsHumanDmLocked ? "Anfitrión (DM)" : hostSeats.Count == 0 ? "Anfitrión" : $"Anfitrión ({string.Join(", ", hostSeats)})");
+            var people = PeopleLocked();
+            var players = people.Select(p => p.Name).ToList();
             var isDm = IsDm(participant);
             var human = IsHumanDmLocked;
             // At a table a person runs, each player reads the open channel and their own private one with the DM.
@@ -652,7 +657,8 @@ public sealed partial class LobbyHost
                 human ? WhisperTargets(participant) : null,
                 isDm ? _dmView : null,
                 CreationViewFor(participant),
-                _snapshot.Journal, _snapshot.Voices);
+                _snapshot.Journal, _snapshot.Voices,
+                people, TypingSeenBy(participant.Id, isDm, participant.Seat));
         }
     }
 

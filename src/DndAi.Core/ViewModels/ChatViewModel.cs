@@ -155,6 +155,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             hostSeat => new LobbyHost(Title, seats, roller: roller, hostSeat: hostSeat),
             lobbyServers, relays: lobbyRelays, seats: seats.Select(s => s.Name).ToList());
         Lobby.Changed += OnLobbyChanged;
+        Lobby.TypingChanged += OnTypingChanged;
+        _typing = new TypingSignal((on, channel) =>
+        {
+            Table?.HostTyping(on, channel);
+            return Task.CompletedTask;
+        });
         Entries.CollectionChanged += (_, _) => PublishToLobby();
         Board.PropertyChanged += (_, e) =>
         {
@@ -259,6 +265,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
     {
         Notes.Flush();
         Ambience.Stop();
+        _typing.Stop();
+        Lobby.TypingChanged -= OnTypingChanged;
         if (!_inRoom)
             return Lobby.CloseAsync();
         Lobby.Changed -= OnLobbyChanged;
@@ -294,6 +302,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         OnPropertyChanged(nameof(InputPrompt));
         OnPropertyChanged(nameof(HostSeatOptions));
         OnPropertyChanged(nameof(CanSuggest));
+        OnPropertyChanged(nameof(TypingLine));
         if (Table?.HostSeat is not null)
         {
             _hostSeatChosen = true;
@@ -783,6 +792,22 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private string _input = "";
+
+    /// <summary>Tells the others at an open table that the host is writing.</summary>
+    private readonly TypingSignal _typing;
+
+    partial void OnInputChanged(string value)
+    {
+        if (Table is not null)
+            _typing.Typed(value);
+        else
+            _typing.Stop();
+    }
+
+    /// <summary>«Lira (Ana) está escribiendo…» while someone else at the open table writes; null otherwise.</summary>
+    public string? TypingLine => Table is { } table ? TypingText.In(table.TypingForHost(), null) : null;
+
+    private void OnTypingChanged() => OnPropertyChanged(nameof(TypingLine));
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]

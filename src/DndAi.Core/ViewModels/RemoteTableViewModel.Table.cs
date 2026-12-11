@@ -82,6 +82,9 @@ public sealed partial class RemoteTableViewModel
             return;
         }
         ShowChannel();
+        // Still writing, now somewhere else.
+        SignalTyping();
+        OnPropertyChanged(nameof(TypingLine));
     }
 
     private void ShowChannel()
