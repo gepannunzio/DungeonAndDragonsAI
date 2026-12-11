@@ -240,7 +240,18 @@
                     <Image Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" Stretch="Fill"
                            HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="Linear"
                            Source="{Binding Darkness, Converter={StaticResource LightMapImage}}"
-                           Visibility="{Binding Darkness, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                           Visibility="{Binding Darkness, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                        <!-- The DM sees through the dark, as through the fog, to paint and to see who waits there -->
+                        <Image.Style>
+                            <Style TargetType="Image">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDm}" Value="True">
+                                        <Setter Property="Opacity" Value="0.5" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Image.Style>
+                    </Image>
 
                     <!-- The area of effect laid on the board: the squares it takes shaded, then its outline -->
                     <Canvas Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
