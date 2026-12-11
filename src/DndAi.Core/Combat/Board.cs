@@ -171,6 +171,12 @@ public sealed record BoardState
     /// </summary>
     public IReadOnlySet<GridPos> Fog { get; init; } = new HashSet<GridPos>();
 
+    /// <summary>How the place is lit (<see cref="BoardLight"/>): only how the board looks, the DM applies it to the rules.</summary>
+    public BoardLight Light { get; init; }
+
+    /// <summary>What falls or blows over the place (<see cref="BoardWeather"/>); nothing by default.</summary>
+    public BoardWeather Weather { get; init; }
+
     public TerrainKind TerrainAt(GridPos pos) => Terrain.TryGetValue(pos, out var kind) ? kind : TerrainKind.Open;
 
     public bool Contains(GridPos pos) => pos.Col >= 0 && pos.Row >= 0 && pos.Col < Width && pos.Row < Height;

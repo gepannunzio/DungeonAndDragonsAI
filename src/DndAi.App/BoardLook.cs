@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using DndAi.Core.Combat;
 using DndAi.Core.Look;
 using DndAi.Core.ViewModels;
@@ -139,4 +141,157 @@ public sealed class FogOverlayConverter : IValueConverter
     };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>
+/// The board's dark (<see cref="LightMap"/>, a few pixels per square) as a picture stretched over the map: the smooth scaling
+/// turns it into soft pools of torchlight. Nothing in daylight.
+/// </summary>
+public sealed class LightMapImageConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not LightMap map || map.Width <= 0 || map.Height <= 0)
+            return null;
+        var bitmap = BitmapSource.Create(map.Width, map.Height, 96, 96, PixelFormats.Bgra32, null, map.Pixels, map.Width * 4);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>
+/// The weather over the board (<see cref="WeatherTiles"/>): <c>Weather</c> on a shape fills it with the weather's tile, repeated,
+/// and with the visual effects on slides it along the tile's drift, so the rain falls and the snow drifts; <c>Lightning</c>
+/// flashes the shape now and then (a storm). Both stop when the shape leaves the screen.
+/// </summary>
+public static class WeatherLook
+{
+    private static readonly Dictionary<BoardWeather, BitmapSource> Tiles = [];
+
+    // The weather moves smoothly enough at this rate, and the board is not drawn again more than it needs.
+    private const int FrameRate = 30;
+
+    public static readonly DependencyProperty WeatherProperty = DependencyProperty.RegisterAttached(
+        "Weather", typeof(BoardWeather), typeof(WeatherLook), new PropertyMetadata(BoardWeather.None, OnWeatherChanged));
+
+    public static BoardWeather GetWeather(DependencyObject element) => (BoardWeather)element.GetValue(WeatherProperty);
+
+    public static void SetWeather(DependencyObject element, BoardWeather value) => element.SetValue(WeatherProperty, value);
+
+    public static readonly DependencyProperty LightningProperty = DependencyProperty.RegisterAttached(
+        "Lightning", typeof(bool), typeof(WeatherLook), new PropertyMetadata(false, OnLightningChanged));
+
+    public static bool GetLightning(DependencyObject element) => (bool)element.GetValue(LightningProperty);
+
+    public static void SetLightning(DependencyObject element, bool value) => element.SetValue(LightningProperty, value);
+
+    private static BitmapSource TileOf(BoardWeather weather)
+    {
+        if (Tiles.TryGetValue(weather, out var tile))
+            return tile;
+        tile = BitmapSource.Create(WeatherTiles.Size, WeatherTiles.Size, 96, 96, PixelFormats.Bgra32, null, WeatherTiles.Tile(weather), WeatherTiles.Size * 4);
+        tile.Freeze();
+        return Tiles[weather] = tile;
+    }
+
+    private static void OnWeatherChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not Shape shape)
+            return;
+        shape.Loaded -= StartWeather;
+        shape.Unloaded -= StopWeather;
+        Paint(shape);
+        if (GetWeather(shape) == BoardWeather.None)
+            return;
+        shape.Loaded += StartWeather;
+        shape.Unloaded += StopWeather;
+    }
+
+    private static void StartWeather(object sender, RoutedEventArgs e) => Paint((Shape)sender);
+
+    private static void StopWeather(object sender, RoutedEventArgs e)
+    {
+        if (sender is Shape { Fill: ImageBrush { Transform: TranslateTransform slide } })
+        {
+            slide.BeginAnimation(TranslateTransform.XProperty, null);
+            slide.BeginAnimation(TranslateTransform.YProperty, null);
+        }
+    }
+
+    /// <summary>Fills the shape with the weather's tile, and sets it moving with the effects on.</summary>
+    private static void Paint(Shape shape)
+    {
+        StopWeather(shape, new RoutedEventArgs());
+        var weather = GetWeather(shape);
+        if (weather == BoardWeather.None)
+        {
+            shape.Fill = null;
+            return;
+        }
+        var slide = new TranslateTransform();
+        shape.Fill = new ImageBrush(TileOf(weather))
+        {
+            TileMode = TileMode.Tile,
+            Stretch = Stretch.None,
+            AlignmentX = AlignmentX.Left,
+            AlignmentY = AlignmentY.Top,
+            Viewport = new Rect(0, 0, WeatherTiles.Size, WeatherTiles.Size),
+            ViewportUnits = BrushMappingMode.Absolute,
+            Transform = slide,
+        };
+        var (x, y, seconds) = WeatherTiles.Drift(weather);
+        if (!Motion.EffectsOn || seconds <= 0 || !shape.IsLoaded)
+            return;
+        Slide(slide, TranslateTransform.XProperty, x, seconds);
+        Slide(slide, TranslateTransform.YProperty, y, seconds);
+    }
+
+    private static void Slide(TranslateTransform slide, DependencyProperty property, double by, double seconds)
+    {
+        if (by == 0)
+            return;
+        var loop = new DoubleAnimation(0, by, TimeSpan.FromSeconds(seconds)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(loop, FrameRate);
+        slide.BeginAnimation(property, loop);
+    }
+
+    private static void OnLightningChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element)
+            return;
+        element.Loaded -= StartLightning;
+        element.Unloaded -= StopLightning;
+        Flash(element);
+        if (e.NewValue is not true)
+            return;
+        element.Loaded += StartLightning;
+        element.Unloaded += StopLightning;
+    }
+
+    private static void StartLightning(object sender, RoutedEventArgs e) => Flash((FrameworkElement)sender);
+
+    private static void StopLightning(object sender, RoutedEventArgs e)
+    {
+        var element = (FrameworkElement)sender;
+        element.BeginAnimation(UIElement.OpacityProperty, null);
+        element.Opacity = 0;
+    }
+
+    /// <summary>Two flashes in each loop of a little over nine seconds, the second one fainter; nothing with the effects off.</summary>
+    private static void Flash(FrameworkElement element)
+    {
+        StopLightning(element, new RoutedEventArgs());
+        if (!GetLightning(element) || !Motion.EffectsOn || !element.IsLoaded)
+            return;
+        var flashes = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(9.3), RepeatBehavior = RepeatBehavior.Forever };
+        foreach (var (at, value) in new[]
+        {
+            (0.0, 0.0), (3.0, 0.0), (3.05, 0.55), (3.14, 0.08), (3.2, 0.42), (3.55, 0.0),
+            (7.1, 0.0), (7.15, 0.3), (7.5, 0.0), (9.3, 0.0),
+        })
+            flashes.KeyFrames.Add(new LinearDoubleKeyFrame(value, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(at))));
+        element.BeginAnimation(UIElement.OpacityProperty, flashes);
+    }
 }

@@ -505,6 +505,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             Fog = null;
             State = null;
             Tool = BoardTool.None;
+            RefreshAtmosphere(null);
             RefreshPictures();
             return;
         }
@@ -599,6 +600,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         RebuildLegend(state);
         RefreshPictures();
         RefreshTool(sameSize);
+        RefreshAtmosphere(state);
     }
 
     /// <summary>A square as this board draws it: a player's board shows nothing of a square in the fog.</summary>

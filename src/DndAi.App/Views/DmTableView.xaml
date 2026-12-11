@@ -331,6 +331,20 @@
                             </StackPanel>
                             <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                                        Text="Cambiá el ancho y el alto hasta que las casillas calcen con el dibujo, y pintá igual las paredes y el terreno: son los que cuentan para moverse. También se la podés pedir a Claude («Claude te asiste» → Imagen → «Es un mapa para el tablero»)." />
+                            <TextBlock Text="LUZ Y CLIMA" Style="{StaticResource SectionTitle}" Margin="0,20,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox ItemsSource="{Binding Lights}" SelectedItem="{Binding SelectedLight}" DisplayMemberPath="Name"
+                                          ToolTip="De noche y en la oscuridad el tablero queda a oscuras salvo alrededor de los personajes: cada uno lleva una antorcha (20 pies de luz brillante y 20 más de penumbra), y las paredes hacen sombra" />
+                                <ComboBox Grid.Column="2" ItemsSource="{Binding Weathers}" SelectedItem="{Binding SelectedWeather}" DisplayMemberPath="Name"
+                                          ToolTip="Lluvia, tormenta con relámpagos, nieve, neblina, viento con arena o brasas que suben, sobre todo el tablero" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="Es solo cómo se ve el tablero, para vos y para los jugadores: lo que la oscuridad o la tormenta cambian en las reglas lo decidís vos. Los mapas guardados se acuerdan de su luz y su clima." />
                             <TextBlock Text="MAPAS GUARDADOS" Style="{StaticResource SectionTitle}" Margin="0,20,0,8" />
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Guardar mapa" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"

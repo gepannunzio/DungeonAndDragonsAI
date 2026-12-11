@@ -74,8 +74,10 @@ public sealed record LobbyToken(string Id, string Name, TokenSide Side, string S
 /// Fog of war, one string per row (<see cref="FogView.ToRows"/>: '.' in sight, '-' seen before, '#' hidden); null without fog. The
 /// board comes already stripped of what the players do not see.
 /// </param>
+/// <param name="Light">How the place is lit (<see cref="BoardAtmosphere.Id(BoardLight)"/>), null in daylight.</param>
+/// <param name="Weather">What falls over it (<see cref="BoardAtmosphere.Id(BoardWeather)"/>), null with nothing.</param>
 public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
-    string? Turn, bool AwaitingRoll, string? Background = null, IReadOnlyList<string>? Fog = null)
+    string? Turn, bool AwaitingRoll, string? Background = null, IReadOnlyList<string>? Fog = null, string? Light = null, string? Weather = null)
 {
     /// <param name="hideOthers">
     /// At a table a person runs: the hit points and armor of everything that is not a character stay with the DM (a creature
@@ -106,7 +108,9 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
                 ? token with { Portrait = file, PortraitVersion = LobbySheet.VersionOf(path) }
                 : token;
         }).ToList(),
-        state.Round, state.Turn, state.AwaitingRoll, state.Background);
+        state.Round, state.Turn, state.AwaitingRoll, state.Background,
+        Light: state.Light == BoardLight.Day ? null : BoardAtmosphere.Id(state.Light),
+        Weather: state.Weather == BoardWeather.None ? null : BoardAtmosphere.Id(state.Weather));
 
     /// <summary>The fog as the host sent it, for a board of this size; null without fog.</summary>
     public FogView? ReadFog() => FogView.FromRows(Fog, Math.Clamp(Width, 1, GridPos.MaxSize), Math.Clamp(Height, 1, GridPos.MaxSize));
@@ -136,6 +140,8 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
             Width = Math.Clamp(Width, 1, GridPos.MaxSize), Height = Math.Clamp(Height, 1, GridPos.MaxSize), Terrain = terrain, Tokens = tokens,
             Round = Round, Turn = Turn, AwaitingRoll = AwaitingRoll,
             Background = Background is { } picture && Images.ImageFiles.FileName().IsMatch(picture) ? picture : null,
+            Light = BoardAtmosphere.ReadLight(Light) ?? BoardLight.Day,
+            Weather = BoardAtmosphere.ReadWeather(Weather) ?? BoardWeather.None,
         };
     }
 }

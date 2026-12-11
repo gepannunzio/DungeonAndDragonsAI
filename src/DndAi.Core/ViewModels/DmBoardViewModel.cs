@@ -21,6 +21,18 @@ public sealed record DifficultyOption(EncounterDifficulty Value, string Name)
     public override string ToString() => Name;
 }
 
+/// <summary>How the place on the DM's board is lit, as the list shows it.</summary>
+public sealed record LightOption(BoardLight Value, string Name)
+{
+    public override string ToString() => Name;
+}
+
+/// <summary>What falls or blows over the DM's board, as the list shows it.</summary>
+public sealed record WeatherOption(BoardWeather Value, string Name)
+{
+    public override string ToString() => Name;
+}
+
 /// <summary>A token as the list under the DM's board shows it: hit points, armor class, initiative and conditions.</summary>
 public sealed record BoardTokenRow(string Id, string Name, TokenSide Side, string Stats, string Conditions, bool IsTurn)
 {
@@ -83,6 +95,8 @@ public sealed partial class DmBoardViewModel : ObservableObject
         Board.TokenPicked += token => SelectedToken = Tokens.FirstOrDefault(t => t.Id == token.Id);
         _selectedTool = Tools[0];
         _selectedDifficulty = Difficulties[1];
+        _selectedLight = Lights[0];
+        _selectedWeather = Weathers[0];
         if (saved is not null && BoardBlock.Parse(saved, null) is { State: { } state })
             Show(state, live: false);
         FilterMonsters();
@@ -141,6 +155,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         OnPropertyChanged(nameof(HasTokens));
         OnPropertyChanged(nameof(HasBackground));
         OnPropertyChanged(nameof(HasFog));
+        ShowAtmosphere(state);
     }
 
     /// <summary>Every token under the board, in initiative order, with what the DM keeps track of.</summary>
@@ -349,6 +364,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         var next = (State ?? new BoardState { Round = 1 }) with
         {
             Width = saved.Width, Height = saved.Height, Terrain = saved.Terrain, Background = saved.Background, Fog = saved.Fog,
+            Light = saved.Light, Weather = saved.Weather,
         };
         foreach (var token in next.Tokens.Where(t => !next.Fits(t, t.Pos) || t.Squares.Any(s => next.TerrainAt(s) == TerrainKind.Wall)).ToList())
         {
@@ -374,6 +390,60 @@ public sealed partial class DmBoardViewModel : ObservableObject
         _creaturesChanged?.Invoke();
         RefreshMaps();
         Status = $"Mapa «{map.Name}» borrado.";
+    }
+
+    // --- Light and weather ---------------------------------------------------------------------------------------------------
+
+    public IReadOnlyList<LightOption> Lights { get; } =
+        Enum.GetValues<BoardLight>().Select(l => new LightOption(l, BoardAtmosphere.Name(l))).ToList();
+
+    public IReadOnlyList<WeatherOption> Weathers { get; } =
+        Enum.GetValues<BoardWeather>().Select(w => new WeatherOption(w, BoardAtmosphere.Name(w))).ToList();
+
+    /// <summary>How the place is lit: at night and in darkness only the party's torches light the board.</summary>
+    [ObservableProperty]
+    private LightOption _selectedLight;
+
+    /// <summary>Rain, snow, mist... over the board.</summary>
+    [ObservableProperty]
+    private WeatherOption _selectedWeather;
+
+    // The lists are following the board (not the DM picking), so the board is not set again.
+    private bool _showingAtmosphere;
+
+    partial void OnSelectedLightChanged(LightOption value)
+    {
+        if (_showingAtmosphere || value is null)
+            return;
+        if (!Ready(out var state))
+            ShowAtmosphere(null);
+        else if (state.Light != value.Value)
+            Set(state with { Light = value.Value });
+    }
+
+    partial void OnSelectedWeatherChanged(WeatherOption value)
+    {
+        if (_showingAtmosphere || value is null)
+            return;
+        if (!Ready(out var state))
+            ShowAtmosphere(null);
+        else if (state.Weather != value.Value)
+            Set(state with { Weather = value.Value });
+    }
+
+    private void ShowAtmosphere(BoardState? state)
+    {
+        var was = _showingAtmosphere;
+        _showingAtmosphere = true;
+        try
+        {
+            SelectedLight = Lights.First(l => l.Value == (state?.Light ?? BoardLight.Day));
+            SelectedWeather = Weathers.First(w => w.Value == (state?.Weather ?? BoardWeather.None));
+        }
+        finally
+        {
+            _showingAtmosphere = was;
+        }
     }
 
     // --- Fog of war ----------------------------------------------------------------------------------------------------------

@@ -70,6 +70,22 @@ public static partial class BoardBlock
                 };
             }
 
+            // The scene's light and weather: kept from the board before when not given; a word it does not know changes nothing.
+            if (root.TryGetProperty("light", out var light))
+            {
+                if (light.ValueKind == JsonValueKind.Null)
+                    state = state with { Light = BoardLight.Day };
+                else if (light.ValueKind == JsonValueKind.String && BoardAtmosphere.ReadLight(light.GetString()) is { } lit)
+                    state = state with { Light = lit };
+            }
+            if (root.TryGetProperty("weather", out var weather))
+            {
+                if (weather.ValueKind == JsonValueKind.Null)
+                    state = state with { Weather = BoardWeather.None };
+                else if (weather.ValueKind == JsonValueKind.String && BoardAtmosphere.ReadWeather(weather.GetString()) is { } sky)
+                    state = state with { Weather = sky };
+            }
+
             var tokens = new List<BoardToken>();
             if (root.TryGetProperty("tokens", out var list) && list.ValueKind == JsonValueKind.Array)
             {
@@ -209,6 +225,10 @@ public static partial class BoardBlock
             root["background"] = background;
         if (state.Fog.Count > 0)
             root["fog"] = Ranges(state.Fog);
+        if (state.Light != BoardLight.Day)
+            root["light"] = BoardAtmosphere.Id(state.Light);
+        if (state.Weather != BoardWeather.None)
+            root["weather"] = BoardAtmosphere.Id(state.Weather);
         return JsonSerializer.Serialize(root);
     }
 

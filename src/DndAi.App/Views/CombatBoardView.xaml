@@ -34,7 +34,12 @@
                     <Button Content="📐 Área" Style="{StaticResource BoardToolChip}" Tag="{Binding IsPlacingArea}" Command="{Binding ToggleAreaCommand}"
                             ToolTip="Poné un cono, una esfera, una línea o un cubo y mirá a quién alcanza" />
                 </StackPanel>
-                <TextBlock Text="{Binding Header}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Header}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                    <!-- The place's light and weather: "Noche · Lluvia" -->
+                    <TextBlock Text="{Binding AtmosphereText}" Style="{StaticResource MutedText}" FontSize="12" FontStyle="Italic" VerticalAlignment="Center"
+                               Margin="10,0,0,0" Visibility="{Binding AtmosphereText, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
             </DockPanel>
             <DockPanel Margin="0,6,0,0" Visibility="{Binding IsMinimized, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
             <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Initiative}" Margin="0,0,0,6">
@@ -230,6 +235,13 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
+                    <!-- The place's light, over the terrain and under the tokens: dusk warms it; at night and in darkness only the party's
+                         torches light it, and walls cast their shadows (a few pixels per square, smoothed when stretched) -->
+                    <Image Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" Stretch="Fill"
+                           HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="Linear"
+                           Source="{Binding Darkness, Converter={StaticResource LightMapImage}}"
+                           Visibility="{Binding Darkness, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+
                     <!-- The area of effect laid on the board: the squares it takes shaded, then its outline -->
                     <Canvas Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
                             VerticalAlignment="Top" ClipToBounds="True" IsHitTestVisible="False"
@@ -327,6 +339,14 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+
+                    <!-- The weather, over everything on the board: rain, snow, mist, sand or embers, moving with the visual effects on -->
+                    <Rectangle Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
+                               VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True" app:WeatherLook.Weather="{Binding Weather}"
+                               Visibility="{Binding HasWeather, Converter={StaticResource BoolToVisibility}}" />
+                    <!-- A storm's lightning, now and then (only with the visual effects on) -->
+                    <Rectangle Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
+                               VerticalAlignment="Top" IsHitTestVisible="False" Fill="White" Opacity="0" app:WeatherLook.Lightning="{Binding IsStorm}" />
 
                     <!-- The ruler, over the tokens: a lapis line from square to square and the feet at its end -->
                     <Canvas Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"

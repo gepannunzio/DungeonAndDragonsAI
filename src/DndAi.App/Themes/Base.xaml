@@ -21,6 +21,7 @@
     <local:TerrainBrushConverter x:Key="TerrainBrush" />
     <local:FogOverlayConverter x:Key="FogOverlay" />
     <local:GeometryTextConverter x:Key="GeometryText" />
+    <local:LightMapImageConverter x:Key="LightMapImage" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">
