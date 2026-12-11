@@ -146,6 +146,8 @@ public sealed class Dice3DView : UserControl
             return;
         }
         var faces = Faces ?? [];
+        // Dice that were tumbling always land, also on the number they showed before.
+        var tumbled = _tumbling;
         StopTumbling();
         for (var i = 0; i < _dice.Count && i < faces.Count; i++)
         {
@@ -159,7 +161,7 @@ public sealed class Dice3DView : UserControl
             if (!int.TryParse(faces[i].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
                 || number < 1 || number > die.Sides)
                 continue;
-            var changed = rebuilt || number != die.Number;
+            var changed = rebuilt || tumbled || number != die.Number;
             die.Number = number;
             Land(die, number, animate && changed);
         }
