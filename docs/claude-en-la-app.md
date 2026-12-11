@@ -277,6 +277,7 @@ Límites de la sala (`LobbyHost`): 8 participantes, mensajes de hasta 1000 carac
 - **Las notas** de la pestaña Notas (`NotesStore`): no llegan al DM ni al anfitrión, y no viajan en una campaña exportada.
 - **Quién está conectado y quién escribe** («Ana está escribiendo…»): son marcas de la sala que la app no guarda ni le manda a Claude.
 - **El historial de la hoja** (pestaña «Cambios»): la app lo arma repasando la partida con los bloques `sheet` y su `why`, el tablero y las subidas de nivel (en una mesa con DM humano, con las líneas de hoja y el «Motivo» de quien la cambió) y no se le manda al DM ni al asistente. El motivo de un jugador pasa por `PlayerInputGuard` como los otros textos de su pedido.
+- **El libro de la campaña** (`CampaignBook`, «Libro de la campaña…» del menú de cada campaña): la app lo arma sola en la PC con lo guardado (la conversación o la mesa, las imágenes, las subidas de nivel y el diario), sin ninguna llamada a Claude, y no se le manda a nadie. Saca los bloques cercados de la narración y deja afuera las notas de la app, el cuaderno, los canales privados, los susurros y las tiradas ocultas.
 - **La configuración personal de Claude Code** del usuario: CLAUDE.md, MCP, hooks, comandos.
 - **Archivos fuera** de la carpeta de reglas y de la carpeta de trabajo de la campaña.
 - **Internet**.

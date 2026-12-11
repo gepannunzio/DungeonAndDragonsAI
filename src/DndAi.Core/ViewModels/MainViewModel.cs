@@ -386,6 +386,48 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Writes the campaign as a book (<see cref="CampaignBook"/>): one HTML page with its chapters, pictures and the
+    /// given fonts inside, for the browser to print or save as PDF. Made on this PC, without Claude. Returns what went
+    /// wrong, or null once the file is written.
+    /// </summary>
+    public async Task<string?> WriteCampaignBookAsync(CampaignSummary? summary, string path, IReadOnlyList<BookFont>? fonts = null)
+    {
+        if (summary is null)
+            return null;
+        try
+        {
+            var campaign = OpenCampaign(summary.Id) ?? await _store.LoadAsync(summary.Id);
+            if (campaign is null)
+                return "No encontré la campaña.";
+            var folder = ImageFolder(campaign.Id);
+            var book = CampaignBook.Read(campaign, folder);
+            // The pictures are read (and made smaller) away from the screen's thread: a long campaign has many.
+            var html = await Task.Run(() => CampaignBook.Html(book, BookPicture, fonts));
+            var temp = path + ".tmp";
+            await File.WriteAllTextAsync(temp, html, new System.Text.UTF8Encoding(false));
+            File.Move(temp, path, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude guardar el libro: {ex.Message}";
+        }
+    }
+
+    /// <summary>A picture for the book, made smaller when it is big; null leaves it out.</summary>
+    private static byte[]? BookPicture(string path)
+    {
+        try
+        {
+            return ImageFiles.Read(path);
+        }
+        catch (Exception ex) when (ex is ImageImportException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Adds a campaign someone shared (a file made by <see cref="ExportCampaignAsync"/>) to the list, as a new campaign, and opens it.
     /// With <paramref name="fromTheStart"/> it comes unplayed: same world, party and plan, to play from the beginning.
     /// Returns what went wrong, or null.

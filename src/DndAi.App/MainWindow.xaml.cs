@@ -131,14 +131,12 @@ public partial class MainWindow : Window
     {
         if (CampaignOf(sender) is not { } campaign)
             return;
-        var invalid = Path.GetInvalidFileNameChars();
-        var fileName = new string(campaign.Name.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim();
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Exportar campaña",
             Filter = CampaignFilter,
             DefaultExt = DndAi.Core.Campaigns.CampaignArchive.Extension,
-            FileName = fileName.Length > 0 ? fileName : "campaña",
+            FileName = FileNameOf(campaign.Name, "campaña"),
         };
         if (dialog.ShowDialog(this) != true)
             return;
@@ -147,6 +145,85 @@ public partial class MainWindow : Window
             problem ?? $"Listo: «{campaign.Name}» quedó en {dialog.FileName}.\n\nPasale ese archivo a tus amigos: lo suman con «Importar…» arriba de su lista de campañas. "
                 + "Va la campaña con sus imágenes y el cuaderno del DM; tus notas personales no van.",
             "Exportar campaña", MessageBoxButton.OK, problem is null ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    /// <summary>A file name made of the campaign's name, without the characters Windows refuses.</summary>
+    private static string FileNameOf(string name, string fallback)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var fileName = new string(name.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim();
+        return fileName.Length > 0 ? fileName : fallback;
+    }
+
+    // The story as a book: one web page the browser opens, to read, print or save as PDF (Ctrl+P).
+    private async void OnBookMenu(object sender, RoutedEventArgs e)
+    {
+        if (CampaignOf(sender) is not { } campaign)
+            return;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Libro de la campaña",
+            Filter = "Página web (*.html)|*.html",
+            DefaultExt = ".html",
+            FileName = FileNameOf(campaign.Name, "campaña") + " - libro",
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        string? problem;
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            problem = await ViewModel.WriteCampaignBookAsync(campaign, dialog.FileName, BookFonts());
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
+        if (problem is not null)
+        {
+            MessageBox.Show(this, problem, "Libro de la campaña", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"El libro quedó en {dialog.FileName}. Abrilo con tu navegador; para imprimirlo o guardarlo en PDF, Ctrl+P.",
+                "Libro de la campaña", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    /// <summary>The app's own book faces (SIL OFL 1.1, the files as they are), so the book looks the same on any PC.</summary>
+    private static IReadOnlyList<DndAi.Core.Story.BookFont> BookFonts()
+    {
+        var fonts = new List<DndAi.Core.Story.BookFont>();
+        foreach (var (family, weight, italic, file) in new[]
+                 {
+                     ("Cinzel", 700, false, "Cinzel-700.ttf"),
+                     ("EB Garamond", 400, false, "EBGaramond-400.ttf"),
+                     ("EB Garamond", 400, true, "EBGaramond-400-Italic.ttf"),
+                     ("EB Garamond", 600, false, "EBGaramond-600.ttf"),
+                     ("IM FELL English", 400, false, "IMFeENrm28P.ttf"),
+                     ("IM FELL English", 400, true, "IMFeENit28P.ttf"),
+                 })
+        {
+            try
+            {
+                if (Application.GetResourceStream(new Uri($"pack://application:,,,/Fonts/{file}")) is not { } resource)
+                    continue;
+                using var stream = resource.Stream;
+                using var memory = new MemoryStream();
+                stream.CopyTo(memory);
+                fonts.Add(new DndAi.Core.Story.BookFont(family, weight, italic, memory.ToArray()));
+            }
+            catch (IOException)
+            {
+                // Without it the browser uses a book face of its own.
+            }
+        }
+        return fonts;
     }
 
     // A campaign someone shared: it joins the list as a new one and opens.

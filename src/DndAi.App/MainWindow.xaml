@@ -88,6 +88,8 @@
             <MenuItem Header="Renombrar…" Click="OnRenameMenu" InputGestureText="F2" />
             <MenuItem Header="Exportar para compartir…" Click="OnExportMenu"
                       ToolTip="Un archivo .dndai con la campaña, sus imágenes y el cuaderno del DM, para que un amigo la importe en su app" />
+            <MenuItem Header="Libro de la campaña…" Click="OnBookMenu"
+                      ToolTip="La historia como un libro para imprimir o guardar en PDF: un capítulo por sesión, con las escenas, los retratos y las cartas" />
             <Separator />
             <MenuItem Header="Borrar campaña…" Click="OnDeleteMenu" InputGestureText="Supr" />
         </ContextMenu>
@@ -282,7 +284,7 @@
                                         Command="{Binding DataContext.OpenCampaignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CommandParameter="{Binding}" />
                                 <Button Content="⋯" Padding="6,3" Margin="4,0,0,0" FontSize="12" VerticalAlignment="Center"
-                                        ToolTip="Renombrar, exportar o borrar" Click="OnCampaignMoreClick" ContextMenu="{StaticResource CampaignMenu}" />
+                                        ToolTip="Renombrar, exportar, hacer el libro o borrar" Click="OnCampaignMoreClick" ContextMenu="{StaticResource CampaignMenu}" />
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
