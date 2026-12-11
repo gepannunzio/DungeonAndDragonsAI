@@ -56,6 +56,7 @@ Para usar la app, ver el [Manual de usuario](manual-de-usuario.md).
 | **Encuentro** | Tablero del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Encounter`, `Combat/Bestiary.cs` |
 | **Plan de campaña** | Formulario de campaña nueva («Que Claude arme el plan»), también cuando la arma desde su app el jugador que la va a dirigir (RPC "creation": corre en la PC del anfitrión, con sus libros, y los textos de ese jugador pasan antes por `PlayerInputGuard`) | Ninguna | Con libros, `Read,Grep,Glob` en la biblioteca; si no, ninguna; `--json-schema` | pocas | `Dm/CampaignPlanner.cs` |
 | **Traducir criatura** | Fichas de criaturas del DM humano | Ninguna | Ninguna | 1 | `AssistantTopic.Translate`, `Combat/CreatureSpanish.cs` |
+| **Traducir conjuro** | La tarjeta de un conjuro de la hoja, en cualquier pantalla (chat, mesa del DM humano, app del jugador que se unió), con el Claude de **esa** PC | Ninguna | Ninguna | 1 | `AssistantTopic.TranslateSpell`, `Characters/SpellTranslator.cs` |
 
 Todas las llamadas por Claude Code llevan además `--disallowedTools` (todo lo que escribe, ejecuta o navega), `--permission-mode dontAsk`, `--setting-sources project`, `--strict-mcp-config` y `--disable-slash-commands`.
 
@@ -232,6 +233,10 @@ El DM describe la situación. Claude recibe la lista de criaturas del bestiario 
 
 Recibe la ficha del SRD (nombre, tipo, ataques, rasgos) y devuelve el mismo JSON en castellano con los términos de los libros oficiales en español, mismos números y orden. La app lo compara con la ficha (`CreatureTranslator`) y lo guarda por edición, nombre y hash del texto en `%AppData%\DndAi\criaturas\criaturas-es.json`, así se pide **una vez por criatura**. Los nombres de criaturas vienen de `Content/Bestiary/nombres-es.tsv`, no de Claude.
 
+### 7.6 Traducir un conjuro
+
+Cuando alguien abre la tarjeta de un conjuro en una hoja (`SpellCardsViewModel`) y esa PC todavía no lo tiene traducido, la app hace una llamada del asistente con el tema `TranslateSpell` y el motor elegido en Configuración (Claude Code con `--tools ""` o la API), sin sesión, sin libros y sin el bloque `rules`. Claude recibe solo el conjuro del SRD de la edición de la campaña, en inglés, como JSON en la referencia (`name`, `castingTime`, `range`, `components`, `duration`, `text`: el texto de `Characters/SpellTexts.cs`, que lo lee del capítulo de conjuros embebido) y la línea de la edición; nada de la campaña, la hoja ni la mesa. Devuelve el mismo JSON en castellano neutro de juego (los términos de los libros en español, distancias en pies). La app lo lee con `SpellTranslator.Read`: tienen que estar el tiempo, el alcance, la duración y el texto, y **cada dado del texto en inglés** (como `8d6` o `1d6`) tiene que seguir en el castellano; si no, no se guarda y la tarjeta ofrece **Traducir con Claude** de nuevo. Lo guarda por edición, nombre y hash del texto en `%AppData%\DndAi\conjuros\conjuros-es.json`, así se pide **una vez por conjuro en cada PC**, una llamada a la vez y sin repetir un conjuro que ya se está traduciendo. Mientras no hay traducción, la tarjeta muestra el inglés del SRD con el encabezado en castellano que arma la app sola (`SpellTexts.Spanish`: «1 acción», «60 pies», «Concentración, hasta 1 minuto»). Si la llamada falla (por ejemplo, no hay Claude en esa PC), no se vuelve a pedir sola hasta reiniciar la app.
+
 ---
 
 ## 8. Fuentes de información
@@ -248,6 +253,7 @@ Recibe la ficha del SRD (nombre, tipo, ataques, rasgos) y devuelve el mismo JSON
 | Hojas del grupo | `Campaign.Party` y los cambios en juego | — | La campaña | DM (prompt congelado y nota de la app) |
 | Conversación / mesa | `Campaign.Transcript`, `Campaign.Table` | — | `%AppData%\DndAi\campaigns` | DM (sesión o historial), asistente (escena) |
 | Nombres de criaturas | Traducción de los nombres de los dos SRD | Las del SRD | `Content/Bestiary/nombres-es.tsv` | La app |
+| Textos de conjuros | Los del capítulo de conjuros de cada SRD (encabezado y texto en inglés), leídos por `Characters/SpellTexts.cs`; las traducciones de Claude quedan en `%AppData%\DndAi\conjuros` | Las del SRD | `Content/Srd`, `Content/Srd2024` | La app (tarjetas de la hoja); Claude recibe uno por llamada para traducirlo |
 | Objetos mágicos | Los del capítulo de objetos mágicos de cada SRD (nombre, tipo, rareza, sintonización, descripción en inglés) y sus nombres en castellano (traducidos una vez con Claude) | Las del SRD | `Characters/MagicItems.cs`, `Content/MagicItems/nombres-es.tsv` | La app (lista del editor de hoja); al DM le llegan los que tenga cada hoja |
 
 El contenido del Manual del Jugador que la app trae por su cuenta (especies, trasfondos, dotes, subclases) son solo **nombres y datos sueltos** con resúmenes propios de una línea; las reglas las lee el DM de los manuales del usuario.

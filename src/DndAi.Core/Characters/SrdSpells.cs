@@ -768,17 +768,32 @@ public static class SrdSpells
         if (c.Spells.Count == 0)
             return [];
         var lines = new List<string>();
-        if (CastingAbility(c.Class) is { } ability)
-        {
-            var bonus = c.ProficiencyBonus + c.Abilities.ModifierOf(ability);
-            lines.Add($"CD {8 + bonus} · ataque {(bonus >= 0 ? "+" : "")}{bonus} ({Srd5e.AbilityNames.First(a => a.Ability == ability).Short})");
-        }
-        var known = c.Spells.Select(n => (Name: n, Info: Find(n))).ToList();
-        foreach (var group in known.Where(k => k.Info is not null).GroupBy(k => k.Info!.Level).OrderBy(g => g.Key))
-            lines.Add($"{(group.Key == 0 ? "Trucos" : $"{group.Key}.º")}: {string.Join(", ", group.Select(k => k.Info!.Spanish))}");
-        if (known.Where(k => k.Info is null).Select(k => k.Name.Trim()).ToList() is { Count: > 0 } others)
-            lines.Add($"Otros: {string.Join(", ", others)}");
+        if (CastingLine(c) is { } casting)
+            lines.Add(casting);
+        lines.AddRange(Groups(c).Select(g => $"{g.Label}: {string.Join(", ", g.Spells.Select(s => s.Display))}"));
         return lines;
+    }
+
+    /// <summary>"CD 13 · ataque +5 (INT)", for a class that casts; null otherwise.</summary>
+    public static string? CastingLine(Character c)
+    {
+        if (CastingAbility(c.Class) is not { } ability)
+            return null;
+        var bonus = c.ProficiencyBonus + c.Abilities.ModifierOf(ability);
+        return $"CD {8 + bonus} · ataque {(bonus >= 0 ? "+" : "")}{bonus} ({Srd5e.AbilityNames.First(a => a.Ability == ability).Short})";
+    }
+
+    /// <summary>A sheet's spells by level ("Trucos", "1.º"... then "Otros" for names the SRD lacks): each as stored and in Spanish.</summary>
+    public static IReadOnlyList<(string Label, IReadOnlyList<(string Name, string Display)> Spells)> Groups(Character c)
+    {
+        var known = c.Spells.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => (Name: n.Trim(), Info: Find(n))).ToList();
+        var groups = known.Where(k => k.Info is not null).GroupBy(k => k.Info!.Level).OrderBy(g => g.Key)
+            .Select(g => (Label: g.Key == 0 ? "Trucos" : $"{g.Key}.º",
+                Spells: (IReadOnlyList<(string, string)>)g.Select(k => (k.Name, k.Info!.Spanish)).ToList()))
+            .ToList();
+        if (known.Where(k => k.Info is null).Select(k => (k.Name, k.Name)).ToList() is { Count: > 0 } others)
+            groups.Add(("Otros", others));
+        return groups;
     }
 
     /// <summary>The spells for the DM, by English name and level: "Fire Bolt (cantrip), Magic Missile (1st)".</summary>

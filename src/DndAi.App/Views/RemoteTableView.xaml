@@ -63,7 +63,7 @@
                     <views:DiceTrayView DataContext="{Binding Dice}" />
                 </Border>
                 <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding Sheet}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
-                                      RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" />
+                                      RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" SpellCards="{Binding SpellCards}" />
             </DockPanel>
         </DataTemplate>
     </UserControl.Resources>

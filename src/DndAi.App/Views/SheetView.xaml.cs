@@ -20,6 +20,16 @@ public partial class SheetView : UserControl
         set => SetValue(EditorProperty, value);
     }
 
+    /// <summary>Opens a spell's card when its name is clicked (a <see cref="Core.ViewModels.SpellCardsViewModel"/>); null leaves the names as text.</summary>
+    public static readonly DependencyProperty SpellCardsProperty =
+        DependencyProperty.Register(nameof(SpellCards), typeof(object), typeof(SheetView));
+
+    public object? SpellCards
+    {
+        get => GetValue(SpellCardsProperty);
+        set => SetValue(SpellCardsProperty, value);
+    }
+
     public SheetView()
     {
         InitializeComponent();

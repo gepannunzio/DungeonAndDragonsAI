@@ -31,6 +31,8 @@ Y **el manuscrito iluminado**: el pergamino tiene grano y fibras y la ventana se
 
 Y **la mesa con vida**: el tablero tiene **terreno dibujado** (lajas, muros de piedra, agua con ondas, puertas, brasas) que se une de casilla en casilla; puede llevar **una imagen del lugar debajo de la grilla** (la elige el DM humano o la pide Claude); la **niebla de guerra** muestra solo lo que ve el grupo (con Claude, por línea de vista; el DM humano la tapa y destapa a mano); las **fichas llevan el retrato** de su personaje o criatura, también en el orden de iniciativa; las fichas **se deslizan, tiemblan con los PV que pierden y brillan al curarse**; **📏 Medir** cuenta los pies entre dos casillas y **📐 Área** apunta esferas, conos, líneas y cubos y dice a quién alcanzan; y el lugar tiene **luz y clima**: de noche solo se ve lo que alumbran las antorchas del grupo (las paredes hacen sombra) y puede llover, nevar, haber neblina, tormenta con relámpagos, viento con arena o brasas.
 
+Y **los extras**: en la hoja, **cada conjuro abre su tarjeta** con lo que hace (tiempo, alcance, componentes, duración y el texto del SRD), traducida al castellano por Claude la primera vez y guardada en tu PC.
+
 Y en la mesa: **retrato propio desde la creación del personaje** (se ve entero, sin recortes), **criaturas grandes que ocupan varias casillas** (Grande 2×2, Enorme 3×3, Gargantuesca 4×4), **los dados ruedan en la pantalla de todos** los que ven la tirada, también con el tablero abierto (las de una criatura sin sus bonificadores), **pintar el mapa arrastrando sin saltos**, y mejor contraste en botones, listas, menús y al pasar el mouse.
 
 ## Documentación

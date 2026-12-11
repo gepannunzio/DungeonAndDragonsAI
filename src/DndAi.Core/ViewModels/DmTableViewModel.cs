@@ -67,7 +67,7 @@ public sealed record AssistantTopicOption(AssistantTopic Topic, string Name, str
 /// a private channel with each character, every sheet, and the dice. The players sit at the online room; what they say and
 /// roll reaches this page through <see cref="LobbyHost.TakeTableEvents"/> and is kept in <see cref="Campaign.Table"/>.
 /// </summary>
-public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
+public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISpellCardsHost
 {
     private readonly Func<Campaign, Task>? _save;
     private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
@@ -99,6 +99,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         _images = images ?? ImageStudio.None;
         _selectedTopic = AssistantTopics[0];
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
+        SpellCards = new SpellCardsViewModel { Edition = campaign.Settings.Edition };
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         roller ??= new DiceRoller();
         _roller = roller;
@@ -1116,6 +1117,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     }
 
     public SheetZoomViewModel SheetZoom { get; }
+
+    /// <summary>The card a spell on the sheet opens.</summary>
+    public SpellCardsViewModel SpellCards { get; }
 
     /// <summary>The DM's own notes, kept on this PC.</summary>
     public Notes.NotesViewModel Notes { get; }

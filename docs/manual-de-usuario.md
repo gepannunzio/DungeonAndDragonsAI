@@ -177,6 +177,8 @@ En el chat, **Hoja completa** abre la hoja de papel **en una ventana aparte**, c
 
 **Tocá cualquier número para preparar su tirada** en la bandeja de dados; se tira con **Tirar**.
 
+**Tocá un conjuro para leer qué hace.** Se abre su tarjeta arriba de la hoja: el nombre en castellano y en inglés, la escuela y el nivel, el tiempo de lanzamiento, el alcance, los componentes y la duración, y el texto del SRD de la edición de la campaña (los conjuros de invocación traen la ficha de la criatura). La primera vez que abrís un conjuro, Claude lo traduce al castellano en tu PC (dice «Traduciendo con Claude…» unos segundos; mientras tanto ves el texto en inglés) y la traducción queda guardada: las próximas veces, y en cualquier campaña o mesa, se abre ya traducida. Si Claude no está disponible en tu PC, la tarjeta queda en inglés con **Traducir con Claude** para probar de nuevo. Un conjuro que no está en el SRD (uno inventado, o de un manual) lo dice: preguntale a tu DM. Se cierra con **Cerrar**, Esc o un clic afuera. Funciona igual en la hoja del DM humano y en la del jugador que se une desde su app (cada uno con su Claude); la página del navegador no tiene tarjetas.
+
 **De un vistazo**: la barra de los puntos de vida es verde, se pone ocre a la mitad o menos y roja a un cuarto o menos (el número también pasa a tinta roja). Las salvaciones de muerte son tres corazones para los éxitos y tres calaveras para los fallos, que se pintan al marcarse. La inspiración es un sello de lacre rojo cuando el DM te la da, y un contorno punteado cuando no tenés. Los **espacios de conjuro** están arriba de los conjuros: un circulito azul por cada espacio que te queda y uno vacío por cada uno gastado (pasá el mouse para ver «te quedan 3 de 4»); los del brujo dicen «Pacto». Cuando el DM cambia un número (PV, PV temporales, CA, velocidad, dados de golpe, experiencia o monedas), se reescribe con un brillo dorado que dura unos segundos, para que veas qué cambió. El brillo se apaga con los efectos visuales.
 
 **La hoja la lleva el DM.** Cuando pasa algo en el juego (daño, curación, descansos, conjuros lanzados, oro, objetos, experiencia) la actualiza él, y solo si las reglas lo permiten: marca los espacios de conjuro que gastás y te los devuelve con un descanso largo (al brujo, también con uno corto). Vos no podés editarla, y pedirle "dame 100 de oro" no sirve: tiene que pasar en la partida. (En una mesa con DM humano es distinto: ver [Hojas](#143-hojas).)
@@ -492,6 +494,7 @@ Todo queda en tu PC, en `%AppData%\DndAi`:
 | `cuadernos` | El cuaderno del DM de cada campaña. |
 | `mesas-imagenes` | Las imágenes que te mandó el anfitrión de una mesa. |
 | `criaturas` | Las traducciones de las fichas de criaturas. |
+| `conjuros` | Las traducciones de las tarjetas de conjuros (`conjuros-es.json`). Si lo borrás, Claude los traduce de nuevo cuando los abras. |
 | `srd`, `reglas-2024` | Las reglas que lee el DM (5e; 5.5e con `srd-5.2` y tus `manuales`). |
 | `claude-code` | Lo que necesita Claude Code para cada campaña (su carpeta de trabajo). |
 | `supertonic`, `piper` | Las voces. |

@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ManualLibrary? _manuals;
     private readonly ITableAssistantFactory? _assistants;
     private readonly Combat.CreatureTranslationStore _creatureTranslations;
+    private readonly Characters.SpellTranslator _spellTranslator;
     private readonly Notebook.NotebookStore? _notebooks;
 
     public MainViewModel(
@@ -59,12 +60,16 @@ public sealed partial class MainViewModel : ObservableObject
         Lobby.IRelayDeployer? relayDeployer = null,
         ITableAssistantFactory? assistants = null,
         Combat.CreatureTranslationStore? creatureTranslations = null,
-        Notebook.NotebookStore? notebooks = null)
+        Notebook.NotebookStore? notebooks = null,
+        Characters.SpellTranslationStore? spellTranslations = null)
     {
         _notebooks = notebooks;
         _creatureTranslations = creatureTranslations ?? new Combat.CreatureTranslationStore(Combat.CreatureTranslationStore.DefaultFolder);
         _relayDeployer = relayDeployer;
         _assistants = assistants ?? generators as ITableAssistantFactory;
+        // One translator for every screen: a spell is asked once on this PC, whoever opens it.
+        _spellTranslator = new Characters.SpellTranslator(AskClaudeAsync,
+            spellTranslations ?? new Characters.SpellTranslationStore(Characters.SpellTranslationStore.DefaultFolder));
         _manuals = manuals;
         _ambienceSource = ambienceSource;
         _music = music;
@@ -169,6 +174,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         if (oldValue is IImmersivePage old)
             old.Immersive.IsOn = false;
+        if (newValue is ISpellCardsHost cards)
+            cards.SpellCards.Translator ??= _spellTranslator;
         IsImmersive = false;
         _ = Leave(oldValue);
     }

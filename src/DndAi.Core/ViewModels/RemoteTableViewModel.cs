@@ -21,7 +21,7 @@ public sealed record RequestedRoll(LobbyRollRequest Request, SheetRoll? Roll)
 /// In the host's online room the table also waits for the host to pick a campaign, lets this player make a character
 /// for a new one (or for a saved one with no character left for them), and pick one of a saved campaign's characters.
 /// </summary>
-public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable, ISheetHost, IImmersivePage
+public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable, ISheetHost, IImmersivePage, ISpellCardsHost
 {
     private readonly Notes.NotesStore? _notesStore;
     private CampaignSettings? _creation;
@@ -83,6 +83,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>How big the full sheet is drawn.</summary>
     public SheetZoomViewModel SheetZoom { get; }
+
+    /// <summary>The card a spell on the sheet opens, translated by Claude on this PC.</summary>
+    public SpellCardsViewModel SpellCards { get; } = new();
 
     /// <summary>The party's journal, as the host's DM keeps it.</summary>
     public JournalViewModel Journal { get; } = new();
@@ -206,6 +209,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             var table = _dmFactory?.Invoke(campaign, link) ?? new DmTableViewModel(campaign, delay: _trayDelay, sheetZoom: SheetZoom,
                 images: new ImageStudio(null, () => new Settings.AppSettings(), link.Folder), notes: _notesStore,
                 notebook: new Notebook.NotebookStore(link.NotebookRoot), remote: link);
+            table.SpellCards.Translator ??= SpellCards.Translator;
             DmTable = table;
             IsLoadingDm = false;
             await table.StartRemoteAsync();
@@ -815,6 +819,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         History.AddTable(view.Rolls, r => r.Roller == me);
         _edition = view.Edition ?? RulesEdition.Classic2014;
         SheetEditor.Edition = _edition;
+        SpellCards.Edition = _edition;
         UpdateChannels(view);
         Journal.Load(view.Journal, speak);
         Cast.Hint(view.Voices);

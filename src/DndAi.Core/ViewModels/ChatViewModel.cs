@@ -58,7 +58,7 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
     };
 }
 
-public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmersivePage
+public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmersivePage, ISpellCardsHost
 {
     private readonly IDungeonMasterFactory _dmFactory;
     private readonly Func<Settings.AppSettings> _settings;
@@ -90,6 +90,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         _notebookStore = notebook;
         Notebook = new NotebookViewModel(notebook, campaign);
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
+        SpellCards = new SpellCardsViewModel { Edition = campaign.Settings.Edition };
         _save = save;
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
@@ -419,6 +420,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
 
     /// <summary>How big the full sheet is drawn.</summary>
     public SheetZoomViewModel SheetZoom { get; }
+
+    /// <summary>The card a spell on the sheet opens.</summary>
+    public SpellCardsViewModel SpellCards { get; }
 
     /// <summary>The full paper sheet, shown over the chat.</summary>
     [ObservableProperty]

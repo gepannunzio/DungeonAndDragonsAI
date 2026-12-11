@@ -190,6 +190,7 @@ public sealed partial class DmTableViewModel
             var first = await lobby.StateAsync(token, null);
             var factory = _hostPlayerFactory ?? ((l, t, s, r) => new RemoteTableViewModel(l, t, s, r));
             var player = factory(lobby, token, first, _ => Task.FromResult(RelayRemoteLobby.Local(table)));
+            player.SpellCards.Translator ??= SpellCards.Translator;
             player.Left += OnHostPlayerLeft;
             HostPlayer = player;
             player.Start();

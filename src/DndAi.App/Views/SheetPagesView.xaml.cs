@@ -29,6 +29,16 @@ public partial class SheetPagesView : UserControl
         set => SetValue(EditorProperty, value);
     }
 
+    /// <summary>The spells' cards (a <see cref="SpellCardsViewModel"/>): a click on a spell opens its card over the sheet.</summary>
+    public static readonly DependencyProperty SpellCardsProperty =
+        DependencyProperty.Register(nameof(SpellCards), typeof(object), typeof(SheetPagesView));
+
+    public object? SpellCards
+    {
+        get => GetValue(SpellCardsProperty);
+        set => SetValue(SpellCardsProperty, value);
+    }
+
     public static readonly DependencyProperty ZoomProperty =
         DependencyProperty.Register(nameof(Zoom), typeof(SheetZoomViewModel), typeof(SheetPagesView));
 
@@ -70,9 +80,24 @@ public partial class SheetPagesView : UserControl
         e.Handled = true;
     }
 
-    /// <summary>Ctrl + «+», «−» and «0», as in a browser.</summary>
+    /// <summary>A click on the shade around a spell's card closes it.</summary>
+    private void OnSpellShadeDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, sender) || SpellCards is not SpellCardsViewModel cards)
+            return;
+        cards.CloseCommand.Execute(null);
+        e.Handled = true;
+    }
+
+    /// <summary>Ctrl + «+», «−» and «0», as in a browser; Esc closes a spell's card.</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && SpellCards is SpellCardsViewModel { HasCard: true } cards)
+        {
+            cards.CloseCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         if (Zoom is null || (Keyboard.Modifiers & ModifierKeys.Control) == 0)
             return;
         var command = e.Key switch
