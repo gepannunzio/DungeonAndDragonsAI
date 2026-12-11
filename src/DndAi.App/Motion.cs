@@ -8,8 +8,8 @@ namespace DndAi.App;
 
 /// <summary>
 /// The app's small movements, all behind the visual effects setting (<c>EffectsVisibility</c>): a new chat line fades in, a
-/// page fades in when the screen changes, a panel unfolds when it appears and the sheet window slides in. Without effects
-/// everything simply shows.
+/// page fades in when the screen changes, a panel unfolds when it appears, the sheet window slides in and a value the DM
+/// changes on a sheet glows. Without effects everything simply shows.
 /// </summary>
 public static class Motion
 {
@@ -138,6 +138,68 @@ public static class Motion
         open.Completed += (_, _) => element.RenderTransform = Transform.Identity;
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, open);
         element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(seconds * 0.6)));
+    }
+
+    /// <summary>
+    /// A value the DM changes on a sheet: bind it here (<c>app:Motion.Flash="{Binding HitPoints}"</c>) and, when it changes on
+    /// a sheet already shown, the text is written again with a gold wash that fades in a few seconds. Opening a sheet,
+    /// switching to another one or a value that stays the same never glows.
+    /// </summary>
+    public static readonly DependencyProperty FlashProperty = DependencyProperty.RegisterAttached(
+        "Flash", typeof(object), typeof(Motion), new PropertyMetadata(null, OnFlash));
+
+    public static object? GetFlash(DependencyObject element) => element.GetValue(FlashProperty);
+
+    public static void SetFlash(DependencyObject element, object? value) => element.SetValue(FlashProperty, value);
+
+    /// <summary>The sheet the flashing value last came from, so a value that changes because the sheet did stays quiet.</summary>
+    private static readonly DependencyProperty FlashSourceProperty = DependencyProperty.RegisterAttached(
+        "FlashSource", typeof(object), typeof(Motion), new PropertyMetadata(null));
+
+    private static void OnFlash(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element)
+            return;
+        var source = element.DataContext;
+        var same = source is not null && ReferenceEquals(element.GetValue(FlashSourceProperty), source);
+        element.SetValue(FlashSourceProperty, source);
+        if (same && element.IsLoaded && e.OldValue is not null && !Equals(e.OldValue, e.NewValue))
+            Glow(element);
+    }
+
+    /// <summary>The text comes back in with a gold wash that fades; does nothing with the effects off.</summary>
+    public static void Glow(FrameworkElement element, double seconds = 3.2)
+    {
+        if (!EffectsOn)
+            return;
+        var color = Application.Current?.TryFindResource("ChangeGlowColor") is Color c ? c : Color.FromArgb(0x99, 0xE8, 0xB8, 0x4A);
+        var wash = new SolidColorBrush(color);
+        switch (element)
+        {
+            case TextBlock text:
+                text.Background = wash;
+                break;
+            case Border border:
+                border.Background = wash;
+                break;
+            case Panel panel:
+                panel.Background = wash;
+                break;
+            default:
+                return;
+        }
+        var fade = new ColorAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(seconds) };
+        fade.KeyFrames.Add(new LinearColorKeyFrame(color, KeyTime.FromPercent(0.35)));
+        fade.KeyFrames.Add(new EasingColorKeyFrame(Color.FromArgb(0, color.R, color.G, color.B), KeyTime.FromPercent(1)) { EasingFunction = Ease });
+        fade.Completed += (_, _) => element.ClearValue(element switch
+        {
+            TextBlock => TextBlock.BackgroundProperty,
+            Border => Border.BackgroundProperty,
+            _ => Panel.BackgroundProperty,
+        });
+        wash.BeginAnimation(SolidColorBrush.ColorProperty, fade);
+        // Written again: the new number fades in over the old one's place.
+        element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.15, 1, TimeSpan.FromSeconds(0.45)) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop });
     }
 
     /// <summary>Slides the element in from the right (the sheet window's page); does nothing with the effects off.</summary>

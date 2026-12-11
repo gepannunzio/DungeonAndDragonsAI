@@ -27,6 +27,13 @@
     <SolidColorBrush x:Key="TokenTextBrush" Color="#FBF3DF" />
     <SolidColorBrush x:Key="TokenStrokeBrush" Color="#2A1C0E" />
     <SolidColorBrush x:Key="HitPointsBrush" Color="#3E6B5C" />
+    <!-- The hit points bar as the character is hurt: at half or less, and at a quarter or less -->
+    <SolidColorBrush x:Key="HitPointsWoundedBrush" Color="#A8741E" />
+    <SolidColorBrush x:Key="HitPointsCriticalBrush" Color="#A3301C" />
+    <!-- Spell slots still there to spend: lapis, as in the illuminated books -->
+    <SolidColorBrush x:Key="SpellSlotBrush" Color="#2B4C8C" />
+    <!-- A value the DM just changed on a sheet, for a few seconds (Motion.Flash) -->
+    <Color x:Key="ChangeGlowColor">#99E8B84A</Color>
     <RadialGradientBrush x:Key="DeskBrush" Center="0.4,0.25" GradientOrigin="0.4,0.25" RadiusX="1" RadiusY="1"><GradientStop Color="#D9C192" Offset="0" /><GradientStop Color="#C2A672" Offset="1" /></RadialGradientBrush>
     <SolidColorBrush x:Key="PaperBrush" Color="#F8F0DC" />
     <SolidColorBrush x:Key="PaperAltBrush" Color="#EFE3C6" />

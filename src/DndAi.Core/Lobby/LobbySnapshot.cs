@@ -168,6 +168,9 @@ public sealed record LobbyAbility(string Name, string Short, int Score, LobbyRol
 
 public sealed record LobbyAttack(string Name, string Notes, LobbyRoll Hit, LobbyRoll Damage, string DamageText);
 
+/// <summary>A spell level's slots for the web page: "1.º", how many, and how many are spent.</summary>
+public sealed record LobbySlots(string Label, int Total, int Used);
+
 /// <summary>A character sheet flattened for the web page, read-only like the one in the app.</summary>
 public sealed record LobbySheet(
     string Name,
@@ -206,7 +209,8 @@ public sealed record LobbySheet(
     string? Portrait = null,
     long? PortraitVersion = null,
     IReadOnlyList<string>? Proficiencies = null,
-    bool LevelUpReady = false)
+    bool LevelUpReady = false,
+    IReadOnlyList<LobbySlots>? SpellSlots = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -223,7 +227,8 @@ public sealed record LobbySheet(
         // The portrait's file, when it is drawn or brought, for the joined player's app to fetch.
         PortraitFile(s), PortraitFile(s) is null ? null : Version(s.Portrait!.ImagePath!),
         s.HasProficiencies ? s.ProficiencyLines : null,
-        s.LevelUpReady);
+        s.LevelUpReady,
+        s.HasSpellSlots ? s.SpellSlots.Select(r => new LobbySlots(r.Label, r.Total, r.Used)).ToList() : null);
 
     private static string? PortraitFile(CharacterSheetViewModel s) =>
         s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;

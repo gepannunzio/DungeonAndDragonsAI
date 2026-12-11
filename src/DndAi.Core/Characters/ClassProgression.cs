@@ -526,14 +526,21 @@ public static class ClassProgression
         };
     }
 
+    /// <summary>A warlock's pact slots at a level: how many, and their spell level (the same in both editions).</summary>
+    public static (int Count, int Level) PactSlots(int level)
+    {
+        level = Math.Clamp(level, 1, 20);
+        return (level switch { 1 => 1, <= 10 => 2, <= 16 => 3, _ => 4 }, Math.Min(5, (level + 1) / 2));
+    }
+
     /// <summary>The spell slots in words for the features list, including the warlock's pact slots.</summary>
     public static string? SpellSlotsText(string classId, int level, RulesEdition edition = RulesEdition.Classic2014)
     {
         level = Math.Clamp(level, 1, 20);
         if (classId == "warlock")
         {
-            var count = level switch { 1 => 1, <= 10 => 2, <= 16 => 3, _ => 4 };
-            return $"Espacios de pacto: {count} de {Math.Min(5, (level + 1) / 2)}.º nivel, vuelven con descanso corto.";
+            var (count, slotLevel) = PactSlots(level);
+            return $"Espacios de pacto: {count} de {slotLevel}.º nivel, vuelven con descanso corto.";
         }
         var slots = SpellSlots(classId, level, edition);
         return slots.Count == 0 ? null : "Espacios de conjuro por descanso largo: " + string.Join(", ", slots.Select((n, i) => $"{n} de {i + 1}.º"));

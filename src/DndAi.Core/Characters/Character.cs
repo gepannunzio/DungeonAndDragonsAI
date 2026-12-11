@@ -146,6 +146,12 @@ public sealed record Character
 
     public bool Inspiration { get; init; }
 
+    /// <summary>
+    /// Spell slots spent since the last rest, by spell level (the first is 1st level; a warlock's pact slots go under their
+    /// level). Older saves have none: every slot is there. See <see cref="SpellSlots"/>.
+    /// </summary>
+    public IReadOnlyList<int> SpellSlotsUsed { get; init; } = [];
+
     [JsonIgnore]
     public int ProficiencyBonus => Srd5e.ProficiencyBonus(Level);
 

@@ -833,6 +833,51 @@
         </Setter>
     </Style>
 
+    <!-- The hit points bar: green while healthy, ochre at half or less, red at a quarter or less (CharacterSheetViewModel.HitPointsState). -->
+    <Style x:Key="HitPointsBar" TargetType="ProgressBar" BasedOn="{StaticResource SheetBar}">
+        <Setter Property="Height" Value="7" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding HitPointsState}" Value="Wounded">
+                <Setter Property="Foreground" Value="{DynamicResource HitPointsWoundedBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HitPointsState}" Value="Critical">
+                <Setter Property="Foreground" Value="{DynamicResource HitPointsCriticalBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- A spell level's slots (a SheetSlotRow): the level and a lapis circle per slot, hollow once it is spent. -->
+    <DataTemplate x:Key="SpellSlotRowTemplate">
+        <StackPanel Orientation="Horizontal" Margin="0,2,16,2" Background="Transparent" ToolTip="{Binding Detail}">
+            <TextBlock Text="{Binding Label}" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ItemsControl ItemsSource="{Binding Pips}" VerticalAlignment="Center" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Ellipse Width="12" Height="12" Margin="0,0,3,0" StrokeThickness="1.4">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource SpellSlotBrush}" />
+                                    <Setter Property="Stroke" Value="{DynamicResource GoldBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Spent}" Value="True">
+                                            <Setter Property="Fill" Value="Transparent" />
+                                            <Setter Property="Stroke" Value="{DynamicResource SoftRuleBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
+
     <!-- A check, save or skill row: proficiency dot, modifier and name. Clicking rolls it with the sheet's RollCommand. -->
     <DataTemplate x:Key="SheetRollRow">
         <Button Style="{StaticResource RollButton}" Padding="3,1" ToolTip="{Binding Label}"
