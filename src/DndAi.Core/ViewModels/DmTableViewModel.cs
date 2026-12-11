@@ -1185,7 +1185,10 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.IsShown ? BoardEditor.State : null, hideOthers: true)));
+        var board = BoardEditor.IsShown ? BoardEditor.State : null;
+        // What the DM covered with fog never leaves this PC.
+        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters,
+            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board))));
         PublishDm(table);
     }
 

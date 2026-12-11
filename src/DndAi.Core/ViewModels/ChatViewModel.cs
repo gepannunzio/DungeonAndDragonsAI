@@ -107,7 +107,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
-        Board = new CombatBoardViewModel(IsPlayers, SetMoveLine) { FindPicture = Images.PathOf };
+        // Fog of war: the party sees what its characters see on the board Claude runs (a setting turns it off).
+        Board = new CombatBoardViewModel(IsPlayers, SetMoveLine)
+        {
+            FindPicture = Images.PathOf, FogMode = _settings().BoardFog ? Combat.BoardFogMode.Sight : Combat.BoardFogMode.None,
+        };
         for (var i = 0; i < campaign.Transcript.Count; i++)
         {
             // Level ups made in the app go back in where they were made.

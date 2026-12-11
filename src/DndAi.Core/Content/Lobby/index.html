@@ -177,6 +177,10 @@ h3.lab { margin: 14px 0 4px; }
   linear-gradient(90deg, transparent 49%, rgba(0,0,0,.45) 49% 51%, transparent 51%); }
 #map .cell.Hazard { background-image: radial-gradient(circle at 38% 58%, rgba(255,170,60,.5), transparent 55%),
   radial-gradient(circle at 75% 25%, rgba(255,120,40,.35), transparent 40%); }
+/* Fog of war: smoke where nothing is seen, a dark wash where the party saw before (without whoever stands there now) */
+#map .cell.fog { background-color: #221d18; background-image: radial-gradient(circle at 30% 35%, rgba(255,255,255,.07), transparent 60%),
+  radial-gradient(circle at 75% 70%, rgba(255,255,255,.05), transparent 55%), radial-gradient(circle at 60% 15%, rgba(0,0,0,.25), transparent 45%); }
+#map .cell.seen::after { content: ""; display: block; width: 100%; height: 100%; background: rgba(14,10,7,.45); }
 #map .cell.target { box-shadow: inset 0 0 0 1px rgba(232,137,60,.55); cursor: pointer; }
 #map .cell.target:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 #map .tok { position: absolute; width: calc(var(--cell) - 6px); height: calc(var(--cell) - 6px); margin: 3px; border-radius: 50%;
@@ -482,6 +486,8 @@ h3.lab { margin: 14px 0 4px; }
   function square(col, row) { return String.fromCharCode(65 + col) + (row + 1); }
   function parseSquare(sq) { var m = /^([A-Za-z])(\d{1,2})$/.exec(sq || ""); return m ? { col: m[1].toUpperCase().charCodeAt(0) - 65, row: +m[2] - 1 } : null; }
   function isTurn(t) { return board.turn && (board.turn === t.id || board.turn === slug(t.name)); }
+  // Fog of war, from the host: "#" nothing seen there, "-" seen before, "." in sight.
+  function fogAt(col, row) { var line = board.fog && board.fog[row]; return line ? line.charAt(col) || "." : "."; }
   function isMine(t) { return seat && (slug(t.name) === slug(seat) || t.id === slug(seat)); }
   function posOf(t) { return moved[t.id] || parseSquare(t.square); }
   function blocked(t) {
@@ -521,9 +527,11 @@ h3.lab { margin: 14px 0 4px; }
     board.terrain.forEach(function (t) { terrain[t.square.toUpperCase()] = t.kind; });
     for (var row = 0; row < board.height; row++) {
       for (var col = 0; col < board.width; col++) {
-        var sq = square(col, row), c = el("div", "cell " + (terrain[sq] || "Open"));
-        c.title = sq;
-        if (picked && terrain[sq] !== "Wall") c.classList.add("target");
+        var sq = square(col, row), fog = fogAt(col, row), c = el("div", "cell " + (terrain[sq] || "Open"));
+        c.title = fog === "#" ? sq + " · Niebla" : sq;
+        if (fog === "#") c.classList.add("fog");
+        else if (fog === "-") c.classList.add("seen");
+        if (picked && terrain[sq] !== "Wall" && fog !== "#") c.classList.add("target");
         (function (col, row) { c.addEventListener("click", function () { if (picked) moveTo(picked, col, row); }); })(col, row);
         map.appendChild(c);
       }
@@ -555,6 +563,7 @@ h3.lab { margin: 14px 0 4px; }
     if (why) { $("boardNote").textContent = why; picked = null; drawMap(); return; }
     var terrain = board.terrain.filter(function (x) { return x.square.toUpperCase() === square(col, row); })[0];
     if (terrain && terrain.kind === "Wall") { $("boardNote").textContent = "No se puede entrar en una pared."; return; }
+    if (fogAt(col, row) === "#") { $("boardNote").textContent = "No ves esa casilla: está en la niebla. Acercate por donde ves."; return; }
     var taken = board.tokens.some(function (o) {
       var q = posOf(o), n = Math.max(1, Math.min(4, o.size || 1));
       return o !== t && q && col >= q.col && col < q.col + n && row >= q.row && row < q.row + n && !(o.hitPoints != null && o.hitPoints <= 0);

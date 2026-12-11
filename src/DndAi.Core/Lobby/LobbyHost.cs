@@ -1216,6 +1216,8 @@ public sealed partial class LobbyHost
                 return new(false, $"{seat} no está en el tablero.");
             if (!Combat.GridPos.TryParse(square, out var target))
                 return new(false, "Esa casilla no existe.");
+            if (_snapshot.Board.ReadFog() is { } fog && piece.SquaresAt(target).Any(s => fog.At(s) == Combat.FogLevel.Hidden))
+                return new(false, Combat.FogView.HiddenSquare);
             if (Combat.BoardRules.Check(board, piece, target).Refusal is { } refusal)
                 return new(false, refusal);
             if (_events.Count(e => e.Speaker == Speaker(participant)) >= MaxWaitingLines)

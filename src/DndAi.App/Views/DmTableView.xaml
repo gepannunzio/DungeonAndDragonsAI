@@ -311,6 +311,17 @@
                                       ToolTip="Con un pincel elegido, tocá casillas del mapa para pintarlas. Tocar otra vez la misma la limpia." />
                             <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                                        Text="Elegí un pincel y tocá las casillas. Con «Mover fichas» arrastrás cualquier ficha." />
+                            <TextBlock Text="NIEBLA DE GUERRA" Style="{StaticResource SectionTitle}" Margin="0,20,0,8" />
+                            <WrapPanel>
+                                <Button Content="Tapar todo" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Command="{Binding CoverAllCommand}"
+                                        ToolTip="Todo el mapa queda bajo la niebla: los jugadores no ven el terreno ni a nadie en él" />
+                                <Button Content="Destapar lo que ve el grupo" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Command="{Binding RevealSightCommand}"
+                                        ToolTip="Destapa lo que los personajes ven desde donde están: lo que ninguna pared les tapa (las puertas no tapan)" />
+                                <Button Content="Destapar todo" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Command="{Binding UncoverAllCommand}"
+                                        Visibility="{Binding HasFog, Converter={StaticResource BoolToVisibility}}" />
+                            </WrapPanel>
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                       Text="Con los pinceles «Tapar con niebla» y «Destapar la niebla» la ponés y la sacás casilla por casilla. Vos ves debajo de la niebla; los jugadores no ven nada ahí, ni las criaturas que esperan, ni pueden mover su ficha a esas casillas." />
                             <TextBlock Text="IMAGEN DE FONDO" Style="{StaticResource SectionTitle}" Margin="0,20,0,8" />
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="Elegir imagen…" Style="{StaticResource SecondaryButton}" Padding="12,6" Click="OnChooseBoardPicture"

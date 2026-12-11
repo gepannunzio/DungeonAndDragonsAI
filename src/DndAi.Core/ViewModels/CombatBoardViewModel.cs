@@ -5,9 +5,17 @@ using DndAi.Core.Combat;
 
 namespace DndAi.Core.ViewModels;
 
-public sealed record BoardCellViewModel(int Col, int Row, TerrainKind Kind)
+/// <param name="Fog">What the players see of it. Hidden to a player, its <paramref name="Kind"/> is open floor: nothing leaks.</param>
+/// <param name="SeeThrough">The DM's own board: the fog is drawn faint over what is under it.</param>
+public sealed record BoardCellViewModel(int Col, int Row, TerrainKind Kind, FogLevel Fog = FogLevel.Clear, bool SeeThrough = false)
 {
-    public string Tooltip => $"{new GridPos(Col, Row)} · {BoardNames.Of(Kind)}";
+    public string Tooltip => Fog switch
+    {
+        FogLevel.Hidden when !SeeThrough => $"{new GridPos(Col, Row)} · Niebla",
+        FogLevel.Hidden => $"{new GridPos(Col, Row)} · {BoardNames.Of(Kind)} · tapada: los jugadores no la ven",
+        FogLevel.Explored => $"{new GridPos(Col, Row)} · {BoardNames.Of(Kind)} · ya vista",
+        _ => $"{new GridPos(Col, Row)} · {BoardNames.Of(Kind)}",
+    };
 
     public double Left => Col * CombatBoardViewModel.CellSize;
 
@@ -63,6 +71,9 @@ public sealed partial class BoardTokenViewModel : ObservableObject
     private bool _canMove;
 
     public bool IsTurn { get; }
+
+    /// <summary>On the DM's board: the players do not see it, under the fog. Drawn faint.</summary>
+    public bool IsFogged { get; init; }
 
     /// <summary>Where the token is drawn: the DM's square, or where the player just dragged it.</summary>
     [ObservableProperty]
@@ -251,6 +262,35 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             Cells[index] = new BoardCellViewModel(pos.Col, pos.Row, kind);
     }
 
+    // --- Fog of war ----------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Who decides what the players see: the party's sight (the board Claude runs, with the setting on), the DM's fog (a table a
+    /// person runs), or nothing. A joined player's app gets the fog with the board instead (<see cref="Apply"/>).
+    /// </summary>
+    public BoardFogMode FogMode { get; set; }
+
+    /// <summary>What the players see of this board now; null without fog. The DM's board draws it faint and shows everything.</summary>
+    public FogView? Fog { get; private set; }
+
+    /// <summary>Squares the party saw since this fight began (the board Claude runs).</summary>
+    private readonly HashSet<GridPos> _explored = [];
+
+    /// <summary>
+    /// The DM covers a square with fog, or uncovers it, while painting: only that square is drawn again. The editor keeps the
+    /// board and tells the table once the stroke ends.
+    /// </summary>
+    public void PaintFog(GridPos pos, bool cover)
+    {
+        if (State is not { } state || !state.Contains(pos) || state.Fog.Contains(pos) == cover)
+            return;
+        State = BoardEdits.Cover(state, [pos], cover);
+        Fog = FogOfWar.Manual(State) is { HasFog: true } fog ? fog : null;
+        var index = pos.Row * state.Width + pos.Col;
+        if (index < Cells.Count)
+            Cells[index] = Cells[index] with { Fog = cover ? FogLevel.Hidden : FogLevel.Clear };
+    }
+
     // --- Pictures ------------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -330,7 +370,11 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         }
     }
 
-    public void Apply(BoardUpdate update)
+    /// <param name="fog">
+    /// The fog the host sent with the board (a joined player's app): the board comes stripped of the rest. Null works it out
+    /// by <see cref="FogMode"/>.
+    /// </param>
+    public void Apply(BoardUpdate update, FogView? fog = null)
     {
         _moveLines.Clear();
         Notice = null;
@@ -342,6 +386,8 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             ColumnLabels.Clear();
             RowLabels.Clear();
             Legend.Clear();
+            _explored.Clear();
+            Fog = null;
             State = null;
             RefreshPictures();
             return;
@@ -351,24 +397,33 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         if (State is null)
             IsMinimized = false;
         var sameSize = State is not null && State.Width == state.Width && State.Height == state.Height && Cells.Count == state.Width * state.Height;
-        if (sameSize && !SameTerrain(State!, state))
+        // Another place: what the party saw belongs to the old one.
+        if (!sameSize)
+            _explored.Clear();
+        fog ??= FogMode switch
+        {
+            BoardFogMode.Sight => FogOfWar.Sight(state, _explored),
+            BoardFogMode.Manual => FogOfWar.Manual(state),
+            _ => null,
+        };
+        Fog = fog is { HasFog: true } && fog.Width == state.Width && fog.Height == state.Height ? fog : null;
+        if (sameSize)
         {
             // Only the squares that changed are drawn again.
             for (var i = 0; i < Cells.Count; i++)
             {
-                var cell = Cells[i];
-                var kind = state.TerrainAt(new GridPos(cell.Col, cell.Row));
-                if (cell.Kind != kind)
-                    Cells[i] = cell with { Kind = kind };
+                var cell = CellAt(state, Cells[i].Col, Cells[i].Row);
+                if (Cells[i] != cell)
+                    Cells[i] = cell;
             }
         }
-        else if (!sameSize)
+        else
         {
             Cells.Clear();
             for (var row = 0; row < state.Height; row++)
             {
                 for (var col = 0; col < state.Width; col++)
-                    Cells.Add(new BoardCellViewModel(col, row, state.TerrainAt(new GridPos(col, row))));
+                    Cells.Add(CellAt(state, col, row));
             }
             ColumnLabels.Clear();
             for (var col = 0; col < state.Width; col++)
@@ -380,26 +435,50 @@ public sealed partial class CombatBoardViewModel : ObservableObject
 
         Tokens.Clear();
         foreach (var token in state.Tokens)
-            Tokens.Add(new BoardTokenViewModel(token, _isPlayers(token), IsTurn(state, token)));
+        {
+            var seen = Fog?.Shows(token) != false;
+            // The players' boards leave out whoever stands in the fog; the DM's draws them faint.
+            if (seen || IsDm)
+                Tokens.Add(new BoardTokenViewModel(token, _isPlayers(token), IsTurn(state, token)) { IsFogged = !seen });
+        }
         Initiative.Clear();
         foreach (var token in state.InitiativeOrder)
-            Initiative.Add(Tokens.First(t => t.Id == token.Id));
+        {
+            if (Tokens.FirstOrDefault(t => t.Id == token.Id) is { } shown)
+                Initiative.Add(shown);
+        }
         State = state;
         RefreshCanMove();
         RebuildLegend(state);
         RefreshPictures();
     }
 
-    /// <summary>Only what is on this map: its terrain kinds, then the sides present, then the markers.</summary>
+    /// <summary>A square as this board draws it: a player's board shows nothing of a square in the fog.</summary>
+    private BoardCellViewModel CellAt(BoardState state, int col, int row)
+    {
+        var pos = new GridPos(col, row);
+        var fog = Fog?.At(pos) ?? FogLevel.Clear;
+        var kind = fog == FogLevel.Hidden && !IsDm ? TerrainKind.Open : state.TerrainAt(pos);
+        return new BoardCellViewModel(col, row, kind, fog, IsDm);
+    }
+
+    /// <summary>Only what is on this map as this board shows it: its terrain kinds, the fog, the sides present, then the markers.</summary>
     private void RebuildLegend(BoardState state)
     {
         Legend.Clear();
         Legend.Add(new LegendItem(BoardNames.Of(TerrainKind.Open), "FloorBrush"));
-        foreach (var kind in Enum.GetValues<TerrainKind>().Where(k => k != TerrainKind.Open && state.Terrain.Values.Contains(k)))
+        var kinds = Cells.Select(c => c.Kind).ToHashSet();
+        foreach (var kind in Enum.GetValues<TerrainKind>().Where(k => k != TerrainKind.Open && kinds.Contains(k)))
             Legend.Add(new LegendItem(BoardNames.Of(kind), $"{kind}Brush"));
-        foreach (var side in Enum.GetValues<TokenSide>().Where(s => state.Tokens.Any(t => t.Side == s)))
+        if (Fog is not null)
+        {
+            Legend.Add(new LegendItem(IsDm ? "Niebla: los jugadores no la ven" : "Niebla: no se ve", "FogBrush"));
+            if (!IsDm && Cells.Any(c => c.Fog == FogLevel.Explored))
+                Legend.Add(new LegendItem("Ya visto: sin las criaturas", "FogExploredBrush"));
+        }
+        foreach (var side in Enum.GetValues<TokenSide>().Where(s => Tokens.Any(t => t.Side == s)))
             Legend.Add(new LegendItem(BoardNames.Of(side), $"{side}TokenBrush", IsToken: true));
-        if (state.Turn is not null)
+        if (Tokens.Any(t => t.IsTurn))
             Legend.Add(new LegendItem("Anillo dorado: le toca", "AccentBrush", IsToken: true));
     }
 
@@ -476,9 +555,6 @@ public sealed partial class CombatBoardViewModel : ObservableObject
     private static bool IsTurn(BoardState state, BoardToken token) =>
         state.Turn is { } turn && (turn == token.Id || turn == BoardBlock.Slug(token.Name));
 
-    private static bool SameTerrain(BoardState a, BoardState b) =>
-        a.Terrain.Count == b.Terrain.Count && a.Terrain.All(kv => b.Terrain.TryGetValue(kv.Key, out var kind) && kind == kv.Value);
-
     /// <summary>Moves a token the player dragged. Returns false (and says why) when the square is not allowed.</summary>
     public bool TryMove(BoardTokenViewModel token, int col, int row)
     {
@@ -487,6 +563,8 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         if (MoveBlockedReason(token) is { } reason)
             return Refuse(reason);
         var target = new GridPos(col, row);
+        if (!IsDm && Fog is { } fog && token.Token.SquaresAt(target).Any(s => fog.At(s) == FogLevel.Hidden))
+            return Refuse(FogView.HiddenSquare);
         if (CommitMove is not null)
             return Commit(token, target);
         if (!State.Contains(target))

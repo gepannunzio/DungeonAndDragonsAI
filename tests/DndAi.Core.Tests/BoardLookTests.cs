@@ -72,6 +72,27 @@ public class BoardLookTests
     }
 
     [Fact]
+    public void The_fog_is_smoke_that_joins_across_squares()
+    {
+        const int n = TerrainTiles.Size;
+        var fog = TerrainTiles.Mist(0x4B, 0x42, 0x38);
+        Assert.Equal(fog, TerrainTiles.Mist(0x4B, 0x42, 0x38));
+        Assert.NotEqual(fog, TerrainTiles.Mist(0x4B, 0x42, 0x38, seed: 38));
+        for (var i = 3; i < fog.Length; i += 4)
+            Assert.Equal(255, fog[i]);
+        var average = Enumerable.Range(0, fog.Length / 4).Average(p => (fog[p * 4] + fog[p * 4 + 1] + fog[p * 4 + 2]) / 3.0);
+        Assert.InRange(average / ((0x4B + 0x42 + 0x38) / 3.0), 0.85, 1.15);
+        var lights = Enumerable.Range(0, n).Select(x => Light(fog, x, x * 7 % n)).ToList();
+        Assert.True(lights.Max() - lights.Min() > 10, "flat fog");
+
+        // Smooth smoke: the step across the tile's edge is like any step inside.
+        double Columns(int a, int b) => Enumerable.Range(0, n).Average(y => Math.Abs(Light(fog, a, y) - Light(fog, b, y)));
+        double Rows(int a, int b) => Enumerable.Range(0, n).Average(x => Math.Abs(Light(fog, x, a) - Light(fog, x, b)));
+        Assert.True(Columns(n - 1, 0) <= Enumerable.Range(1, n - 1).Max(x => Columns(x - 1, x)) + 0.5);
+        Assert.True(Rows(n - 1, 0) <= Enumerable.Range(1, n - 1).Max(y => Rows(y - 1, y)) + 0.5);
+    }
+
+    [Fact]
     public void A_tile_covers_whole_squares_of_the_board()
     {
         Assert.Equal(TerrainTiles.Square * TerrainTiles.Squares, TerrainTiles.Size);

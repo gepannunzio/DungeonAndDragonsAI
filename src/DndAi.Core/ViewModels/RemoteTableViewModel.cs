@@ -852,7 +852,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         if (live && _boardKey is null && key is not null)
             Audio.Sfx.Play(Audio.SoundEffect.CombatStart);
         _boardKey = key;
-        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
+        // The host sends the fog with the board, already stripped of what the party does not see.
+        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false), board?.ReadFog());
         UpdateBoardRows(board);
         // This player's character just got the turn.
         var myTurn = Seat is { } seat && Board.State is { Turn: { } turn } state

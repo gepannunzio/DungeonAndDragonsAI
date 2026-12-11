@@ -57,6 +57,18 @@ public static partial class BoardBlock
                         : null,
                 };
             }
+            // The squares a DM covered with fog, as ranges like the terrain's; kept from the board before when not given.
+            if (root.TryGetProperty("fog", out var fog))
+            {
+                var board = state;
+                state = state with
+                {
+                    Fog = fog.ValueKind == JsonValueKind.Array
+                        ? fog.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).SelectMany(e => Squares(e.GetString()!))
+                            .Where(board.Contains).ToHashSet()
+                        : new HashSet<GridPos>(),
+                };
+            }
 
             var tokens = new List<BoardToken>();
             if (root.TryGetProperty("tokens", out var list) && list.ValueKind == JsonValueKind.Array)
@@ -104,9 +116,13 @@ public static partial class BoardBlock
                 }
             }
         }
-        // A map of another size is another place: the picture of the old one does not fit it.
+        // A map of another size is another place: the picture and the fog of the old one do not fit it.
         var resized = width != state.Width || height != state.Height;
-        return state with { Width = width, Height = height, Terrain = terrain, Background = resized ? null : state.Background };
+        return state with
+        {
+            Width = width, Height = height, Terrain = terrain, Background = resized ? null : state.Background,
+            Fog = resized ? new HashSet<GridPos>() : state.Fog,
+        };
     }
 
     /// <summary>"C4" is one square; "A1:L1" is the rectangle between two corners.</summary>
@@ -191,7 +207,29 @@ public static partial class BoardBlock
             root["turn"] = turn;
         if (state.Background is { } background)
             root["background"] = background;
+        if (state.Fog.Count > 0)
+            root["fog"] = Ranges(state.Fog);
         return JsonSerializer.Serialize(root);
+    }
+
+    /// <summary>Squares written as runs along each row ("A1:C1", "E1"), top to bottom, the way <see cref="Squares"/> reads them.</summary>
+    internal static List<string> Ranges(IEnumerable<GridPos> squares)
+    {
+        var ranges = new List<string>();
+        foreach (var row in squares.Distinct().GroupBy(p => p.Row).OrderBy(g => g.Key))
+        {
+            var cols = row.Select(p => p.Col).Order().ToList();
+            for (var i = 0; i < cols.Count;)
+            {
+                var j = i;
+                while (j + 1 < cols.Count && cols[j + 1] == cols[j] + 1)
+                    j++;
+                var first = new GridPos(cols[i], row.Key);
+                ranges.Add(j == i ? first.ToString() : $"{first}:{new GridPos(cols[j], row.Key)}");
+                i = j + 1;
+            }
+        }
+        return ranges;
     }
 
     internal static string Slug(string text) => text.Trim().ToLowerInvariant();

@@ -59,6 +59,12 @@ public sealed record AppSettings
     /// <summary>Whether the DM ends each reply with a few things the player's character could do (playing alone; off by default).</summary>
     public bool SuggestActions { get; init; }
 
+    /// <summary>
+    /// Whether the board Claude runs hides what the party does not see: behind walls, around corners, and whoever stands there
+    /// (fog of war). The board of a table a person runs has the DM's own fog instead.
+    /// </summary>
+    public bool BoardFog { get; init; } = true;
+
     /// <summary>Whether the app plays its short sounds (dice, a critical, a page, a level up...).</summary>
     public bool SoundEffectsEnabled { get; init; } = true;
 

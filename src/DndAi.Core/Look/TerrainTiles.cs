@@ -46,6 +46,33 @@ public static class TerrainTiles
         return pixels;
     }
 
+    /// <summary>
+    /// Fog of war: slow banks of smoke over the palette's fog color, darker and lighter swirls that join across squares like the
+    /// terrain. Opaque BGRA pixels, row by row.
+    /// </summary>
+    public static byte[] Mist(byte red, byte green, byte blue, int seed = 37)
+    {
+        var pixels = new byte[Size * Size * 4];
+        for (var y = 0; y < Size; y++)
+        {
+            for (var x = 0; x < Size; x++)
+            {
+                // The coordinates bent by a slower noise: the smoke curls instead of lying in blobs. Both repeat on the tile.
+                var wx = x + 22 * TileNoise.Value(x, y, 4, seed + 1, Size);
+                var wy = y + 22 * TileNoise.Value(x, y, 4, seed + 2, Size);
+                var smoke = 0.55 * TileNoise.Value(wx, wy, 4, seed + 3, Size) + 0.27 * TileNoise.Value(wx, wy, 8, seed + 4, Size)
+                    + 0.13 * TileNoise.Value(wx, wy, 16, seed + 5, Size) + 0.05 * TileNoise.Value(x, y, 32, seed + 6, Size);
+                var f = 1 + 0.42 * smoke + 0.012 * (TileNoise.Hash(x, y, seed + 7) * 2 - 1);
+                var i = (y * Size + x) * 4;
+                pixels[i] = Clamp(blue * f);
+                pixels[i + 1] = Clamp(green * f);
+                pixels[i + 2] = Clamp(red * f);
+                pixels[i + 3] = 255;
+            }
+        }
+        return pixels;
+    }
+
     // Each painter gives, for a pixel, how much each channel of the base color is kept (1 is the base itself).
 
     /// <summary>The floor: big irregular flagstones of slightly different shades, joined by thin mortar, calm under the tokens.</summary>

@@ -17,8 +17,27 @@ public static class BoardEdits
         {
             Terrain = state.Terrain.Where(t => resized.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value),
             Tokens = state.Tokens.Where(t => resized.Fits(t, t.Pos)).ToList(),
+            Fog = state.Fog.Where(resized.Contains).ToHashSet(),
         };
     }
+
+    /// <summary>Covers those squares with fog of war (the players see nothing there), or uncovers them.</summary>
+    public static BoardState Cover(BoardState state, IEnumerable<GridPos> squares, bool cover)
+    {
+        var fog = new HashSet<GridPos>(state.Fog);
+        foreach (var square in squares.Where(state.Contains))
+        {
+            if (cover)
+                fog.Add(square);
+            else
+                fog.Remove(square);
+        }
+        return state with { Fog = fog };
+    }
+
+    /// <summary>Every square of the map.</summary>
+    public static IEnumerable<GridPos> All(BoardState state) =>
+        Enumerable.Range(0, state.Height).SelectMany(row => Enumerable.Range(0, state.Width).Select(col => new GridPos(col, row)));
 
     /// <summary>The square painted with a terrain; painting it with what it already is clears it back to open floor.</summary>
     public static BoardState Paint(BoardState state, GridPos pos, TerrainKind kind)

@@ -146,6 +146,8 @@
                                             <Binding Path="DataContext.HasBackground" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
                                         </MultiBinding>
                                     </Border.Background>
+                                    <!-- Fog of war: smoke where nothing is seen (faint for the DM, who sees under it), a dark wash where the party saw before -->
+                                    <Border IsHitTestVisible="False" Background="{Binding Converter={StaticResource FogOverlay}}" />
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -201,6 +203,10 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsDown}" Value="True">
                                         <Setter TargetName="Token" Property="Opacity" Value="0.4" />
+                                    </DataTrigger>
+                                    <!-- On the DM's board: in the fog, the players do not see it -->
+                                    <DataTrigger Binding="{Binding IsFogged}" Value="True">
+                                        <Setter TargetName="Token" Property="Opacity" Value="0.55" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>

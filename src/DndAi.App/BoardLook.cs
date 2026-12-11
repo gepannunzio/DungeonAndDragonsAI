@@ -23,6 +23,12 @@ public static class TerrainLook
     /// <summary>How much of the terrain shows over a map's picture.</summary>
     public const double FaintOpacity = 0.42;
 
+    /// <summary>The fog of war's smoke, a brush per place like the terrain's; faint on the DM's own board, who sees through it.</summary>
+    private static ImageBrush[]? _mist, _mistFaint;
+
+    /// <summary>How much of the fog the DM sees over what it covers.</summary>
+    public const double SeeThroughOpacity = 0.5;
+
     /// <summary>The palette key of a terrain's color (and of its legend swatch).</summary>
     public static string KeyOf(TerrainKind kind) => kind == TerrainKind.Open ? "FloorBrush" : $"{kind}Brush";
 
@@ -50,7 +56,21 @@ public static class TerrainLook
         }
         _brushes = brushes;
         _faint = faint;
+
+        if (palette["FogBrush"] is SolidColorBrush fog)
+        {
+            var mist = BitmapSource.Create(TerrainTiles.Size, TerrainTiles.Size, 96, 96, PixelFormats.Bgra32, null,
+                TerrainTiles.Mist(fog.Color.R, fog.Color.G, fog.Color.B), TerrainTiles.Size * 4);
+            mist.Freeze();
+            _mist = Places(mist, 1);
+            _mistFaint = Places(mist, SeeThroughOpacity);
+            resources["FogBrush"] = _mist[0];
+        }
     }
+
+    /// <summary>The fog's brush for a square, or null before it is made.</summary>
+    public static Brush? Mist(int col, int row, bool seeThrough) =>
+        (seeThrough ? _mistFaint : _mist) is { } places ? places[(row % TerrainTiles.Squares) * TerrainTiles.Squares + col % TerrainTiles.Squares] : null;
 
     /// <summary>One brush per place of a square in the tile: each starts the tile up and to the left of its square.</summary>
     private static ImageBrush[] Places(BitmapSource bitmap, double opacity)
@@ -102,4 +122,21 @@ public sealed class TerrainBrushConverter : IMultiValueConverter
     }
 
     public object[] ConvertBack(object? value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>
+/// A board square (<see cref="BoardCellViewModel"/>) to what covers it: smoke where the players see nothing (faint on the DM's
+/// board), a dark wash where they saw before, nothing in sight.
+/// </summary>
+public sealed class FogOverlayConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not BoardCellViewModel cell ? null : cell.Fog switch
+    {
+        FogLevel.Hidden => TerrainLook.Mist(cell.Col, cell.Row, cell.SeeThrough)
+            ?? Application.Current.TryFindResource(cell.SeeThrough ? "FogExploredBrush" : "FogBrush"),
+        FogLevel.Explored => Application.Current.TryFindResource("FogExploredBrush"),
+        _ => null,
+    };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

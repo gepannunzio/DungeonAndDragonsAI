@@ -18,6 +18,7 @@
     <local:SpeakingParagraphConverter x:Key="SpeakingParagraph" />
     <local:DieSizeConverter x:Key="DieSize" />
     <local:TerrainBrushConverter x:Key="TerrainBrush" />
+    <local:FogOverlayConverter x:Key="FogOverlay" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">

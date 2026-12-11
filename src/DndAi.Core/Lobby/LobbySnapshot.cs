@@ -52,7 +52,7 @@ public sealed record LobbySnapshot(
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State),
+        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State, fog: chat.Board.Fog),
             LobbyAmbience.From(chat.Mood), chat.Journal.IsEmpty ? null : chat.Journal.Entries.TakeLast(300).ToList(),
             chat.Cast.Genders is { Count: > 0 } voices ? voices : null);
     }
@@ -67,14 +67,28 @@ public sealed record LobbyToken(string Id, string Name, TokenSide Side, string S
 
 /// <summary>The combat board as the host's chat has it, for the players who joined. Null outside combat.</summary>
 /// <param name="Background">The picture under the map (a file name the "image" op brings), or null.</param>
+/// <param name="Fog">
+/// Fog of war, one string per row (<see cref="FogView.ToRows"/>: '.' in sight, '-' seen before, '#' hidden); null without fog. The
+/// board comes already stripped of what the players do not see.
+/// </param>
 public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
-    string? Turn, bool AwaitingRoll, string? Background = null)
+    string? Turn, bool AwaitingRoll, string? Background = null, IReadOnlyList<string>? Fog = null)
 {
     /// <param name="hideOthers">
     /// At a table a person runs: the hit points and armor of everything that is not a character stay with the DM (a creature
     /// at 0 still shows as down).
     /// </param>
-    public static LobbyBoard? From(BoardState? state, bool hideOthers = false) => state is null ? null : new(
+    /// <param name="fog">What the players see of it: the rest is taken out before it leaves this PC.</param>
+    public static LobbyBoard? From(BoardState? state, bool hideOthers = false, FogView? fog = null)
+    {
+        if (state is null)
+            return null;
+        if (fog is { HasFog: true } && fog.Width == state.Width && fog.Height == state.Height)
+            return Of(fog.Strip(state), hideOthers) with { Fog = fog.ToRows() };
+        return Of(state, hideOthers);
+    }
+
+    private static LobbyBoard Of(BoardState state, bool hideOthers) => new(
         state.Width, state.Height,
         state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
             .Select(t => new LobbyTerrain(t.Key.ToString(), t.Value)).ToList(),
@@ -83,6 +97,9 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
             : new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
                 t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)).ToList(),
         state.Round, state.Turn, state.AwaitingRoll, state.Background);
+
+    /// <summary>The fog as the host sent it, for a board of this size; null without fog.</summary>
+    public FogView? ReadFog() => FogView.FromRows(Fog, Math.Clamp(Width, 1, GridPos.MaxSize), Math.Clamp(Height, 1, GridPos.MaxSize));
 
     /// <summary>The board for a joined player's app; squares that do not parse are left out.</summary>
     public BoardState ToState()

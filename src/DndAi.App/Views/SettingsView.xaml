@@ -215,6 +215,9 @@
                     <CheckBox Content="Sugerir acciones al final de cada respuesta" IsChecked="{Binding SuggestActions}" FontSize="14" Margin="0,16,0,0" />
                     <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
                                Text="Jugando solo, el DM termina cada respuesta con dos a cuatro ideas de qué podés hacer; tocar una la pone en tu mensaje. También se prende y apaga con «💡 Sugerencias» en el chat." />
+                    <CheckBox Content="Niebla de guerra en el tablero" IsChecked="{Binding BoardFog}" FontSize="14" Margin="0,16,0,0" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="En el tablero de Claude ves solo lo que ve el grupo: detrás de las paredes y a la vuelta de las esquinas queda niebla, y lo que ya viste se ve más oscuro y sin las criaturas. Los que se unen a tu mesa ven lo mismo. Vale desde la próxima vez que abrís la campaña." />
                 </StackPanel>
                 <StackPanel Visibility="{Binding ShowRules, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="TU BIBLIOTECA" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />

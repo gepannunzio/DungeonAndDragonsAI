@@ -21,6 +21,9 @@
     <SolidColorBrush x:Key="WaterBrush" Color="#7FA6B5" />
     <SolidColorBrush x:Key="DoorBrush" Color="#8C5A2B" />
     <SolidColorBrush x:Key="HazardBrush" Color="#B5523A" />
+    <!-- Fog of war: smoke where nothing is seen (drawn as a texture by TerrainLook), a dark wash where the party saw before -->
+    <SolidColorBrush x:Key="FogBrush" Color="#4B4238" />
+    <SolidColorBrush x:Key="FogExploredBrush" Color="#73291F16" />
     <SolidColorBrush x:Key="PartyTokenBrush" Color="#3E6B5C" />
     <SolidColorBrush x:Key="EnemyTokenBrush" Color="#8E2A1B" />
     <SolidColorBrush x:Key="NeutralTokenBrush" Color="#7A6E5B" />
