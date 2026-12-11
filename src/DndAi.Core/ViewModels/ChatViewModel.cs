@@ -437,6 +437,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     /// </summary>
     private string AddNarration(string text, bool live = false)
     {
+        // Who of the player's characters was standing before this reply, to mark the ones it leaves at 0 hit points.
+        var standing = live ? MyCharacters().Where(c => c.MaxHitPoints > 0 && c.HitPoints > 0).ToList() : [];
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
         {
@@ -514,8 +516,23 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         }
         if (live && handouts.Count > 0)
             Sfx.Play(SoundEffect.Letter);
+        if (live)
+        {
+            if (standing.Where(c => c.HitPoints <= 0).Select(c => c.Name).ToList() is { Count: > 0 } fallen)
+                Drama.Show(DramaMoment.Fall(fallen));
+            if (mood?.Id == "victory")
+                Drama.Show(DramaMoment.Victory);
+        }
+        UpdateDying();
         return narration;
     }
+
+    /// <summary>The dramatic moments over the chat: a fall to 0 hit points, a level up, the victory music.</summary>
+    public DramaViewModel Drama { get; } = new();
+
+    /// <summary>The faint red at the screen's edges while one of the player's characters is at 0 hit points.</summary>
+    private void UpdateDying() =>
+        Drama.SetDying(MyCharacters().Where(c => c.MaxHitPoints > 0 && c.HitPoints <= 0).Select(c => c.Name));
 
     /// <summary>Something written the DM just gave this player's character, sealed over the chat until it is read.</summary>
     public LetterTrayViewModel Letters { get; } = new();

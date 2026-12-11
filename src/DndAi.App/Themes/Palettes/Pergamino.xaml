@@ -90,6 +90,20 @@
     </RadialGradientBrush>
     <!-- The room dims behind a letter that is open -->
     <SolidColorBrush x:Key="LetterShadeBrush" Color="#A6201008" />
+    <!-- Dramatic moments: the room goes grey when a character falls, red creeps in from the edges while they are at 0 hit points,
+         and gold light comes from the middle for a level up or a victory -->
+    <SolidColorBrush x:Key="FallWashBrush" Color="#8C2B2624" />
+    <RadialGradientBrush x:Key="DyingBrush" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.75" RadiusY="0.75">
+        <GradientStop Color="#00600808" Offset="0.5" />
+        <GradientStop Color="#40600808" Offset="0.78" />
+        <GradientStop Color="#A0600808" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="GloryBrush" Center="0.5,0.45" GradientOrigin="0.5,0.45" RadiusX="0.6" RadiusY="0.6">
+        <GradientStop Color="#70F2D27A" Offset="0" />
+        <GradientStop Color="#30E8B84A" Offset="0.5" />
+        <GradientStop Color="#00E8B84A" Offset="1" />
+    </RadialGradientBrush>
+    <SolidColorBrush x:Key="FallTextBrush" Color="#F3E6D0" />
     <!-- The soft shadow under a campaign's card on the home page -->
     <DropShadowEffect x:Key="CardShadow" ShadowDepth="3" Direction="270" BlurRadius="12" Color="#3A2410" Opacity="0.28" />
 </ResourceDictionary>

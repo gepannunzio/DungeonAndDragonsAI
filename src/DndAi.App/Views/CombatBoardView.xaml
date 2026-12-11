@@ -1,9 +1,11 @@
 <UserControl x:Class="DndAi.App.Views.CombatBoardView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:DndAi.App"
              PreviewMouseLeftButtonUp="OnBoardMouseUp">
     <!-- The battle map, the same for the host and for a player who joined. DataContext is a CombatBoardViewModel. -->
-    <Border Style="{StaticResource Card}" Padding="12" MaxHeight="480"
+    <!-- It unfolds like a map spread on the table when a fight starts (with the visual effects on) -->
+    <Border Style="{StaticResource Card}" Padding="12" MaxHeight="480" app:Motion.Unfold="True"
             Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
         <DockPanel>
             <!-- Round and turn; a player shrinks the board to this line and opens it again -->

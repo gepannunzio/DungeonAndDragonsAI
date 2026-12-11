@@ -562,6 +562,9 @@
         </DockPanel>
     </Grid>
 
+    <!-- Dramatic moments: a fall to 0 hit points, a level up, the victory music (off with the visual effects) -->
+    <views:DramaOverlay DataContext="{Binding Drama}" Panel.ZIndex="12" />
+
     <!-- A letter the DM just gave the player's character: sealed at the foot of the chat, unfolded when read -->
     <views:LetterOverlay DataContext="{Binding Letters}" Panel.ZIndex="10" />
 

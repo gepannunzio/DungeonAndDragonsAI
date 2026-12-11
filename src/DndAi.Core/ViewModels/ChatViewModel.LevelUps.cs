@@ -127,6 +127,8 @@ public sealed partial class ChatViewModel
             return;
         }
         CloseLevelUp();
+        // The player's own moment: gold and laurels over the chat (a joined player's level up shows in their own app).
+        Drama.Show(DramaMoment.LevelUp(sheet.Name, sheet.Character.Level));
         await SaveLevelUpsAsync();
     }
 

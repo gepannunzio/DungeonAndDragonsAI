@@ -826,6 +826,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         ShowPortrait(view.Sheet?.Portrait, view.Sheet?.PortraitVersion);
         OnPropertyChanged(nameof(CanAttachImage));
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
+        if (speak && view.Ambience?.Mood is "victory" && _lastMood != "victory")
+            Drama.Show(DramaMoment.Victory);
+        _lastMood = view.Ambience?.Mood;
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");
     }
@@ -870,11 +873,24 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         else
         {
             var level = Sheet.Character.Level;
+            var standing = Sheet.MaxHitPoints > 0 && Sheet.HitPoints > 0;
             Sheet.Update(character);
             if (live && character.Level > level)
+            {
                 Audio.Sfx.Play(Audio.SoundEffect.LevelUp);
+                Drama.Show(DramaMoment.LevelUp(Sheet.Name, character.Level));
+            }
+            if (live && standing && Sheet.HitPoints <= 0)
+                Drama.Show(DramaMoment.Fall([Sheet.Name]));
         }
+        Drama.SetDying(Sheet is { MaxHitPoints: > 0, HitPoints: <= 0 } dying ? [dying.Name] : []);
     }
+
+    /// <summary>The dramatic moments over the chat: a fall to 0 hit points, a level up, the victory music.</summary>
+    public DramaViewModel Drama { get; } = new();
+
+    /// <summary>The mood the table had, to mark the moment the DM plays the victory music.</summary>
+    private string? _lastMood;
 
     /// <summary>The portrait this player picked while making the character they sent, until they sit with it.</summary>
     private (string Name, byte[] Bytes)? _pendingPortrait;
