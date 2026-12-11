@@ -219,6 +219,44 @@ public sealed partial class RemoteTableViewModel
         return null;
     }
 
+    /// <summary>The portrait each token wears on the host's board, by token id: its file there and its version.</summary>
+    private readonly Dictionary<string, (string File, long? Version)> _tokenPortraits = [];
+
+    /// <summary>A token's portrait on this PC, each version its own file; one not here yet is brought, and the board looks again.</summary>
+    private string? TokenPortrait(Combat.BoardToken token)
+    {
+        if (!_tokenPortraits.TryGetValue(token.Id, out var portrait))
+            return null;
+        var local = Path.Combine(_imageFolder, $"{Path.GetFileNameWithoutExtension(portrait.File)}-{portrait.Version ?? 0}{Path.GetExtension(portrait.File)}");
+        if (File.Exists(local))
+            return local;
+        _ = FetchTokenPortraitAsync(portrait.File, local);
+        return null;
+    }
+
+    private async Task FetchTokenPortraitAsync(string key, string local)
+    {
+        if (!_fetching.Add(local))
+            return;
+        try
+        {
+            var bytes = await _lobby.ImageAsync(_token, key, _stop.Token);
+            if (bytes is null)
+                return;
+            Directory.CreateDirectory(_imageFolder);
+            await File.WriteAllBytesAsync(local, bytes, _stop.Token);
+        }
+        catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            return;
+        }
+        finally
+        {
+            _fetching.Remove(local);
+        }
+        Board.RefreshPictures();
+    }
+
     /// <summary>The handouts on this player's sheet, with their pictures once they are on this PC.</summary>
     private IReadOnlyList<Handout> SetHandouts(IReadOnlyList<Handout>? handouts)
     {

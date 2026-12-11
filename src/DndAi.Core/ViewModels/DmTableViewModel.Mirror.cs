@@ -200,7 +200,10 @@ public sealed partial class DmTableViewModel
             changed = true;
         }
         if (changed)
+        {
             _images.ShowOwnPortraits(Party);
+            BoardEditor.Board.RefreshPictures();
+        }
     }
 
     /// <summary>A line of this DM's goes to the host's table, which keeps it and shows it to the players.</summary>
@@ -276,6 +279,40 @@ public sealed partial class DmTableViewModel
             if (answer.Error is { } error)
                 return error;
             sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, bytes);
+            BoardEditor.Board.RefreshPictures();
+            return null;
+        }
+        catch (ImageImportException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            return $"No pude subir la imagen: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// A portrait the DM brings for a creature's tokens (or takes away, with no path): kept on the host's PC, which shows it to the
+    /// players, and here.
+    /// </summary>
+    private async Task<string?> SendCreaturePortraitAsync(string creature, string? path)
+    {
+        try
+        {
+            var bytes = path is null ? null : ImageFiles.Read(path);
+            string? key = null;
+            if (bytes is not null && (key = await _remote!.UploadAsync(bytes, _remote.Stopping)) is null)
+                return "No pude subir la imagen.";
+            var answer = await _remote!.SendAsync(new LobbyDmCommand("creature-portrait", Image: key, Name: creature), _remote.Stopping);
+            if (answer.Error is { } error)
+                return error;
+            var name = ImageStudio.CreaturePortraitName(creature);
+            if (bytes is null)
+                _images.RemoveOwnPortrait(name);
+            else
+                _images.SetOwnPortrait(name, bytes);
+            BoardEditor.Board.RefreshPictures();
             return null;
         }
         catch (ImageImportException ex)

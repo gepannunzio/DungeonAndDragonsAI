@@ -14,6 +14,7 @@
     <local:AnyTrueToVisibilityConverter x:Key="AnyTrueToVisibility" />
     <local:FontPreviewConverter x:Key="FontPreview" />
     <local:ImageFileConverter x:Key="ImageFile" />
+    <local:ThumbnailConverter x:Key="Thumbnail" />
     <local:ZoomWidthConverter x:Key="ZoomWidth" />
     <local:SpeakingParagraphConverter x:Key="SpeakingParagraph" />
     <local:DieSizeConverter x:Key="DieSize" />

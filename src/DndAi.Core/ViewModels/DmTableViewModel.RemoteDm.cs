@@ -349,8 +349,27 @@ public sealed partial class DmTableViewModel
                 {
                     return new("No pude guardar el retrato en la PC del anfitrión.");
                 }
+                BoardEditor.Board.RefreshPictures();
                 Publish();
                 return new();
+            }
+            case "creature-portrait":
+            {
+                if (c.Name is not { Length: > 0 and <= 80 } creature || (c.Image is { } upload && !ImageFiles.FileName().IsMatch(upload)))
+                    return new("No conozco esa criatura.");
+                byte[]? bytes = null;
+                if (c.Image is { } key)
+                {
+                    try
+                    {
+                        bytes = await System.IO.File.ReadAllBytesAsync(System.IO.Path.Combine(_images.Folder, key), cancellationToken);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        return new("No pude guardar el retrato en la PC del anfitrión.");
+                    }
+                }
+                return KeepCreaturePortrait(creature, bytes) is { } why ? new(why) : new();
             }
             case "notebook-read":
                 if (c.Section is not { } read || _notebookStore is null)
@@ -401,7 +420,10 @@ public sealed partial class DmTableViewModel
             messages.Add(Campaign.Table[i]);
         }
         var portraits = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in Campaign.Party.Select(p => p.Name))
+        // The characters' own portraits, and the ones the DM brought for the creatures on the board.
+        var creatures = BoardEditor.State?.Tokens.Where(t => t.Side != Combat.TokenSide.Party)
+            .Select(t => ImageStudio.CreaturePortraitName(ImageStudio.CreatureOf(t))) ?? [];
+        foreach (var name in Campaign.Party.Select(p => p.Name).Concat(creatures).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (ImageFiles.FindOwnPortrait(_images.Folder, name) is not { } path)
                 continue;

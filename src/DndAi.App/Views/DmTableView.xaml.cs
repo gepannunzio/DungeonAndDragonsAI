@@ -48,6 +48,13 @@ public partial class DmTableView : UserControl
             vm.BoardEditor.ChooseBackgroundCommand.Execute(path);
     }
 
+    // A picture for the chosen creature's tokens.
+    private void OnChooseTokenPortrait(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is DmTableViewModel vm && ImagePicker.Pick(this, "Retrato de la criatura") is { } path)
+            vm.BoardEditor.ChooseTokenPortraitCommand.Execute(path);
+    }
+
     private void OnInputKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift)

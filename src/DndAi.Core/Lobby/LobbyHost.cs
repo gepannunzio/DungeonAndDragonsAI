@@ -1320,6 +1320,7 @@ public sealed partial class LobbyHost
                 || _snapshot.Entries.Any(e => e.Image == key && e.IsSeenBy(seat))
                 || participant.Uploads.Contains(key)
                 || _snapshot.Board?.Background == key
+                || _snapshot.Board?.Tokens.Any(t => t.Portrait == key) == true
                 || (seat is not null && _snapshot.Sheets.TryGetValue(seat, out var sheet)
                     && (sheet.Handouts?.Any(h => h.Image == key) == true || sheet.Portrait == key));
             if (!shared)

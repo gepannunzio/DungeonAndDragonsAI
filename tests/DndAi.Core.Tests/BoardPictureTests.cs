@@ -234,8 +234,10 @@ public sealed class BoardPictureTests : IDisposable
         await WaitFor(() => remote.Board.HasBackground);
         Assert.Equal(PngBytes, File.ReadAllBytes(remote.Board.BackgroundPath!));
 
-        // Reopened, the board has it again.
-        Assert.Equal(key, new DmTableViewModel(table.Campaign, images: studio).BoardEditor.State!.Background);
+        // Reopened, the board has it again, and draws it at once.
+        var reopened = new DmTableViewModel(table.Campaign, images: studio);
+        Assert.Equal(key, reopened.BoardEditor.State!.Background);
+        Assert.Equal(Path.Combine(studio.Folder, key), reopened.BoardEditor.Board.BackgroundPath);
     }
 
     [Fact]

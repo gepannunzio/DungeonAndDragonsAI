@@ -141,6 +141,22 @@ public static partial class ImageFiles
         return stem + ext;
     }
 
+    /// <summary>Takes a character's or creature's own portrait away (either kind of file).</summary>
+    public static void RemoveOwnPortrait(string folder, string name)
+    {
+        var stem = OwnPortraitStem(name);
+        foreach (var ext in new[] { ".png", ".jpg" })
+        {
+            try
+            {
+                File.Delete(Path.Combine(folder, stem + ext));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+            {
+            }
+        }
+    }
+
     /// <summary>Keeps a picture brought for the chat under a new name. Returns the file's name.</summary>
     public static string SaveUpload(string folder, byte[] bytes)
     {

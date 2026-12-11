@@ -56,6 +56,21 @@ public sealed partial class ChatViewModel
         Scene = image;
     }
 
+    /// <summary>A portrait the DM asked for: the token with that name wears it once it is drawn.</summary>
+    private void WatchPortrait(ChatImageViewModel portrait)
+    {
+        if (portrait.Request.Name is null || portrait.HasImage)
+            return;
+        portrait.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ChatImageViewModel.ImagePath) && portrait.HasImage)
+            {
+                Board.RefreshPictures();
+                PublishToLobby();
+            }
+        };
+    }
+
     /// <summary>The DM's last map picture since the last fight ended: it lies under the board while a fight lasts.</summary>
     private ChatImageViewModel? _boardMap;
 

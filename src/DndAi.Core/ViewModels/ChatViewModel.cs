@@ -111,6 +111,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         Board = new CombatBoardViewModel(IsPlayers, SetMoveLine)
         {
             FindPicture = Images.PathOf, FogMode = _settings().BoardFog ? Combat.BoardFogMode.Sight : Combat.BoardFogMode.None,
+            // A token wears the portrait with its name: the character's own, or one the DM drew (an enemy's too).
+            FindPortrait = Images.TokenPortrait,
         };
         for (var i = 0; i < campaign.Transcript.Count; i++)
         {
@@ -290,7 +292,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         UpdateVisibleParty();
         Board.RecheckControl();
         // A joined player may have brought a portrait for their character.
-        Images.ShowOwnPortraits(Party);
+        if (Images.ShowOwnPortraits(Party))
+            Board.RefreshPictures();
         if (Table is { } table)
         {
             if (!ReferenceEquals(Images, ImageStudio.None))
@@ -512,7 +515,10 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
                 sheet.Portrait = portrait;
         }
         foreach (var image in images)
+        {
             WatchScene(image);
+            WatchPortrait(image);
+        }
         if (images.LastOrDefault(i => i.Request.Kind == ImageKind.Map) is { } map)
             UseBoardMap(map);
         if (narration.Length > 0 || images.Count > 0)
@@ -606,6 +612,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             if (sheet.IsCompanion || (Table is not null && !MyCharacters().Contains(sheet)))
                 return Task.FromResult<string?>("Solo podés cambiar el retrato de tu personaje.");
             sheet.Portrait = Images.SetOwnPortrait(sheet.Character.Name, Core.Images.ImageFiles.Read(path));
+            Board.RefreshPictures();
             PublishToLobby();
             return Task.FromResult<string?>(null);
         };

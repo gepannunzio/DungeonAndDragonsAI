@@ -31,13 +31,48 @@ public sealed record LegendItem(string Label, string Brush, bool IsToken = false
 
 public sealed partial class BoardTokenViewModel : ObservableObject
 {
-    public BoardTokenViewModel(BoardToken token, bool canMove, bool isTurn)
+    private readonly Func<BoardToken, string?>? _findPortrait;
+
+    /// <param name="findPortrait">Where its portrait is on this PC, if it has one; asked only when the token is drawn.</param>
+    public BoardTokenViewModel(BoardToken token, bool canMove, bool isTurn, Func<BoardToken, string?>? findPortrait = null)
     {
         Token = token;
         IsPlayers = canMove;
         CanMove = canMove;
         IsTurn = isTurn;
         _pos = token.Pos;
+        _findPortrait = findPortrait;
+    }
+
+    private string? _portraitPath;
+    private bool _portraitKnown;
+
+    /// <summary>
+    /// The face drawn on the token: the character's portrait (the one the player brought, or the DM's), or any portrait with the
+    /// token's name ("Goblin 2" takes the goblin's). Null draws its initials. Looked up when the board draws it, so a board that
+    /// changes many times while the story replays never touches the disk.
+    /// </summary>
+    public string? PortraitPath
+    {
+        get
+        {
+            if (!_portraitKnown)
+            {
+                _portraitPath = _findPortrait?.Invoke(Token);
+                _portraitKnown = true;
+            }
+            return _portraitPath;
+        }
+    }
+
+    public bool HasPortrait => PortraitPath is not null;
+
+    /// <summary>A portrait arrived, was drawn or changed: the token looks for it again.</summary>
+    public void RefreshPortrait()
+    {
+        _portraitKnown = false;
+        OnPropertyChanged(nameof(PortraitPath));
+        OnPropertyChanged(nameof(HasPortrait));
     }
 
     public BoardToken Token { get; }
@@ -297,7 +332,18 @@ public sealed partial class CombatBoardViewModel : ObservableObject
     /// Where a picture of this table is on this PC, by its file name (the map's background), or null while it is not here. Set
     /// by the screen that owns the board; a joined player's app brings the picture first and calls <see cref="RefreshPictures"/>.
     /// </summary>
-    public Func<string, string?>? FindPicture { get; set; }
+    public Func<string, string?>? FindPicture
+    {
+        get => _findPicture;
+        set
+        {
+            _findPicture = value;
+            // Set after the board was built (a table that opens with a fight): look for the pictures now.
+            RefreshPictures();
+        }
+    }
+
+    private Func<string, string?>? _findPicture;
 
     /// <summary>The map's picture on this PC, drawn under the grid; null without one or while it is not here yet.</summary>
     [ObservableProperty]
@@ -307,9 +353,32 @@ public sealed partial class CombatBoardViewModel : ObservableObject
     /// <summary>With a picture under it the terrain is drawn faint (open ground not at all), so the picture shows.</summary>
     public bool HasBackground => BackgroundPath is not null;
 
-    /// <summary>Looks for the board's pictures again: one arrived, or was drawn.</summary>
-    public void RefreshPictures() =>
+    /// <summary>
+    /// Where a token's portrait is on this PC, or null for its initials. Set by the screen that owns the board, like
+    /// <see cref="FindPicture"/>.
+    /// </summary>
+    public Func<BoardToken, string?>? FindPortrait
+    {
+        get => _findPortrait;
+        set
+        {
+            _findPortrait = value;
+            RefreshPictures();
+        }
+    }
+
+    private Func<BoardToken, string?>? _findPortrait;
+
+    /// <summary>The tokens ask the board, so a lookup set after they were made still reaches them.</summary>
+    private string? PortraitOf(BoardToken token) => _findPortrait?.Invoke(token);
+
+    /// <summary>Looks for the board's pictures again (the map's, the tokens' portraits): one arrived, or was drawn.</summary>
+    public void RefreshPictures()
+    {
         BackgroundPath = State?.Background is { } name && FindPicture?.Invoke(name) is { } path ? path : null;
+        foreach (var token in Tokens)
+            token.RefreshPortrait();
+    }
 
     /// <summary>Puts a picture under the map (a file name in the table's pictures), or takes it away with null.</summary>
     public void SetBackground(string? name)
@@ -439,7 +508,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             var seen = Fog?.Shows(token) != false;
             // The players' boards leave out whoever stands in the fog; the DM's draws them faint.
             if (seen || IsDm)
-                Tokens.Add(new BoardTokenViewModel(token, _isPlayers(token), IsTurn(state, token)) { IsFogged = !seen });
+                Tokens.Add(new BoardTokenViewModel(token, _isPlayers(token), IsTurn(state, token), PortraitOf) { IsFogged = !seen });
         }
         Initiative.Clear();
         foreach (var token in state.InitiativeOrder)

@@ -119,6 +119,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
                 sheet.OwnPortraitChooser = remote is not null ? path => SendPortraitAsync(sheet, path) : path =>
                 {
                     sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, ImageFiles.Read(path));
+                    // Set further down; the sheet's button is only pressed once the table is up.
+                    BoardEditor?.Board.RefreshPictures();
                     Publish();
                     return Task.FromResult<string?>(null);
                 };
@@ -133,11 +135,25 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             campaign.Creatures, SaveLibrary, campaign.Maps, creatureTranslations);
         // The map's picture: a file of this table's pictures. A remote DM's goes up to the host's PC, where the table is kept.
         BoardEditor.Board.FindPicture = _images.PathOf;
+        // Each character's token wears their portrait (the one their player brought, or the DM); a creature's, the one the DM
+        // brought for it.
+        BoardEditor.Board.FindPortrait = _images.TokenPortrait;
         if (!ReferenceEquals(_images, ImageStudio.None))
         {
             BoardEditor.ImportPicture = remote is not null
                 ? async path => await remote.UploadAsync(ImageFiles.Read(path), remote.Stopping) ?? throw new ImageImportException("No pude subir la imagen.")
                 : path => Task.FromResult(System.IO.Path.GetFileName(_images.SaveUpload(ImageFiles.Read(path), "Mapa").Path));
+            BoardEditor.CreaturePortrait = remote is not null ? SendCreaturePortraitAsync : (creature, path) =>
+            {
+                try
+                {
+                    return Task.FromResult(KeepCreaturePortrait(creature, path is null ? null : ImageFiles.Read(path)));
+                }
+                catch (ImageImportException ex)
+                {
+                    return Task.FromResult<string?>(ex.Message);
+                }
+            };
         }
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
@@ -155,6 +171,33 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             AttachRoom(roomSeats);
             FollowRemoteDm();
         }
+    }
+
+    /// <summary>
+    /// Keeps (or takes away, with no bytes) the portrait every token of a creature wears, in this table's pictures, and shows it to
+    /// the players. Returns why not.
+    /// </summary>
+    private string? KeepCreaturePortrait(string creature, byte[]? bytes)
+    {
+        var name = ImageStudio.CreaturePortraitName(creature);
+        try
+        {
+            if (bytes is null)
+                _images.RemoveOwnPortrait(name);
+            else
+                _images.SetOwnPortrait(name, bytes);
+        }
+        catch (ImageImportException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude guardar el retrato: {ex.Message}";
+        }
+        BoardEditor.Board.RefreshPictures();
+        Publish();
+        return null;
     }
 
     public Campaign Campaign { get; }
@@ -1188,7 +1231,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         var board = BoardEditor.IsShown ? BoardEditor.State : null;
         // What the DM covered with fog never leaves this PC.
         table.Publish(new LobbySnapshot(entries, sheets, false, null, characters,
-            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board))));
+            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board), portraits: BoardEditor.Board.FindPortrait)));
         PublishDm(table);
     }
 
@@ -1220,7 +1263,10 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         TakeEvents();
         // A player may have brought a portrait for their character.
         if (_images.ShowOwnPortraits(Party))
+        {
+            BoardEditor.Board.RefreshPictures();
             Publish();
+        }
         ShowRolls(Table?.Rolls);
         OnPropertyChanged(nameof(Players));
         OnPropertyChanged(nameof(HasPlayers));

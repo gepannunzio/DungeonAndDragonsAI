@@ -3,6 +3,7 @@ using DndAi.Core.Characters;
 using DndAi.Core.Combat;
 using DndAi.Core.Dice;
 using DndAi.Core.Dm;
+using DndAi.Core.Images;
 using DndAi.Core.Lobby;
 using DndAi.Core.Notebook;
 using DndAi.Core.Rules;
@@ -298,6 +299,51 @@ public class RemoteDmTests
 
         board.EndCombatCommand.Execute(null);
         await WaitFor(() => t.Dm.Campaign.Board is null && t.Host.View(t.Leo)!.Board is null);
+        Clean(t);
+    }
+
+    private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6, 7, 8];
+
+    private static string Png(Table t, string name)
+    {
+        var path = Path.Combine(t.Folder, "pc", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, PngBytes);
+        return path;
+    }
+
+    [Fact]
+    public async Task The_remote_dm_gives_a_creature_a_portrait_and_gets_the_ones_the_host_gave()
+    {
+        // The host gave the wolf a face before handing the role over.
+        var (t, ana, dm) = await AnaRuns(async t =>
+        {
+            var board = t.Dm.BoardEditor;
+            board.ResizeMapCommand.Execute(null);
+            board.MonsterFilter = "wolf";
+            board.SelectedMonster = board.Monsters.Single(m => m.Name == "Wolf");
+            board.MonsterCount = 1;
+            board.AddMonstersCommand.Execute(null);
+            board.SelectedToken = board.Tokens.Single(x => x.Creature == "Wolf");
+            await board.ChooseTokenPortraitCommand.ExecuteAsync(Png(t, "lobo.png"));
+            Assert.True(board.HasTokenPortrait);
+        });
+        var mirror = dm.BoardEditor;
+        await WaitFor(() => mirror.Board.Tokens.SingleOrDefault(x => x.Token.Creature == "Wolf")?.HasPortrait == true);
+
+        // The remote DM gives the ogre one: kept on the host's PC, where the players get it from.
+        mirror.MonsterFilter = "ogre";
+        mirror.MonsterCount = 1;
+        mirror.AddMonstersCommand.Execute(null);
+        mirror.SelectedToken = mirror.Tokens.Single(x => x.Creature == "Ogre");
+        await mirror.ChooseTokenPortraitCommand.ExecuteAsync(Png(t, "ogro.png"));
+        Assert.Equal("Listo: todas las fichas de esa criatura llevan el retrato.", mirror.Status);
+        Assert.True(mirror.HasTokenPortrait);
+        Assert.NotNull(ImageFiles.FindOwnPortrait(Path.Combine(t.Folder, "dm"), ImageStudio.CreaturePortraitName("Ogre")));
+        await WaitFor(() => t.Dm.BoardEditor.Board.Tokens.SingleOrDefault(x => x.Token.Creature == "Ogre")?.HasPortrait == true);
+        mirror.ShowToPlayersCommand.Execute(null);
+        await WaitFor(() => t.Host.View(t.Leo)!.Board?.Tokens.SingleOrDefault(x => x.Name.StartsWith("Ogro"))?.Portrait is not null);
+        Assert.NotNull(t.Host.View(t.Leo)!.Board!.Tokens.Single(x => x.Name.StartsWith("Lobo")).Portrait);
         Clean(t);
     }
 

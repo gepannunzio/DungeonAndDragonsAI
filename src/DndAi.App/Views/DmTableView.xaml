@@ -374,6 +374,16 @@
                                     <TextBox Text="{Binding TokenName, UpdateSourceTrigger=PropertyChanged}" MaxLength="40"
                                              ToolTip="Los personajes se llaman como en su hoja; a las criaturas ponéles el nombre que quieras" />
                                 </DockPanel>
+                                <!-- A creature's face on its tokens (a character's comes from their sheet) -->
+                                <StackPanel Visibility="{Binding CanPortray, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="RETRATO" Style="{StaticResource SectionTitle}" Margin="0,16,0,8" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="Elegir retrato…" Style="{StaticResource SecondaryButton}" Padding="12,6" Click="OnChooseTokenPortrait"
+                                                ToolTip="Una imagen de tu PC (PNG o JPG): la llevan todas las fichas de esta criatura, también en las pantallas de los jugadores" />
+                                        <Button Content="Quitar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding ClearTokenPortraitCommand}"
+                                                Visibility="{Binding HasTokenPortrait, Converter={StaticResource BoolToVisibility}}" />
+                                    </StackPanel>
+                                </StackPanel>
                                 <TextBlock Text="PUNTOS DE GOLPE" Style="{StaticResource SectionTitle}" Margin="0,16,0,8" />
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Text="{Binding Amount}" Style="{StaticResource NumberBox}" />

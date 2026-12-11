@@ -207,6 +207,26 @@ public sealed class ImageStudio
     }
 
     /// <summary>
+    /// The name a creature's portrait is kept under (as an own portrait), so every token of that creature ("Trasgo 1",
+    /// "Trasgo 2") wears it. A token with no creature from the bestiary goes by its own name.
+    /// </summary>
+    public static string CreaturePortraitName(string creature) => "criatura " + creature.Trim();
+
+    /// <summary>The creature a token's portrait goes with: its bestiary creature, or its name.</summary>
+    public static string CreatureOf(Combat.BoardToken token) => token.Creature is { Length: > 0 } creature ? creature : token.Name;
+
+    /// <summary>
+    /// A board token's face on this PC: its character's portrait or any portrait with its name ("Goblin 2" takes the goblin's),
+    /// else the one the DM brought for its creature. Null for its initials.
+    /// </summary>
+    public string? TokenPortrait(Combat.BoardToken token) =>
+        PortraitOf(token.Name)?.ImagePath
+        ?? (token.Side != Combat.TokenSide.Party ? OwnPortraitOf(CreaturePortraitName(CreatureOf(token)))?.ImagePath : null);
+
+    /// <summary>Takes a character's or creature's own portrait away.</summary>
+    public void RemoveOwnPortrait(string name) => Core.Images.ImageFiles.RemoveOwnPortrait(_folder, name);
+
+    /// <summary>
     /// The portraits a scene is drawn from. A portrait that was asked for but not drawn yet is drawn first, so the
     /// characters look the same in the scene.
     /// </summary>

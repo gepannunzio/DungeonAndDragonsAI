@@ -24,14 +24,41 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border x:Name="Chip" CornerRadius="4" Padding="8,3" Margin="0,0,6,6" BorderThickness="1"
+                        <!-- The initiative strip: each face (its portrait, or its initials on its side's color), its name and hit points -->
+                        <Border x:Name="Chip" CornerRadius="17" Padding="3,3,10,3" Margin="0,0,6,6" BorderThickness="1"
                                 BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource RaisedBackground}" ToolTip="{Binding Details}">
-                            <TextBlock FontSize="12"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding HitPointsText, Mode=OneWay}" /></TextBlock>
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="28" Height="28" VerticalAlignment="Center">
+                                    <Ellipse x:Name="Dot" Fill="{DynamicResource EnemyTokenBrush}" Stroke="{DynamicResource TokenStrokeBrush}" StrokeThickness="1" />
+                                    <Ellipse Margin="2" Visibility="{Binding HasPortrait, Converter={StaticResource BoolToVisibility}}">
+                                        <Ellipse.Fill>
+                                            <ImageBrush Stretch="UniformToFill" AlignmentY="Top" ImageSource="{Binding PortraitPath, Converter={StaticResource Thumbnail}, ConverterParameter=128}" />
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <TextBlock x:Name="ChipLetters" Text="{Binding Initials}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding HitPointsText, Mode=OneWay}" /></TextBlock>
+                            </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Side}" Value="Party">
+                                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource PartyTokenBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Side}" Value="Neutral">
+                                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource NeutralTokenBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HasPortrait}" Value="True">
+                                <Setter TargetName="ChipLetters" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsTurn}" Value="True">
                                 <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                 <Setter TargetName="Chip" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Dot" Property="StrokeThickness" Value="2" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsFogged}" Value="True">
+                                <Setter TargetName="Chip" Property="Opacity" Value="0.65" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsDown}" Value="True">
                                 <Setter TargetName="Chip" Property="Opacity" Value="0.5" />
@@ -177,8 +204,14 @@
                                         </StackPanel>
                                     </Grid.ToolTip>
                                     <Ellipse x:Name="Body" Margin="4,3,4,7" Fill="{DynamicResource EnemyTokenBrush}" Stroke="{DynamicResource TokenStrokeBrush}" StrokeThickness="1" />
+                                    <!-- Its portrait, inside a ring of its side's color -->
+                                    <Ellipse Margin="6.5,5.5,6.5,9.5" Visibility="{Binding HasPortrait, Converter={StaticResource BoolToVisibility}}">
+                                        <Ellipse.Fill>
+                                            <ImageBrush Stretch="UniformToFill" AlignmentY="Top" ImageSource="{Binding PortraitPath, Converter={StaticResource Thumbnail}, ConverterParameter=128}" />
+                                        </Ellipse.Fill>
+                                    </Ellipse>
                                     <Ellipse x:Name="Ring" Margin="2,1,2,5" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Visibility="Collapsed" />
-                                    <TextBlock Text="{Binding Initials}" FontSize="{Binding InitialsFontSize}" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
+                                    <TextBlock x:Name="Letters" Text="{Binding Initials}" FontSize="{Binding InitialsFontSize}" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Margin="0,0,0,4" />
                                     <Rectangle VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,1" Height="3"
                                                Width="{Binding HitPointsBarWidth}" Fill="{DynamicResource HitPointsBrush}"
@@ -193,6 +226,10 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsTurn}" Value="True">
                                         <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasPortrait}" Value="True">
+                                        <Setter TargetName="Letters" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Body" Property="StrokeThickness" Value="0" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding CanMove}" Value="True">
                                         <Setter TargetName="Token" Property="Cursor" Value="SizeAll" />

@@ -527,6 +527,40 @@ public sealed partial class DmBoardViewModel : ObservableObject
             TokenSheet = creature is null ? null : SheetFor(creature, () => SelectedToken);
         OnPropertyChanged(nameof(CanRename));
         OnPropertyChanged(nameof(HasTokenSheet));
+        OnPropertyChanged(nameof(CanPortray));
+        OnPropertyChanged(nameof(HasTokenPortrait));
+    }
+
+    // --- A creature's portrait ------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Keeps a picture from this PC (its path) as the portrait every token of a creature wears, or takes it away (null path);
+    /// gives why not. Set by the table; a remote DM's goes up to the host's PC first.
+    /// </summary>
+    public Func<string, string?, Task<string?>>? CreaturePortrait { get; set; }
+
+    /// <summary>The chosen token is a creature (a character wears the portrait on their sheet).</summary>
+    public bool CanPortray => SelectedToken is { Side: not TokenSide.Party } && CreaturePortrait is not null;
+
+    /// <summary>The chosen token wears a portrait.</summary>
+    public bool HasTokenPortrait => SelectedToken is { } token && Board.FindPortrait?.Invoke(token) is not null;
+
+    [RelayCommand]
+    private Task ChooseTokenPortraitAsync(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? Task.CompletedTask : ChangeTokenPortraitAsync(path);
+
+    [RelayCommand]
+    private Task ClearTokenPortraitAsync() => ChangeTokenPortraitAsync(null);
+
+    private async Task ChangeTokenPortraitAsync(string? path)
+    {
+        if (SelectedToken is not { Side: not TokenSide.Party } token || CreaturePortrait is null)
+            return;
+        Status = path is null ? "Sacando el retrato…" : "Poniendo el retrato…";
+        var why = await CreaturePortrait(ImageStudio.CreatureOf(token), path);
+        Status = why ?? (path is null ? "Listo: esa criatura vuelve a mostrar sus iniciales." : "Listo: todas las fichas de esa criatura llevan el retrato.");
+        Board.RefreshPictures();
+        OnPropertyChanged(nameof(HasTokenPortrait));
     }
 
     // --- Names --------------------------------------------------------------------------------------------------------------

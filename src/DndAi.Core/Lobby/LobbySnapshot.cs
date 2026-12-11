@@ -52,7 +52,8 @@ public sealed record LobbySnapshot(
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters, LobbyBoard.From(chat.Board.State, fog: chat.Board.Fog),
+        return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters,
+            LobbyBoard.From(chat.Board.State, fog: chat.Board.Fog, portraits: chat.Board.FindPortrait),
             LobbyAmbience.From(chat.Mood), chat.Journal.IsEmpty ? null : chat.Journal.Entries.TakeLast(300).ToList(),
             chat.Cast.Genders is { Count: > 0 } voices ? voices : null);
     }
@@ -62,8 +63,10 @@ public sealed record LobbySnapshot(
 public sealed record LobbyTerrain(string Square, TerrainKind Kind);
 
 /// <summary>A token on the wire, with its square written like "C4".</summary>
+/// <param name="Portrait">The face drawn on it, a picture of the host's the "image" op brings, and its version (the file's time).</param>
 public sealed record LobbyToken(string Id, string Name, TokenSide Side, string Square, int? HitPoints = null, int? MaxHitPoints = null,
-    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null, int Moved = 0, int Size = 1);
+    int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null, int Moved = 0, int Size = 1,
+    string? Portrait = null, long? PortraitVersion = null);
 
 /// <summary>The combat board as the host's chat has it, for the players who joined. Null outside combat.</summary>
 /// <param name="Background">The picture under the map (a file name the "image" op brings), or null.</param>
@@ -79,23 +82,30 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
     /// at 0 still shows as down).
     /// </param>
     /// <param name="fog">What the players see of it: the rest is taken out before it leaves this PC.</param>
-    public static LobbyBoard? From(BoardState? state, bool hideOthers = false, FogView? fog = null)
+    /// <param name="portraits">Where each token's portrait is on this PC (<see cref="CombatBoardViewModel.FindPortrait"/>), for the players' apps to fetch.</param>
+    public static LobbyBoard? From(BoardState? state, bool hideOthers = false, FogView? fog = null, Func<BoardToken, string?>? portraits = null)
     {
         if (state is null)
             return null;
         if (fog is { HasFog: true } && fog.Width == state.Width && fog.Height == state.Height)
-            return Of(fog.Strip(state), hideOthers) with { Fog = fog.ToRows() };
-        return Of(state, hideOthers);
+            return Of(fog.Strip(state), hideOthers, portraits) with { Fog = fog.ToRows() };
+        return Of(state, hideOthers, portraits);
     }
 
-    private static LobbyBoard Of(BoardState state, bool hideOthers) => new(
+    private static LobbyBoard Of(BoardState state, bool hideOthers, Func<BoardToken, string?>? portraits) => new(
         state.Width, state.Height,
         state.Terrain.Where(t => t.Value != TerrainKind.Open).OrderBy(t => t.Key.Row).ThenBy(t => t.Key.Col)
             .Select(t => new LobbyTerrain(t.Key.ToString(), t.Value)).ToList(),
-        state.Tokens.Select(t => hideOthers && t.Side != TokenSide.Party
-            ? new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints is <= 0 ? 0 : null, null, null, t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)
-            : new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
-                t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)).ToList(),
+        state.Tokens.Select(t =>
+        {
+            var token = hideOthers && t.Side != TokenSide.Party
+                ? new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints is <= 0 ? 0 : null, null, null, t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)
+                : new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
+                    t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size);
+            return portraits?.Invoke(t) is { } path && System.IO.Path.GetFileName(path) is var file && Images.ImageFiles.FileName().IsMatch(file)
+                ? token with { Portrait = file, PortraitVersion = LobbySheet.VersionOf(path) }
+                : token;
+        }).ToList(),
         state.Round, state.Turn, state.AwaitingRoll, state.Background);
 
     /// <summary>The fog as the host sent it, for a board of this size; null without fog.</summary>
@@ -244,7 +254,7 @@ public sealed record LobbySheet(
         s.Handouts.Count > 0 ? s.Handouts.ToList() : null,
         s.HasMagicItems ? s.MagicItems.Select(i => i.Text).ToList() : null,
         // The portrait's file, when it is drawn or brought, for the joined player's app to fetch.
-        PortraitFile(s), PortraitFile(s) is null ? null : Version(s.Portrait!.ImagePath!),
+        PortraitFile(s), PortraitFile(s) is null ? null : VersionOf(s.Portrait!.ImagePath!),
         s.HasProficiencies ? s.ProficiencyLines : null,
         s.LevelUpReady,
         s.HasSpellSlots ? s.SpellSlots.Select(r => new LobbySlots(r.Label, r.Total, r.Used)).ToList() : null);
@@ -252,7 +262,8 @@ public sealed record LobbySheet(
     private static string? PortraitFile(CharacterSheetViewModel s) =>
         s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;
 
-    private static long? Version(string path)
+    /// <summary>A picture's version on this PC (its file's time), so the players' apps fetch a replaced one again.</summary>
+    internal static long? VersionOf(string path)
     {
         try
         {
