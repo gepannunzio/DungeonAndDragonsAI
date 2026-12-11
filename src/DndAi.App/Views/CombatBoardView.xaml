@@ -114,6 +114,12 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
+                    <!-- The place seen from above, stretched to the grid: the DM's picture, or the map Claude drew -->
+                    <Image Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" Stretch="Fill"
+                           HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
+                           Source="{Binding BackgroundPath, Converter={StaticResource ImageFile}}"
+                           Visibility="{Binding HasBackground, Converter={StaticResource BoolToVisibility}}" />
+
                     <!-- Terrain; the DM paints it with the mouse pressed (see CombatBoardView.xaml.cs) -->
                     <ItemsControl x:Name="CellLayer" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Cells}"
                                   MouseMove="OnCellLayerMouseMove" MouseLeftButtonUp="OnCellLayerMouseUp" LostMouseCapture="OnCellLayerLostCapture">
@@ -130,10 +136,17 @@
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <!-- Each square shows its own part of its terrain's drawing, so walls, floors and water join up -->
+                                <!-- Each square shows its own part of its terrain's drawing, so walls, floors and water join up;
+                                     over a map's picture, open ground is clear and the rest faint -->
                                 <Border Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
-                                        Background="{Binding Converter={StaticResource TerrainBrush}}" ToolTip="{Binding Tooltip}"
-                                        MouseLeftButtonDown="OnCellMouseDown" />
+                                        ToolTip="{Binding Tooltip}" MouseLeftButtonDown="OnCellMouseDown">
+                                    <Border.Background>
+                                        <MultiBinding Converter="{StaticResource TerrainBrush}">
+                                            <Binding />
+                                            <Binding Path="DataContext.HasBackground" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                        </MultiBinding>
+                                    </Border.Background>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

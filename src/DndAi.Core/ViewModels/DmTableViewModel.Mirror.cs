@@ -70,6 +70,22 @@ public sealed partial class DmTableViewModel
             }
         }
         await SyncAsync();
+        await BringBoardPictureAsync();
+    }
+
+    /// <summary>The board's picture is on the host's PC: this DM's app brings it before drawing it.</summary>
+    private async Task BringBoardPictureAsync()
+    {
+        if (_remote is null || BoardEditor.State?.Background is not { } key || _images.PathOf(key) is not null)
+            return;
+        try
+        {
+            if (await _remote.FetchAsync(key, cancellationToken: _remote.Stopping) is not null)
+                BoardEditor.Board.RefreshPictures();
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>The host's table has something new: lines, the players' requests, characters, portraits.</summary>
@@ -281,7 +297,7 @@ public sealed partial class DmTableViewModel
         var waiting = ChatImageViewModel.ForFile(Path.Combine(_remote!.Folder, "dibujando.png"), title);
         waiting.Status = "Dibujando en la PC del anfitrión…";
         Image = waiting;
-        var (path, error) = await _remote.DrawAsync(prompt, title, _remote.Stopping);
+        var (path, error) = await _remote.DrawAsync(prompt, title, _remote.Stopping, map: ImageIsMap);
         if (path is null)
         {
             waiting.Status = null;

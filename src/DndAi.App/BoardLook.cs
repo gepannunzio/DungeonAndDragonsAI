@@ -17,6 +17,12 @@ public static class TerrainLook
 {
     private static Dictionary<TerrainKind, ImageBrush[]>? _brushes;
 
+    /// <summary>The same drawings faint, over a map's picture: the picture shows, and the walls and water still read.</summary>
+    private static Dictionary<TerrainKind, ImageBrush[]>? _faint;
+
+    /// <summary>How much of the terrain shows over a map's picture.</summary>
+    public const double FaintOpacity = 0.42;
+
     /// <summary>The palette key of a terrain's color (and of its legend swatch).</summary>
     public static string KeyOf(TerrainKind kind) => kind == TerrainKind.Open ? "FloorBrush" : $"{kind}Brush";
 
@@ -33,47 +39,67 @@ public static class TerrainLook
             tiles[i] = TerrainTiles.Tile(kinds[i].kind, c.R, c.G, c.B);
         });
         var brushes = new Dictionary<TerrainKind, ImageBrush[]>();
+        var faint = new Dictionary<TerrainKind, ImageBrush[]>();
         for (var i = 0; i < kinds.Count; i++)
         {
             var bitmap = BitmapSource.Create(TerrainTiles.Size, TerrainTiles.Size, 96, 96, PixelFormats.Bgra32, null, tiles[i], TerrainTiles.Size * 4);
             bitmap.Freeze();
-            var places = new ImageBrush[TerrainTiles.Squares * TerrainTiles.Squares];
-            for (var place = 0; place < places.Length; place++)
-            {
-                var (col, row) = (place % TerrainTiles.Squares, place / TerrainTiles.Squares);
-                var brush = new ImageBrush(bitmap)
-                {
-                    TileMode = TileMode.Tile,
-                    Stretch = Stretch.None,
-                    AlignmentX = AlignmentX.Left,
-                    AlignmentY = AlignmentY.Top,
-                    // The tile starts up and to the left of the square, so the square shows its own part of it.
-                    Viewport = new Rect(-col * TerrainTiles.Square, -row * TerrainTiles.Square, TerrainTiles.Size, TerrainTiles.Size),
-                    ViewportUnits = BrushMappingMode.Absolute,
-                };
-                brush.Freeze();
-                places[place] = brush;
-            }
-            brushes[kinds[i].kind] = places;
-            resources[KeyOf(kinds[i].kind)] = places[0];
+            brushes[kinds[i].kind] = Places(bitmap, 1);
+            faint[kinds[i].kind] = Places(bitmap, FaintOpacity);
+            resources[KeyOf(kinds[i].kind)] = brushes[kinds[i].kind][0];
         }
         _brushes = brushes;
+        _faint = faint;
+    }
+
+    /// <summary>One brush per place of a square in the tile: each starts the tile up and to the left of its square.</summary>
+    private static ImageBrush[] Places(BitmapSource bitmap, double opacity)
+    {
+        var places = new ImageBrush[TerrainTiles.Squares * TerrainTiles.Squares];
+        for (var place = 0; place < places.Length; place++)
+        {
+            var (col, row) = (place % TerrainTiles.Squares, place / TerrainTiles.Squares);
+            var brush = new ImageBrush(bitmap)
+            {
+                TileMode = TileMode.Tile,
+                Stretch = Stretch.None,
+                AlignmentX = AlignmentX.Left,
+                AlignmentY = AlignmentY.Top,
+                Viewport = new Rect(-col * TerrainTiles.Square, -row * TerrainTiles.Square, TerrainTiles.Size, TerrainTiles.Size),
+                ViewportUnits = BrushMappingMode.Absolute,
+                Opacity = opacity,
+            };
+            brush.Freeze();
+            places[place] = brush;
+        }
+        return places;
     }
 
     /// <summary>The brush for a square of the map, or null before the tiles are made.</summary>
-    public static Brush? For(TerrainKind kind, int col, int row) =>
-        _brushes is { } all && all.TryGetValue(kind, out var places)
+    /// <param name="overPicture">The map has a picture under it: open ground is left clear and the rest drawn faint.</param>
+    public static Brush? For(TerrainKind kind, int col, int row, bool overPicture = false)
+    {
+        if (overPicture && kind == TerrainKind.Open)
+            return Brushes.Transparent;
+        return (overPicture ? _faint : _brushes) is { } all && all.TryGetValue(kind, out var places)
             ? places[(row % TerrainTiles.Squares) * TerrainTiles.Squares + col % TerrainTiles.Squares]
             : null;
+    }
 }
 
-/// <summary>A board square (<see cref="BoardCellViewModel"/>) to the brush its terrain is drawn with.</summary>
-public sealed class TerrainBrushConverter : IValueConverter
+/// <summary>
+/// A board square (<see cref="BoardCellViewModel"/>) and whether the map has a picture under it, to the brush its terrain is
+/// drawn with.
+/// </summary>
+public sealed class TerrainBrushConverter : IMultiValueConverter
 {
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is BoardCellViewModel cell
-            ? TerrainLook.For(cell.Kind, cell.Col, cell.Row) ?? Application.Current.TryFindResource(TerrainLook.KeyOf(cell.Kind))
-            : null;
+    public object? Convert(object?[] values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values.Length == 0 || values[0] is not BoardCellViewModel cell)
+            return null;
+        var overPicture = values.Length > 1 && values[1] is true;
+        return TerrainLook.For(cell.Kind, cell.Col, cell.Row, overPicture) ?? Application.Current.TryFindResource(TerrainLook.KeyOf(cell.Kind));
+    }
 
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+    public object[] ConvertBack(object? value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

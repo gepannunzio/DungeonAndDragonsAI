@@ -66,8 +66,9 @@ public sealed record LobbyToken(string Id, string Name, TokenSide Side, string S
     int? ArmorClass = null, int? Initiative = null, int? Speed = null, IReadOnlyList<string>? Conditions = null, int Moved = 0, int Size = 1);
 
 /// <summary>The combat board as the host's chat has it, for the players who joined. Null outside combat.</summary>
+/// <param name="Background">The picture under the map (a file name the "image" op brings), or null.</param>
 public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrain> Terrain, IReadOnlyList<LobbyToken> Tokens, int Round,
-    string? Turn, bool AwaitingRoll)
+    string? Turn, bool AwaitingRoll, string? Background = null)
 {
     /// <param name="hideOthers">
     /// At a table a person runs: the hit points and armor of everything that is not a character stay with the DM (a creature
@@ -81,7 +82,7 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
             ? new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints is <= 0 ? 0 : null, null, null, t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)
             : new LobbyToken(t.Id, t.Name, t.Side, t.Pos.ToString(), t.HitPoints, t.MaxHitPoints, t.ArmorClass,
                 t.Initiative, t.Speed, t.Conditions, t.Moved, t.Size)).ToList(),
-        state.Round, state.Turn, state.AwaitingRoll);
+        state.Round, state.Turn, state.AwaitingRoll, state.Background);
 
     /// <summary>The board for a joined player's app; squares that do not parse are left out.</summary>
     public BoardState ToState()
@@ -107,6 +108,7 @@ public sealed record LobbyBoard(int Width, int Height, IReadOnlyList<LobbyTerrai
         {
             Width = Math.Clamp(Width, 1, GridPos.MaxSize), Height = Math.Clamp(Height, 1, GridPos.MaxSize), Terrain = terrain, Tokens = tokens,
             Round = Round, Turn = Turn, AwaitingRoll = AwaitingRoll,
+            Background = Background is { } picture && Images.ImageFiles.FileName().IsMatch(picture) ? picture : null,
         };
     }
 }

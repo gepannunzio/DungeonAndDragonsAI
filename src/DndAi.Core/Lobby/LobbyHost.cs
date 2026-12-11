@@ -1317,6 +1317,7 @@ public sealed partial class LobbyHost
             var shared = IsDm(participant)
                 || _snapshot.Entries.Any(e => e.Image == key && e.IsSeenBy(seat))
                 || participant.Uploads.Contains(key)
+                || _snapshot.Board?.Background == key
                 || (seat is not null && _snapshot.Sheets.TryGetValue(seat, out var sheet)
                     && (sheet.Handouts?.Any(h => h.Image == key) == true || sheet.Portrait == key));
             if (!shared)

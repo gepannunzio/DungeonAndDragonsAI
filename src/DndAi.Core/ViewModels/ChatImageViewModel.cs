@@ -174,6 +174,15 @@ public sealed class ImageStudio
     }
 
     /// <summary>Keeps a picture someone brought for the chat; returns it to show.</summary>
+    /// <summary>A picture of this campaign by its file name ("1a2b3c4d.png", "subido-….jpg"), or null when there is none.</summary>
+    public string? PathOf(string fileName)
+    {
+        if (ReferenceEquals(this, None) || !Core.Images.ImageFiles.FileName().IsMatch(fileName))
+            return null;
+        var path = System.IO.Path.Combine(_folder, fileName);
+        return File.Exists(path) ? path : null;
+    }
+
     public ChatImageViewModel SaveUpload(byte[] bytes, string caption)
     {
         var file = Core.Images.ImageFiles.SaveUpload(_folder, bytes);

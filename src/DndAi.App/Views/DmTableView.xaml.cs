@@ -41,6 +41,13 @@ public partial class DmTableView : UserControl
             vm.AttachFileCommand.Execute(path);
     }
 
+    // A picture of the place, seen from above, to lay under the board's grid.
+    private void OnChooseBoardPicture(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is DmTableViewModel vm && ImagePicker.Pick(this, "Imagen de fondo del mapa") is { } path)
+            vm.BoardEditor.ChooseBackgroundCommand.Execute(path);
+    }
+
     private void OnInputKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift)

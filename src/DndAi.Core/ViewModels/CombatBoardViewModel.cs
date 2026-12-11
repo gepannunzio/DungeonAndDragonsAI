@@ -251,6 +251,35 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             Cells[index] = new BoardCellViewModel(pos.Col, pos.Row, kind);
     }
 
+    // --- Pictures ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Where a picture of this table is on this PC, by its file name (the map's background), or null while it is not here. Set
+    /// by the screen that owns the board; a joined player's app brings the picture first and calls <see cref="RefreshPictures"/>.
+    /// </summary>
+    public Func<string, string?>? FindPicture { get; set; }
+
+    /// <summary>The map's picture on this PC, drawn under the grid; null without one or while it is not here yet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBackground))]
+    private string? _backgroundPath;
+
+    /// <summary>With a picture under it the terrain is drawn faint (open ground not at all), so the picture shows.</summary>
+    public bool HasBackground => BackgroundPath is not null;
+
+    /// <summary>Looks for the board's pictures again: one arrived, or was drawn.</summary>
+    public void RefreshPictures() =>
+        BackgroundPath = State?.Background is { } name && FindPicture?.Invoke(name) is { } path ? path : null;
+
+    /// <summary>Puts a picture under the map (a file name in the table's pictures), or takes it away with null.</summary>
+    public void SetBackground(string? name)
+    {
+        if (State is not { } state || state.Background == name)
+            return;
+        State = state with { Background = name };
+        RefreshPictures();
+    }
+
     /// <summary>The token the DM clicked last, for the editor.</summary>
     public event Action<BoardTokenViewModel>? TokenPicked;
 
@@ -314,6 +343,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
             RowLabels.Clear();
             Legend.Clear();
             State = null;
+            RefreshPictures();
             return;
         }
 
@@ -357,6 +387,7 @@ public sealed partial class CombatBoardViewModel : ObservableObject
         State = state;
         RefreshCanMove();
         RebuildLegend(state);
+        RefreshPictures();
     }
 
     /// <summary>Only what is on this map: its terrain kinds, then the sides present, then the markers.</summary>

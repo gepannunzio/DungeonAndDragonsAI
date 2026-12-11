@@ -47,6 +47,16 @@ public static partial class BoardBlock
             var state = previous ?? new BoardState();
             if (root.TryGetProperty("map", out var map) && map.ValueKind == JsonValueKind.Object)
                 state = ReadMap(map, state);
+            // A picture under the map: only a picture file's name (the app's own), kept from the board before when not given.
+            if (root.TryGetProperty("background", out var background))
+            {
+                state = state with
+                {
+                    Background = background.ValueKind == JsonValueKind.String && Images.ImageFiles.FileName().IsMatch(background.GetString()!)
+                        ? background.GetString()
+                        : null,
+                };
+            }
 
             var tokens = new List<BoardToken>();
             if (root.TryGetProperty("tokens", out var list) && list.ValueKind == JsonValueKind.Array)
@@ -94,7 +104,9 @@ public static partial class BoardBlock
                 }
             }
         }
-        return state with { Width = width, Height = height, Terrain = terrain };
+        // A map of another size is another place: the picture of the old one does not fit it.
+        var resized = width != state.Width || height != state.Height;
+        return state with { Width = width, Height = height, Terrain = terrain, Background = resized ? null : state.Background };
     }
 
     /// <summary>"C4" is one square; "A1:L1" is the rectangle between two corners.</summary>
@@ -177,6 +189,8 @@ public static partial class BoardBlock
         };
         if (state.Turn is { } turn)
             root["turn"] = turn;
+        if (state.Background is { } background)
+            root["background"] = background;
         return JsonSerializer.Serialize(root);
     }
 

@@ -135,6 +135,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(TurnText));
         OnPropertyChanged(nameof(HasTokens));
+        OnPropertyChanged(nameof(HasBackground));
     }
 
     /// <summary>Every token under the board, in initiative order, with what the DM keeps track of.</summary>
@@ -224,6 +225,59 @@ public sealed partial class DmBoardViewModel : ObservableObject
             Set(null, "Termina el combate.");
     }
 
+    // --- The map's picture --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Brings a picture from this PC (its path) into the table's pictures and gives its file name. Set by the table; a remote
+    /// DM's goes up to the host's PC first. Throws <see cref="Images.ImageImportException"/> with what went wrong.
+    /// </summary>
+    public Func<string, Task<string>>? ImportPicture { get; set; }
+
+    /// <summary>The map has a picture under it.</summary>
+    public bool HasBackground => State?.Background is not null;
+
+    /// <summary>A picture from this PC under the map, stretched to cover it.</summary>
+    [RelayCommand]
+    private async Task ChooseBackgroundAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || ImportPicture is null || !Ready(out _))
+            return;
+        try
+        {
+            Status = "Poniendo la imagen…";
+            UseBackground(await ImportPicture(path));
+        }
+        catch (Images.ImageImportException ex)
+        {
+            Status = ex.Message;
+        }
+        catch (Exception ex) when (ex is Lobby.LobbyException or IOException or UnauthorizedAccessException)
+        {
+            Status = $"No pude usar la imagen: {ex.Message}";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>Lays a picture of this table (its file name: one the DM brought, or Claude drew) under the map.</summary>
+    public void UseBackground(string name)
+    {
+        if (!Ready(out var state))
+            return;
+        Status = "La imagen quedó debajo del mapa. Pintá igual las paredes y el terreno: son los que cuentan para moverse.";
+        Set(state with { Background = name });
+    }
+
+    [RelayCommand]
+    private void ClearBackground()
+    {
+        if (State is not { Background: not null } state)
+            return;
+        Status = null;
+        Set(state with { Background = null });
+    }
+
     // --- Saved maps ---------------------------------------------------------------------------------------------------------
 
     public const int MaxMaps = 50;
@@ -287,7 +341,10 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         if (SelectedSavedMap is not { } map || map.ToState() is not { } saved)
             return;
-        var next = (State ?? new BoardState { Round = 1 }) with { Width = saved.Width, Height = saved.Height, Terrain = saved.Terrain };
+        var next = (State ?? new BoardState { Round = 1 }) with
+        {
+            Width = saved.Width, Height = saved.Height, Terrain = saved.Terrain, Background = saved.Background,
+        };
         foreach (var token in next.Tokens.Where(t => !next.Fits(t, t.Pos) || t.Squares.Any(s => next.TerrainAt(s) == TerrainKind.Wall)).ToList())
         {
             var board = next;

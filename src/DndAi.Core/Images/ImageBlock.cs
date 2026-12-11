@@ -9,6 +9,9 @@ public enum ImageKind
 {
     Scene,
     Portrait,
+
+    /// <summary>The place of a fight seen from straight above, laid under the board's grid.</summary>
+    Map,
 }
 
 /// <summary>A picture the DM asked for: what it shows, in English for the image model, and a short Spanish caption.</summary>
@@ -45,7 +48,12 @@ public sealed record ImageRequest(ImageKind Kind, string Prompt, string? Title =
     /// <summary>A seed taken from the key, so a picture made again comes out the same.</summary>
     public int Seed => (int)(Convert.ToUInt32(Key[..8], 16) & 0x7FFFFFFF);
 
-    public string Caption => Title ?? (Kind == ImageKind.Portrait ? "Retrato" : "Escena");
+    public string Caption => Title ?? Kind switch
+    {
+        ImageKind.Portrait => "Retrato",
+        ImageKind.Map => "Mapa",
+        _ => "Escena",
+    };
 }
 
 /// <summary>
@@ -106,7 +114,12 @@ public static partial class ImageBlock
         prompt = Regex.Replace(prompt.Trim(), @"\s+", " ");
         if (prompt.Length > ImageRequest.MaxPromptLength)
             prompt = prompt[..ImageRequest.MaxPromptLength];
-        var kind = Str(item, "kind")?.Trim().ToLowerInvariant() is "portrait" or "retrato" ? ImageKind.Portrait : ImageKind.Scene;
+        var kind = Str(item, "kind")?.Trim().ToLowerInvariant() switch
+        {
+            "portrait" or "retrato" => ImageKind.Portrait,
+            "map" or "mapa" or "battlemap" => ImageKind.Map,
+            _ => ImageKind.Scene,
+        };
         var title = Str(item, "title")?.Trim();
         var name = Str(item, "name")?.Trim();
         var characters = kind == ImageKind.Scene && item.TryGetProperty("characters", out var list) && list.ValueKind == JsonValueKind.Array

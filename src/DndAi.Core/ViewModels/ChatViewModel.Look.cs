@@ -32,7 +32,8 @@ public sealed partial class ChatViewModel
     /// <summary>A picture of a reply: a scene shows at the top once it is drawn, if no newer scene is there already.</summary>
     private void WatchScene(ChatImageViewModel image)
     {
-        if (image.IsPortrait)
+        // Portraits and the board's maps are not scenes of the story.
+        if (image.Request.Kind != Core.Images.ImageKind.Scene)
             return;
         var order = ++_scenesAsked;
         if (image.HasImage)
@@ -53,5 +54,33 @@ public sealed partial class ChatViewModel
             return;
         _sceneOnShow = order;
         Scene = image;
+    }
+
+    /// <summary>The DM's last map picture since the last fight ended: it lies under the board while a fight lasts.</summary>
+    private ChatImageViewModel? _boardMap;
+
+    /// <summary>A map picture the DM asked for: under the board now, or under the next one, once it is drawn.</summary>
+    private void UseBoardMap(ChatImageViewModel map)
+    {
+        _boardMap = map;
+        if (!map.HasImage)
+        {
+            map.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ChatImageViewModel.ImagePath) && ReferenceEquals(_boardMap, map) && map.HasImage)
+                {
+                    ShowBoardMap();
+                    PublishToLobby();
+                }
+            };
+        }
+        ShowBoardMap();
+    }
+
+    /// <summary>Lays the map picture under the board, once it exists on this PC and while there is a board.</summary>
+    private void ShowBoardMap()
+    {
+        if (Board.State is not null && _boardMap is { HasImage: true } map)
+            Board.SetBackground(System.IO.Path.GetFileName(map.Path));
     }
 }

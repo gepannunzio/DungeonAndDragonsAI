@@ -311,6 +311,15 @@
                                       ToolTip="Con un pincel elegido, tocá casillas del mapa para pintarlas. Tocar otra vez la misma la limpia." />
                             <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
                                        Text="Elegí un pincel y tocá las casillas. Con «Mover fichas» arrastrás cualquier ficha." />
+                            <TextBlock Text="IMAGEN DE FONDO" Style="{StaticResource SectionTitle}" Margin="0,20,0,8" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Elegir imagen…" Style="{StaticResource SecondaryButton}" Padding="12,6" Click="OnChooseBoardPicture"
+                                        ToolTip="Una imagen del lugar visto desde arriba (PNG o JPG): se estira para cubrir todo el mapa" />
+                                <Button Content="Quitar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding ClearBackgroundCommand}"
+                                        Visibility="{Binding HasBackground, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="Cambiá el ancho y el alto hasta que las casillas calcen con el dibujo, y pintá igual las paredes y el terreno: son los que cuentan para moverse. También se la podés pedir a Claude («Claude te asiste» → Imagen → «Es un mapa para el tablero»)." />
                             <TextBlock Text="MAPAS GUARDADOS" Style="{StaticResource SectionTitle}" Margin="0,20,0,8" />
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Guardar mapa" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
@@ -490,6 +499,9 @@
                              VerticalScrollBarVisibility="Auto" ToolTip="{Binding QuestionHint}" />
                 </DockPanel>
                 <TextBlock Text="{Binding QuestionHint}" Style="{StaticResource MutedText}" FontSize="12" Margin="220,4,0,0" TextWrapping="Wrap" />
+                <CheckBox Content="Es un mapa para el tablero (el lugar visto desde arriba, sin nadie)" IsChecked="{Binding ImageIsMap}" Margin="220,6,0,0"
+                          Foreground="{DynamicResource TextBrush}" Visibility="{Binding IsImageTopic, Converter={StaticResource BoolToVisibility}}"
+                          ToolTip="Claude lo describe como un mapa de combate y se dibuja visto desde arriba; después lo ponés de fondo del tablero" />
                 <TextBlock Text="{Binding AssistantStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,8,0,0"
                            Visibility="{Binding AssistantStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             </StackPanel>
@@ -500,6 +512,9 @@
                     <Button DockPanel.Dock="Left" Content="Guardar en el cuaderno" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
                             Command="{Binding SaveSummaryCommand}" Visibility="{Binding IsSummaryAnswer, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="Agrega el resumen, como quedó acá, al final de Sesiones en tu cuaderno" />
+                    <Button DockPanel.Dock="Left" Content="Usar de fondo del tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
+                            Command="{Binding UseImageAsBackgroundCommand}" Visibility="{Binding IsImageAnswer, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="La pone debajo de la grilla del mapa que armaste; los jugadores la ven cuando les mostrás el tablero" />
                     <Button DockPanel.Dock="Right" Content="Repartir" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
                             Command="{Binding HandOutCommand}" ToolTip="Va a la pestaña Historia de la hoja de quien elegiste (o de todos), también en la app de cada jugador" />
                     <ComboBox DockPanel.Dock="Right" Width="170" Margin="8,0,0,0" ItemsSource="{Binding HandoutTargets}" SelectedItem="{Binding HandoutTarget}"

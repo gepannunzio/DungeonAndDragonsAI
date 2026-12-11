@@ -213,6 +213,7 @@ En una mesa con otros, **cada tirada que podés ver rueda en tu pantalla** con e
 Cuando empieza un combate, el DM arma un mapa arriba del chat: terreno (paredes, terreno difícil, agua, puertas, peligros), fichas, puntos de vida, condiciones, ronda y orden de iniciativa.
 
 - **El terreno se ve dibujado**: piso de lajas, muros de bloques de piedra, piedras sueltas en el terreno difícil, agua con ondas, puertas de tablones con su herraje y grietas con brasas en los peligros. Las casillas del mismo terreno se unen en una sola superficie (un muro largo es un solo muro). Lo dibuja la app, sin archivos de imagen; la página del navegador tiene una versión más simple.
+- **El lugar visto desde arriba**: cuando una pelea empieza en un lugar que vale la pena ver, el DM puede pedir un **mapa** (una imagen del lugar desde arriba, sin nadie). Con las imágenes activadas se dibuja y queda **debajo de la grilla** hasta que termina el combate: el piso abierto se ve limpio y las paredes, el agua y los peligros se marcan apenas encima, porque siguen siendo los que cuentan para moverse. El mapa también queda en el chat y en la galería. Si se dibuja antes de que empiece la pelea, espera al tablero. Los jugadores que se unieron con la app lo ven igual (la página del navegador, no).
 - Las criaturas **Grandes** ocupan 2×2 casillas, las **Enormes** 3×3 y las **Gargantuescas** 4×4 (la tabla de tamaños del SRD). Nadie puede terminar en ninguna de sus casillas, y la distancia se cuenta desde su borde.
 - **Arrastrá tu ficha** para moverte. El movimiento se agrega a tu mensaje (`🗺 Bram: B3 → E5 (15 pies)`) y el DM lo aplica con las reglas (velocidad, terreno difícil, ataques de oportunidad).
 - Mientras el DM espera una tirada tuya, no podés mover.
@@ -247,6 +248,7 @@ El DM pone una imagen debajo de su respuesta cuando llegan a un lugar importante
 - Al principio cada imagen tiene un botón **Dibujar**. La primera vez baja el motor y el modelo (unos 8 GB, una sola vez).
 - En **Configuración → Imágenes** elegís tu placa (NVIDIA u otra), probás una imagen y podés hacer que se dibujen solas.
 - Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos.
+- **Mapas**: al empezar una pelea, el DM puede pedir el lugar visto desde arriba; se dibuja en formato apaisado y va debajo del tablero (ver [Tablero de combate](#8-tablero-de-combate)). No es una escena: no cambia la imagen de arriba del chat ni la tapa de la campaña.
 - **Retratos**: al empezar, el DM le da un retrato a cada personaje del grupo. Aparece en la hoja (con el botón del **retrato** para dibujarlo), y las escenas donde está ese personaje lo usan de referencia para que salga igual.
 - **Retrato propio**: en la hoja, **Imagen propia** pone una imagen de tu PC (PNG o JPG, hasta 3 MB) como retrato de ese personaje. Gana sobre el de Claude y las escenas la usan de referencia. **✕ Sacar la imagen** vuelve al anterior. Un jugador unido lo hace solo con su propio personaje, desde su app; al anfitrión le llega y la mesa ve la nota.
 - Tocá una imagen para abrirla en grande.
@@ -386,7 +388,7 @@ Con el **clip** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próx
 
 Botón **Tablero** arriba, con pestañas a la derecha:
 
-- **Mapa y turnos**: armar un mapa vacío, pinceles (pared, terreno difícil, agua...; manteniendo el botón apretado pintás o borrás todas las casillas por las que pasás, aunque muevas el mouse rápido; el mapa se guarda y les llega a los jugadores al soltar), **Mapas guardados** (ponele nombre y «Guardar mapa»; «Usar este mapa» lo vuelve a poner y mueve las fichas que caen en una pared a la casilla libre más cercana), poner al grupo, tirar iniciativa, siguiente turno, terminar combate.
+- **Mapa y turnos**: armar un mapa vacío, pinceles (pared, terreno difícil, agua...; manteniendo el botón apretado pintás o borrás todas las casillas por las que pasás, aunque muevas el mouse rápido; el mapa se guarda y les llega a los jugadores al soltar), **Imagen de fondo** («Elegir imagen…»: una imagen del lugar visto desde arriba, PNG o JPG, que se estira para cubrir todo el mapa; cambiá el ancho y el alto hasta que las casillas calcen con el dibujo y pintá igual las paredes y el terreno, que son los que cuentan para moverse; «Quitar» la saca), **Mapas guardados** (también guardan la imagen de fondo) (ponele nombre y «Guardar mapa»; «Usar este mapa» lo vuelve a poner y mueve las fichas que caen en una pared a la casilla libre más cercana), poner al grupo, tirar iniciativa, siguiente turno, terminar combate.
 - **Ficha elegida**: renombrar una criatura, daño y curación, estados, iniciativa, sacarla, el **objetivo** de sus ataques y su ficha.
 - **Bestiario**: buscar por nombre, tipo o VD, en castellano o en inglés, leer la ficha y ponerla en el tablero («Tirar los PV» para que entre con PV tirados en vez del promedio). Entra con su tamaño: un ogro (Grande) ocupa 2×2 casillas.
 - **Encuentro**: contale la situación a Claude y elige criaturas del bestiario sin pasarse del presupuesto de PX, o uno al azar con un tema opcional.
@@ -411,7 +413,7 @@ Botón **Claude** arriba. Elegís el tema y preguntás:
 - **Reglas**: responde con los fragmentos de las reglas de la campaña.
 - **Narración y PNJ**: un borrador para leer o lo que dice un PNJ.
 - **Resumen de la sesión**: lee solo la Mesa (nunca los canales privados ni tus tiradas ocultas).
-- **Imagen**: Claude escribe el pedido al motor (en inglés) y, si tenés las imágenes activadas, la dibuja. «Volver a dibujar» la dibuja otra vez.
+- **Imagen**: Claude escribe el pedido al motor (en inglés) y, si tenés las imágenes activadas, la dibuja. «Volver a dibujar» la dibuja otra vez. Marcando **«Es un mapa para el tablero»**, Claude la describe como un mapa de combate y se dibuja vista desde arriba, sin nadie; después **«Usar de fondo del tablero»** la pone debajo de la grilla del mapa que armaste (primero armá el mapa).
 
 La respuesta la ves solo vos y **la podés cambiar antes de usarla**:
 

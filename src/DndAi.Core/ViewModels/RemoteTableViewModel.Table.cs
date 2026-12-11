@@ -198,6 +198,7 @@ public sealed partial class RemoteTableViewModel
                     entry.Image.Status = null;
             }
             SetHandouts(_handouts);
+            Board.RefreshPictures();
         }
         catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -206,6 +207,16 @@ public sealed partial class RemoteTableViewModel
         {
             _fetching.Remove(key);
         }
+    }
+
+    /// <summary>A picture of the board (the map's) on this PC; one not here yet is brought, and the board looks again then.</summary>
+    private string? BoardPicture(string key)
+    {
+        var path = Path.Combine(_imageFolder, Path.GetFileName(key));
+        if (File.Exists(path))
+            return path;
+        _ = FetchAsync(key);
+        return null;
     }
 
     /// <summary>The handouts on this player's sheet, with their pictures once they are on this PC.</summary>

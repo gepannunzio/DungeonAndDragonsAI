@@ -159,6 +159,12 @@ public sealed record BoardState
     /// <summary>The DM is waiting for the player to roll before anything else happens.</summary>
     public bool AwaitingRoll { get; init; }
 
+    /// <summary>
+    /// The place seen from above, laid under the grid: a picture's file name in the campaign's pictures folder
+    /// (<see cref="Images.ImageFiles.FileName"/>). Null draws the terrain alone. The terrain still holds the rules.
+    /// </summary>
+    public string? Background { get; init; }
+
     public TerrainKind TerrainAt(GridPos pos) => Terrain.TryGetValue(pos, out var kind) ? kind : TerrainKind.Open;
 
     public bool Contains(GridPos pos) => pos.Col >= 0 && pos.Row >= 0 && pos.Col < Width && pos.Row < Height;

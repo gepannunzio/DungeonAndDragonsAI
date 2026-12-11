@@ -307,6 +307,9 @@ public sealed partial class DmTableViewModel
                 var state = c.Text is { } block ? Combat.BoardBlock.Parse(block, null)?.State : null;
                 if (c.Text is not null && state is null)
                     return new("El tablero llegó mal.");
+                // Its picture must be one of this table's: the remote DM brings it up first.
+                if (state?.Background is { } picture && _images.PathOf(picture) is null)
+                    state = state with { Background = null };
                 BoardEditor.Load(state, !c.Hidden);
                 Campaign.Board = Combat.BoardBlock.Write(state);
                 Campaign.BoardShown = !c.Hidden;
@@ -628,7 +631,8 @@ public sealed partial class DmTableViewModel
         if (GuardLines(prompt) is { } notice)
             return new(notice);
         var title = (c.Label ?? "").Trim();
-        var image = _images.Create(new ImageRequest(ImageKind.Scene, prompt, title.Length > 60 ? title[..60] : title), live: false);
+        var kind = c.Name == "map" ? ImageKind.Map : ImageKind.Scene;
+        var image = _images.Create(new ImageRequest(kind, prompt, title.Length > 60 ? title[..60] : title), live: false);
         if (!image.HasImage && image.GenerateCommand.CanExecute(null))
             await image.GenerateCommand.ExecuteAsync(null);
         return image.ImagePath is { } path ? new(Text: System.IO.Path.GetFileName(path)) : new(image.Status ?? "No se pudo dibujar la imagen.");

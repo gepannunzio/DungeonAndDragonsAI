@@ -107,7 +107,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
-        Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
+        Board = new CombatBoardViewModel(IsPlayers, SetMoveLine) { FindPicture = Images.PathOf };
         for (var i = 0; i < campaign.Transcript.Count; i++)
         {
             // Level ups made in the app go back in where they were made.
@@ -446,6 +446,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         {
             var wasFighting = Board.State is not null;
             Board.Apply(update);
+            // The fight's map picture goes with it; a fight that starts takes the one drawn just before it.
+            if (update.Ended)
+                _boardMap = null;
+            else if (!wasFighting)
+                ShowBoardMap();
             SyncHitPoints();
             OnPropertyChanged(nameof(InputPrompt));
             // A fight just started: drums (replayed replies stay quiet).
@@ -504,6 +509,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         }
         foreach (var image in images)
             WatchScene(image);
+        if (images.LastOrDefault(i => i.Request.Kind == ImageKind.Map) is { } map)
+            UseBoardMap(map);
         if (narration.Length > 0 || images.Count > 0)
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules, Appear = live && !_liveShown });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.

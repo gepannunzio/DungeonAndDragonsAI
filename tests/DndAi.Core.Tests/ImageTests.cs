@@ -36,7 +36,7 @@ public sealed class ImageTests : IDisposable
         var rules = DmGuardrails.ImageRules;
         // Windows checks the prompt files out with CRLF.
         var examples = Regex.Matches(rules, "```image\r?\n(?<json>.*?)\r?\n```", RegexOptions.Singleline).Select(m => m.Groups["json"].Value).ToList();
-        Assert.Equal(2, ImageBlock.Extract(rules.Replace("\n", "\r\n")).Requests.Count);
+        Assert.Equal(3, ImageBlock.Extract(rules.Replace("\n", "\r\n")).Requests.Count);
         var scene = Assert.Single(ImageBlock.Parse(examples[0]));
         Assert.Equal(ImageKind.Scene, scene.Kind);
         Assert.Equal("El puente de cuerdas", scene.Caption);
@@ -44,6 +44,9 @@ public sealed class ImageTests : IDisposable
         Assert.Equal(["Bram"], scene.Characters);
         var portrait = Assert.Single(ImageBlock.Parse(examples[1]));
         Assert.Equal((ImageKind.Portrait, "Bram"), (portrait.Kind, portrait.Name));
+        // The board's map: seen from above, with nobody in it.
+        var map = Assert.Single(ImageBlock.Parse(examples[2]));
+        Assert.Equal((ImageKind.Map, "La cripta del barón"), (map.Kind, map.Caption));
 
         // Sent with every request, after the sheet rules and before the guardrails, so existing campaigns get it.
         var prompt = DmGuardrails.Apply("CAMPAIGN");
