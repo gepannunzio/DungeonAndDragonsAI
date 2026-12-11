@@ -3,10 +3,19 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace DndAi.Core.ViewModels;
 
 /// <summary>
-/// What the chat shows of the story's look: the last scene the DM drew, at the top of the chat.
+/// What the chat shows of the story's look: the last scene the DM drew, at the top of the chat, and the campaign's
+/// pictures in the gallery.
 /// </summary>
 public sealed partial class ChatViewModel
 {
+    private GalleryViewModel? _gallery;
+
+    /// <summary>Every picture of the campaign: the DM's scenes and portraits in the order the story asked for them, then the party's portraits.</summary>
+    public GalleryViewModel Gallery => _gallery ??= new GalleryViewModel(() =>
+        Entries.Select(e => e.Image).Concat(Party.Select(p => p.Portrait)).OfType<ChatImageViewModel>()
+            .Where(i => i.ImagePath is not null)
+            .Select(i => new GalleryPicture(i.ImagePath!, i.Caption, i.IsPortrait)));
+
     /// <summary>Scenes the DM asked for so far, in order.</summary>
     private int _scenesAsked;
 

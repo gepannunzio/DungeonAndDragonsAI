@@ -10,7 +10,13 @@ public static class PictureViewer
 {
     public static void Open(object sender)
     {
-        if (sender is FrameworkElement { DataContext: ChatImageViewModel { ImagePath: { } path } } && File.Exists(path))
+        if (sender is FrameworkElement { DataContext: ChatImageViewModel { ImagePath: { } path } })
+            OpenPath(path);
+    }
+
+    public static void OpenPath(string path)
+    {
+        if (File.Exists(path))
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 }

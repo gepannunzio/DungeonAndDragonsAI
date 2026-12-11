@@ -112,6 +112,10 @@
                             VerticalAlignment="Center" Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el canal (Ctrl+F)">
                         <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" />
                     </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="10,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding Gallery.OpenCommand}" ToolTip="Galería: todas las imágenes de la mesa (también las ocultas y privadas) y los retratos">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconGallery}" />
+                    </Button>
                     <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="16,0,0,0"
                             VerticalAlignment="Center" Command="{Binding ToggleBoardCommand}"
                             ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha.">
@@ -676,6 +680,9 @@
     </DockPanel>
     </Border>
 
+
+    <!-- Every picture of the table, one of them big -->
+    <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- The DM's notebook, over the table -->
     <Grid Grid.ColumnSpan="2" Panel.ZIndex="10" Background="{DynamicResource DeskBrush}"

@@ -231,6 +231,15 @@ public sealed partial class RemoteTableViewModel
     /// <summary>Something written the DM just gave this player's character, sealed over the chat until it is read.</summary>
     public LetterTrayViewModel Letters { get; } = new();
 
+    private GalleryViewModel? _gallery;
+
+    /// <summary>The pictures this player was shown, in order (the ones that already reached this PC), then their portrait.</summary>
+    public GalleryViewModel Gallery => _gallery ??= new GalleryViewModel(() =>
+        _lines.Select(l => l.Entry.Image).Concat(Entries.Select(e => e.Image)).Concat([Sheet?.Portrait]).OfType<ChatImageViewModel>()
+            .Where(i => i.ImagePath is not null)
+            .Select(i => new GalleryPicture(i.ImagePath!, i.Caption, i.IsPortrait))
+            .Concat((Sheet?.Handouts ?? []).Where(h => h.ImagePath is not null).Select(h => new GalleryPicture(h.ImagePath!, h.Title, false))));
+
     // --- Pictures this player brings -----------------------------------------------------------------------------------------
 
     /// <summary>The name the host gave the picture to go with the next line.</summary>

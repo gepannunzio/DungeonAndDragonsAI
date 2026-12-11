@@ -78,6 +78,10 @@
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce">
                     <app:IconLabel Icon="{StaticResource IconJournal}" Content="{Binding Journal.ButtonText}" />
                 </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Gallery.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Galería: las escenas y los retratos de la campaña">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconGallery}" />
+                </Button>
                 <Button DockPanel.Dock="Right" Command="{Binding Search.OpenCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Buscar en el chat (Ctrl+F)">
                     <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" />
@@ -563,10 +567,13 @@
     </Grid>
 
     <!-- Dramatic moments: a fall to 0 hit points, a level up, the victory music (off with the visual effects) -->
-    <views:DramaOverlay DataContext="{Binding Drama}" Panel.ZIndex="12" />
+    <views:DramaOverlay DataContext="{Binding Drama}" Grid.ColumnSpan="2" Panel.ZIndex="12" />
+
+    <!-- The campaign's pictures: every scene and portrait, one of them big -->
+    <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- A letter the DM just gave the player's character: sealed at the foot of the chat, unfolded when read -->
-    <views:LetterOverlay DataContext="{Binding Letters}" Panel.ZIndex="10" />
+    <views:LetterOverlay DataContext="{Binding Letters}" Grid.ColumnSpan="2" Panel.ZIndex="10" />
 
     <!-- The campaign's notebook and the DM's skills, over the chat -->
     <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"

@@ -93,6 +93,10 @@
                         Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el chat (Ctrl+F)">
                     <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" />
                 </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="10,0,0,0" VerticalAlignment="Bottom"
+                        Command="{Binding Gallery.OpenCommand}" ToolTip="Galería: las imágenes que te mostraron en la partida">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconGallery}" />
+                </Button>
                 <!-- At a table Claude runs: the party's journal the DM keeps -->
                 <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                         VerticalAlignment="Bottom" Command="{Binding Journal.OpenCommand}" ToolTip="Las personas, los lugares y las misiones que el grupo conoce"
@@ -415,10 +419,13 @@
     </Grid>
 
     <!-- Dramatic moments: a fall to 0 hit points, a level up, the victory music (off with the visual effects) -->
-    <views:DramaOverlay DataContext="{Binding Drama}" Panel.ZIndex="12" />
+    <views:DramaOverlay DataContext="{Binding Drama}" Grid.ColumnSpan="2" Panel.ZIndex="12" />
+
+    <!-- The pictures this player was shown, one of them big -->
+    <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- A letter the DM just gave this player's character: sealed at the foot of the chat, unfolded when read -->
-    <views:LetterOverlay DataContext="{Binding Letters}" Panel.ZIndex="10" />
+    <views:LetterOverlay DataContext="{Binding Letters}" Grid.ColumnSpan="2" Panel.ZIndex="10" />
 
     <!-- Rolls at the shared table, as they happen: over the chat and over the board, so everyone sees the dice roll -->
     <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" Panel.ZIndex="5" />

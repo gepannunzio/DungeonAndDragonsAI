@@ -247,6 +247,21 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         Transcript.ShowLatest();
     }
 
+    private GalleryViewModel? _gallery;
+
+    /// <summary>
+    /// Every picture of the table, in order: the ones posted (hidden or private ones too: this is the DM's view), the
+    /// handouts' pictures, then the party's portraits.
+    /// </summary>
+    public GalleryViewModel Gallery => _gallery ??= new GalleryViewModel(() =>
+        Campaign.Table.SelectMany(m => new[]
+            {
+                m.Image is { } image ? new GalleryPicture(System.IO.Path.Combine(_images.Folder, image), GalleryViewModel.CaptionOf(m.Text), false) : null,
+                m.Handout is { Image: { } drawn } handout ? new GalleryPicture(System.IO.Path.Combine(_images.Folder, drawn), handout.Title, false) : null,
+            }.OfType<GalleryPicture>())
+            .Concat(Party.Select(p => p.Portrait).OfType<ChatImageViewModel>().Where(i => i.ImagePath is not null)
+                .Select(i => new GalleryPicture(i.ImagePath!, i.Caption, true))));
+
     public ChatEntry ToEntry(TableMessage message) =>
         new(message.FromDm ? ChatAuthor.DungeonMaster : message.IsNote ? ChatAuthor.System : ChatAuthor.Player, message.DmDetail ?? message.Text)
         {
