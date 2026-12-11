@@ -20,6 +20,7 @@
     <local:DieSizeConverter x:Key="DieSize" />
     <local:TerrainBrushConverter x:Key="TerrainBrush" />
     <local:FogOverlayConverter x:Key="FogOverlay" />
+    <local:GeometryTextConverter x:Key="GeometryText" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">

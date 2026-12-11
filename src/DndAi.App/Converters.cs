@@ -228,3 +228,26 @@ public sealed class DieSizeConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>Path markup the board's view model writes ("M 0,0 L 40,0 ... Z") as a geometry to draw; nothing for null or bad text.</summary>
+public sealed class GeometryTextConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string { Length: > 0 } text)
+            return null;
+        try
+        {
+            var geometry = System.Windows.Media.Geometry.Parse(text);
+            if (geometry.CanFreeze && !geometry.IsFrozen)
+                geometry.Freeze();
+            return geometry;
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
