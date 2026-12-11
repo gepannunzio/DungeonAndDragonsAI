@@ -92,5 +92,3 @@ public sealed record CampaignLevelUp
     /// <summary>"Nivel 4: +8 PV, Mejora de característica…", for the chat.</summary>
     public string Summary { get; init; } = "";
 }
-
-public sealed record CampaignSummary(Guid Id, string Name, DateTimeOffset UpdatedAt, int MessageCount);

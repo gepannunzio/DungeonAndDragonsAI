@@ -22,6 +22,28 @@ public sealed partial class SkillToggle(string id, string name, bool isChecked, 
     private bool _isExpert = isExpert;
 }
 
+/// <summary>A spell level's spent slots, typed on the sheet (between none and the level's slots).</summary>
+public sealed partial class SpellSlotEdit(SpellSlotLevel slots) : ObservableObject
+{
+    public int Level { get; } = slots.Level;
+
+    public int Total { get; } = slots.Total;
+
+    /// <summary>"1.º", or "Pacto 3.º" for a warlock's.</summary>
+    public string Label { get; } = (slots.Pact ? "Pacto " : "") + SpellSlots.LevelName(slots.Level);
+
+    public string TotalText => $"de {Total}";
+
+    [ObservableProperty]
+    private int _used = slots.Used;
+
+    partial void OnUsedChanged(int value)
+    {
+        if (value < 0 || value > Total)
+            Used = Math.Clamp(value, 0, Total);
+    }
+}
+
 /// <summary>A magic item being typed on the sheet.</summary>
 public sealed partial class MagicItemRow : ObservableObject
 {
@@ -245,6 +267,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
 
     public ObservableCollection<SkillToggle> Skills { get; } = [];
 
+    /// <summary>The spent spell slots by level, for a character who has slots.</summary>
+    public ObservableCollection<SpellSlotEdit> SpellSlotRows { get; } = [];
+
+    public bool HasSpellSlotRows => SpellSlotRows.Count > 0;
+
     /// <summary>One spell per line, as the sheet shows them (Spanish names for the SRD's).</summary>
     [ObservableProperty]
     private string _spellsText = "";
@@ -422,6 +449,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         foreach (var skill in Srd5e.Skills)
             Skills.Add(new SkillToggle(skill.Id, skill.Name, c?.SkillProficiencies.Contains(skill.Id) == true, c?.Expertise.Contains(skill.Id) == true));
         SpellsText = string.Join("\n", (c?.Spells ?? []).Select(SrdSpells.Display));
+        SpellSlotRows.Clear();
+        foreach (var slots in c is null ? [] : SpellSlots.Of(c))
+            SpellSlotRows.Add(new SpellSlotEdit(slots));
+        OnPropertyChanged(nameof(HasSpellSlotRows));
         Equipment = c?.Equipment ?? "";
         Features = c?.Features ?? "";
         Proficiencies = c?.Proficiencies ?? "";
@@ -551,6 +582,8 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         var magicItems = MagicItemRows.Where(r => r.Name.Trim().Length > 0).Select(r => r.ToItem()).ToList();
         var attackEdits = BuildAttackEdits(c);
         var spellsChanged = !spells.Select(n => SrdSpells.Find(n)?.Name ?? n).SequenceEqual(c.Spells.Select(n => SrdSpells.Find(n)?.Name ?? n), StringComparer.OrdinalIgnoreCase);
+        var had = SpellSlots.Of(c);
+        var slotsUsed = SpellSlotRows.Where(r => had.FirstOrDefault(s => s.Level == r.Level)?.Used != r.Used).ToDictionary(r => r.Level, r => r.Used);
         var change = new SheetChange(c.Name)
         {
             HitPoints = Diff(HitPoints, c.HitPoints),
@@ -559,6 +592,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             DeathSaveSuccesses = Diff(DeathSaveSuccesses, c.DeathSaveSuccesses),
             DeathSaveFailures = Diff(DeathSaveFailures, c.DeathSaveFailures),
             Inspiration = Inspiration == c.Inspiration ? null : Inspiration,
+            SpellSlotsUsed = slotsUsed.Count > 0 ? slotsUsed : null,
             Experience = Diff(Experience, c.Experience),
             Copper = Diff(Copper, c.Coins.Copper),
             Silver = Diff(Silver, c.Coins.Silver),

@@ -21,7 +21,7 @@ public sealed record RequestedRoll(LobbyRollRequest Request, SheetRoll? Roll)
 /// In the host's online room the table also waits for the host to pick a campaign, lets this player make a character
 /// for a new one (or for a saved one with no character left for them), and pick one of a saved campaign's characters.
 /// </summary>
-public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable, ISheetHost
+public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable, ISheetHost, IImmersivePage
 {
     private readonly Notes.NotesStore? _notesStore;
     private CampaignSettings? _creation;
@@ -55,6 +55,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         RollFeed = rollFeed ?? new RollFeedViewModel();
         // The same tray as the host's, but the host rolls: everyone sees it and it goes to the DM with this player's next message.
         Dice = new DiceTrayViewModel(new Core.Dice.DiceRoller(), _ => { }, trayDelay, RollOnHostAsync);
+        Immersive = new ImmersiveViewModel(Dice);
         // The host's board; this player drags only their own character, on its turn, and the move goes in their message.
         Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
             (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
@@ -394,6 +395,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>The dice tray, as in the host's app.</summary>
     public DiceTrayViewModel Dice { get; }
+
+    /// <summary>F11: only the story, the board and the input box, with the sheet, the dice and the DM's roll requests in a corner.</summary>
+    public ImmersiveViewModel Immersive { get; }
 
     /// <summary>Everyone's rolls at the table, this player's too, as the host makes them.</summary>
     public RollFeedViewModel RollFeed { get; }
@@ -814,13 +818,21 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateSheet(state.Character, live: speak);
         LevelUpReady = view.Sheet?.LevelUpReady ?? false;
         UpdateRequests(view.RollRequests);
-        // Something written just reached this player's sheet.
-        if (speak && (view.Sheet?.Handouts?.Count ?? 0) > (_handouts?.Count ?? 0))
+        // Something written just reached this player's sheet: it comes sealed over the chat.
+        var before = _handouts?.Count ?? 0;
+        var handouts = SetHandouts(view.Sheet?.Handouts);
+        if (speak && handouts.Count > before)
+        {
             Audio.Sfx.Play(Audio.SoundEffect.Letter);
-        SetHandouts(view.Sheet?.Handouts);
+            foreach (var letter in handouts.Skip(before))
+                Letters.Arrive(letter);
+        }
         ShowPortrait(view.Sheet?.Portrait, view.Sheet?.PortraitVersion);
         OnPropertyChanged(nameof(CanAttachImage));
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
+        if (speak && view.Ambience?.Mood is "victory" && _lastMood != "victory")
+            Drama.Show(DramaMoment.Victory);
+        _lastMood = view.Ambience?.Mood;
         if (!view.IsOpen)
             End("El anfitrión cerró el lobby.");
     }
@@ -865,11 +877,24 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         else
         {
             var level = Sheet.Character.Level;
+            var standing = Sheet.MaxHitPoints > 0 && Sheet.HitPoints > 0;
             Sheet.Update(character);
             if (live && character.Level > level)
+            {
                 Audio.Sfx.Play(Audio.SoundEffect.LevelUp);
+                Drama.Show(DramaMoment.LevelUp(Sheet.Name, character.Level));
+            }
+            if (live && standing && Sheet.HitPoints <= 0)
+                Drama.Show(DramaMoment.Fall([Sheet.Name]));
         }
+        Drama.SetDying(Sheet is { MaxHitPoints: > 0, HitPoints: <= 0 } dying ? [dying.Name] : []);
     }
+
+    /// <summary>The dramatic moments over the chat: a fall to 0 hit points, a level up, the victory music.</summary>
+    public DramaViewModel Drama { get; } = new();
+
+    /// <summary>The mood the table had, to mark the moment the DM plays the victory music.</summary>
+    private string? _lastMood;
 
     /// <summary>The portrait this player picked while making the character they sent, until they sit with it.</summary>
     private (string Name, byte[] Bytes)? _pendingPortrait;

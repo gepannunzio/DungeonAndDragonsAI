@@ -240,12 +240,50 @@
         </Setter>
     </Style>
 
+    <!-- The main action: red wax with a gold rim and a soft sheen, glowing gold under the mouse. -->
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SealBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GoldBrush}" />
+        <Setter Property="BorderThickness" Value="1.5" />
         <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Effect" Value="{DynamicResource AccentGlow}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource ControlRadius}">
+                        <Grid>
+                            <!-- The wax's sheen, brighter at the top -->
+                            <Border CornerRadius="{DynamicResource ControlRadius}" IsHitTestVisible="False">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#33FFFFFF" Offset="0" />
+                                        <GradientStop Color="#00FFFFFF" Offset="0.5" />
+                                        <GradientStop Color="#1A000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <Border x:Name="Hover" Background="#22FFFFFF" CornerRadius="{DynamicResource ControlRadius}" Visibility="Collapsed" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource GoldLightBrush}" />
+                            <Setter TargetName="Bd" Property="Effect" Value="{DynamicResource AccentGlow}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.85" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -289,6 +327,91 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- Scroll bars: thin, in the parchment's colors, a little wider under the mouse -->
+    <Style x:Key="ScrollPageButton" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ScrollThumb" TargetType="Thumb">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="Bd" Background="{DynamicResource ScrollThumbBrush}" CornerRadius="3" Opacity="0.55" />
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.85" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="1" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="9" />
+        <Setter Property="MinWidth" Value="9" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Border Background="{TemplateBinding Background}" Padding="2,3">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource ScrollPageButton}" Command="ScrollBar.PageUpCommand" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Style="{StaticResource ScrollPageButton}" Command="ScrollBar.PageDownCommand" />
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Style="{StaticResource ScrollThumb}" MinHeight="24" />
+                            </Track.Thumb>
+                        </Track>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="9" />
+                <Setter Property="MinHeight" Value="9" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ScrollBar">
+                            <Border Background="{TemplateBinding Background}" Padding="3,2">
+                                <Track x:Name="PART_Track" IsDirectionReversed="False">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Style="{StaticResource ScrollPageButton}" Command="ScrollBar.PageLeftCommand" />
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Style="{StaticResource ScrollPageButton}" Command="ScrollBar.PageRightCommand" />
+                                    </Track.IncreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb Style="{StaticResource ScrollThumb}" MinWidth="24" />
+                                    </Track.Thumb>
+                                </Track>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- Panels -->
@@ -477,7 +600,7 @@
     <Style x:Key="PaperPrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource MarkBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource MarkBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource PaperBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MarkTextBrush}" />
         <Setter Property="FontFamily" Value="{DynamicResource LabelFont}" />
         <Setter Property="FontWeight" Value="Bold" />
     </Style>
@@ -546,7 +669,7 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MarkBrush}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MarkBrush}" />
-                            <Setter Property="Foreground" Value="{DynamicResource PaperBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource MarkTextBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -554,7 +677,7 @@
         </Setter>
     </Style>
 
-    <!-- Tabs drawn as paper tabs over the desk. -->
+    <!-- Tabs drawn as paper tabs over the desk; the open one is a red bookmark ribbon that hangs over the page. -->
     <Style x:Key="PaperTab" TargetType="RadioButton">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
@@ -565,16 +688,131 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" Background="{DynamicResource PaperAltBrush}" CornerRadius="4,4,0,0" Padding="16,8" Opacity="0.75">
-                        <ContentPresenter />
-                    </Border>
+                    <Grid>
+                        <Path x:Name="Ribbon" Data="M0,0 L10,0 L10,10 L5,8.6 L0,10 Z" Stretch="Fill" Fill="{DynamicResource MarkBrush}"
+                              Margin="0,0,0,-7" Visibility="Collapsed" IsHitTestVisible="False" />
+                        <Border x:Name="Bd" Background="{DynamicResource PaperAltBrush}" CornerRadius="4,4,0,0" Padding="16,8" Opacity="0.75">
+                            <ContentPresenter />
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.95" />
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PaperBrush}" />
+                            <Setter TargetName="Ribbon" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Bd" Property="Background" Value="Transparent" />
                             <Setter TargetName="Bd" Property="Opacity" Value="1" />
-                            <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource MarkTextBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- An icon alone (Themes/Icons.xaml) in a button or a line: the color of the control it sits in. -->
+    <Style x:Key="Icon" TargetType="Path">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" />
+    </Style>
+
+    <!-- An icon before a text, as a button's content: <local:IconLabel Icon="{StaticResource IconSearch}" Content="Buscar" /> -->
+    <Style TargetType="local:IconLabel">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="local:IconLabel">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{TemplateBinding Icon}" Fill="{TemplateBinding Foreground}" Stretch="Uniform" VerticalAlignment="Center"
+                              Width="{TemplateBinding IconSize}" Height="{TemplateBinding IconSize}" SnapsToDevicePixels="True" />
+                        <ContentPresenter x:Name="Text" Margin="7,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="Text" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Gold ornaments: a flourish for the corners of a card (drawn top-left; the others are mirrored) and a fleuron, a
+         separator under titles and between scenes. -->
+    <Geometry x:Key="CornerFlourishGeometry">M1,21 L1,8 Q1,1 8,1 L21,1 M5,15 C5,8.5 8.5,5 15,5 M6.2,8.6 A2.2,2.2 0 1 1 10.6,8.6 A2.2,2.2 0 1 1 6.2,8.6</Geometry>
+
+    <Style x:Key="CornerFlourish" TargetType="Path">
+        <Setter Property="Data" Value="{StaticResource CornerFlourishGeometry}" />
+        <Setter Property="Stroke" Value="{DynamicResource GoldBrush}" />
+        <Setter Property="StrokeThickness" Value="1.1" />
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Margin" Value="5" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+
+    <!-- A card for what matters most on a screen: a gold rim, a hairline frame inside it and flourishes in the corners. -->
+    <Style x:Key="OrnateCard" TargetType="ContentControl">
+        <Setter Property="Padding" Value="22,18" />
+        <Setter Property="Margin" Value="0,0,0,16" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid>
+                        <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="1"
+                                CornerRadius="{DynamicResource CardRadius}" />
+                        <Border Margin="4" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="0.6" Opacity="0.5" CornerRadius="3" IsHitTestVisible="False" />
+                        <Path Style="{StaticResource CornerFlourish}" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                        <Path Style="{StaticResource CornerFlourish}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                            <Path.RenderTransform>
+                                <ScaleTransform ScaleX="-1" />
+                            </Path.RenderTransform>
+                        </Path>
+                        <Path Style="{StaticResource CornerFlourish}" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                            <Path.RenderTransform>
+                                <ScaleTransform ScaleY="-1" />
+                            </Path.RenderTransform>
+                        </Path>
+                        <Path Style="{StaticResource CornerFlourish}" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                            <Path.RenderTransform>
+                                <ScaleTransform ScaleX="-1" ScaleY="-1" />
+                            </Path.RenderTransform>
+                        </Path>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Geometry x:Key="FleuronLinesGeometry">M4,7 L42,7 M42,7 C46,7 47.5,4 46,2.8 C44.6,1.7 42.4,2.8 43,4.4 C43.4,5.4 45,5.2 45,4.4 M42,7 C46,7 47.5,10 46,11.2 C44.6,12.3 42.4,11.2 43,9.6 C43.4,8.6 45,8.8 45,9.6 M116,7 L78,7 M78,7 C74,7 72.5,4 74,2.8 C75.4,1.7 77.6,2.8 77,4.4 C76.6,5.4 75,5.2 75,4.4 M78,7 C74,7 72.5,10 74,11.2 C75.4,12.3 77.6,11.2 77,9.6 C76.6,8.6 75,8.8 75,9.6</Geometry>
+    <Geometry x:Key="FleuronDotsGeometry">M60,2 L65,7 L60,12 L55,7 Z M50,7 A1.4,1.4 0 1 1 52.8,7 A1.4,1.4 0 1 1 50,7 Z M67.2,7 A1.4,1.4 0 1 1 70,7 A1.4,1.4 0 1 1 67.2,7 Z</Geometry>
+
+    <!-- A drop of red wax, its edge a little uneven: the seal on the DM's letters -->
+    <Geometry x:Key="WaxBlobGeometry">M50,3 C56.1,2.7 63.3,2.4 68.8,4.7 C74.2,7.1 78.5,12.7 82.9,17.1 C87.2,21.6 92.5,26 94.8,31.4 C97.2,36.9 96.8,43.7 97,50 C97.2,56.3 98.6,63.7 96.2,69.1 C93.8,74.6 87.2,78.3 82.5,82.5 C77.9,86.7 73.8,91.5 68.4,94.3 C62.9,97.2 56.1,99.7 50,99.5 C43.9,99.3 37.7,96 32,93.4 C26.4,90.8 20.2,88.2 16.1,83.9 C11.9,79.7 9.5,73.5 7,67.8 C4.5,62.1 1.2,56 1,50 C0.8,44 3.7,37.5 6.1,31.8 C8.6,26.1 11.4,19.9 15.7,15.7 C20,11.5 26.4,8.9 32.1,6.8 C37.8,4.6 43.9,3.3 50,3 Z</Geometry>
+
+    <!-- The fleuron: set its Width (it keeps its proportions). -->
+    <Style x:Key="Fleuron" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Width" Value="150" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Viewbox Stretch="Uniform">
+                        <Canvas Width="120" Height="14">
+                            <Path Data="{StaticResource FleuronLinesGeometry}" Stroke="{DynamicResource GoldBrush}" StrokeThickness="1" StrokeLineJoin="Round" />
+                            <Path Data="{StaticResource FleuronDotsGeometry}" Fill="{DynamicResource GoldBrush}" />
+                        </Canvas>
+                    </Viewbox>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -594,6 +832,51 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- The hit points bar: green while healthy, ochre at half or less, red at a quarter or less (CharacterSheetViewModel.HitPointsState). -->
+    <Style x:Key="HitPointsBar" TargetType="ProgressBar" BasedOn="{StaticResource SheetBar}">
+        <Setter Property="Height" Value="7" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding HitPointsState}" Value="Wounded">
+                <Setter Property="Foreground" Value="{DynamicResource HitPointsWoundedBrush}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding HitPointsState}" Value="Critical">
+                <Setter Property="Foreground" Value="{DynamicResource HitPointsCriticalBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- A spell level's slots (a SheetSlotRow): the level and a lapis circle per slot, hollow once it is spent. -->
+    <DataTemplate x:Key="SpellSlotRowTemplate">
+        <StackPanel Orientation="Horizontal" Margin="0,2,16,2" Background="Transparent" ToolTip="{Binding Detail}">
+            <TextBlock Text="{Binding Label}" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ItemsControl ItemsSource="{Binding Pips}" VerticalAlignment="Center" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Ellipse Width="12" Height="12" Margin="0,0,3,0" StrokeThickness="1.4">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource SpellSlotBrush}" />
+                                    <Setter Property="Stroke" Value="{DynamicResource GoldBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Spent}" Value="True">
+                                            <Setter Property="Fill" Value="Transparent" />
+                                            <Setter Property="Stroke" Value="{DynamicResource SoftRuleBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </DataTemplate>
 
     <!-- A check, save or skill row: proficiency dot, modifier and name. Clicking rolls it with the sheet's RollCommand. -->
     <DataTemplate x:Key="SheetRollRow">

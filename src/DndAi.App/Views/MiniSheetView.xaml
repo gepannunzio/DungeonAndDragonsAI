@@ -1,6 +1,7 @@
 <UserControl x:Class="DndAi.App.Views.MiniSheetView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:DndAi.App">
     <!-- A compact paper sheet: the side panel in play, and the live preview while creating a character.
          DataContext is a CharacterSheetViewModel. -->
     <Border Background="{DynamicResource PaperBrush}" BorderBrush="{DynamicResource RuleBrush}" BorderThickness="1.5" CornerRadius="4" Padding="14,12">
@@ -14,9 +15,11 @@
                         <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="Uniform" Cursor="Hand"
                                ToolTip="{Binding Caption}" MouseLeftButtonUp="OnPortraitClick" />
                     </Border>
-                    <Button Content="🖼" Style="{StaticResource ChipButton}" Command="{Binding GenerateCommand}" ToolTip="Dibujar el retrato"
+                    <Button Style="{StaticResource ChipButton}" Command="{Binding GenerateCommand}" ToolTip="Dibujar el retrato"
                             HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconPortrait}" />
+                    </Button>
                     <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Bottom" Foreground="{DynamicResource AccentBrush}" Background="Transparent" BorderThickness="0"
                                  Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
@@ -39,14 +42,14 @@
                     <Path Data="{StaticResource ShieldGeometry}" Stretch="Fill" Fill="{DynamicResource PaperBrush}" Stroke="{DynamicResource MarkBrush}" StrokeThickness="1.6" />
                     <StackPanel VerticalAlignment="Center" Margin="0,0,0,6">
                         <TextBlock Text="CA" Style="{StaticResource SheetLabel}" FontSize="9" />
-                        <TextBlock Text="{Binding ArmorClass}" Style="{StaticResource SheetNumber}" FontSize="22" />
+                        <TextBlock Text="{Binding ArmorClass}" app:Motion.Flash="{Binding ArmorClass}" Style="{StaticResource SheetNumber}" FontSize="22" />
                     </StackPanel>
                 </Grid>
                 <Border Grid.Column="1" Style="{StaticResource SheetBox}" Margin="6,0" Padding="8,5">
                     <StackPanel>
                         <TextBlock Text="PUNTOS DE VIDA" Style="{StaticResource SheetMutedLabel}" FontSize="9" />
-                        <TextBlock Style="{StaticResource SheetNumber}" HorizontalAlignment="Left" FontSize="20" Text="{Binding HitPointsText}" />
-                        <ProgressBar Style="{StaticResource SheetBar}" Maximum="{Binding MaxHitPoints, Mode=OneWay}" Value="{Binding HitPoints, Mode=OneWay}" Margin="0,3,0,0" />
+                        <TextBlock Style="{StaticResource SheetNumber}" HorizontalAlignment="Left" FontSize="20" Padding="4,0" Text="{Binding HitPointsText}" app:Motion.Flash="{Binding HitPointsText}" />
+                        <ProgressBar Style="{StaticResource HitPointsBar}" Maximum="{Binding MaxHitPoints, Mode=OneWay}" Value="{Binding HitPoints, Mode=OneWay}" Margin="0,3,0,0" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource SheetBox}" Padding="4,5">
@@ -56,6 +59,16 @@
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <!-- Spell slots: a circle per slot, hollow once spent -->
+            <ItemsControl ItemsSource="{Binding SpellSlots}" ItemTemplate="{StaticResource SpellSlotRowTemplate}" Margin="0,8,0,0" Focusable="False"
+                          Visibility="{Binding HasSpellSlots, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
 
             <!-- Abilities: click to roll a check -->
             <ItemsControl ItemsSource="{Binding Abilities}" Margin="-3,10,-3,0">

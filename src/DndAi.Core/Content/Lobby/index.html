@@ -99,6 +99,15 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .bar { height: 10px; background: rgba(0,0,0,.12); border-radius: 5px; overflow: hidden; margin-top: 4px; }
 .bar > div { height: 100%; background: var(--good); }
 .bar.low > div { background: var(--bad); }
+.bar.hurt > div { background: #b07d22; }
+.deaths { margin-top: 4px; }
+.deaths .heart, .deaths .skull { font-size: 1.15em; opacity: .28; margin-right: 2px; }
+.deaths .heart.on { color: var(--bad); opacity: 1; }
+.deaths .skull.on { opacity: 1; }
+.v.seal { display: inline-block; width: 1.6em; height: 1.6em; line-height: 1.6em; border-radius: 50%; color: #f2d78a; background: radial-gradient(circle at 38% 32%, #a63a2a, #8e2a1b 55%, #6c1c11); }
+.slots { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; }
+.slots .pip { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #a88224; background: #2b4c8c; margin-left: 3px; vertical-align: middle; }
+.slots .pip.spent { background: transparent; border-color: var(--line); }
 .abil { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .roll { display: block; width: 100%; border: 1.5px solid #8a7656; background: rgba(255,255,255,.25); color: var(--ink); text-align: center; padding: 6px 4px; border-radius: 6px; }
 .roll:hover { border-color: var(--blue); background: rgba(255,255,255,.5); }
@@ -113,6 +122,15 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .atk { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px dotted #b3a07f; }
 .atk button { padding: 4px 8px; border-color: #8a7656; background: rgba(255,255,255,.3); color: var(--blue); }
 .hand { font-family: var(--serif); color: var(--blue); white-space: pre-wrap; margin: 4px 0 12px; }
+/* The DM's letters: aged paper folded in three, brown ink, a drop of red wax at the foot */
+.letter { position: relative; margin: 16px 0 26px; padding: 20px 22px 30px; border: 1px solid #b9a98c; border-radius: 2px; color: #3a2412;
+  background: radial-gradient(ellipse at 45% 40%, rgba(112,74,28,0) 55%, rgba(112,74,28,.13) 82%, rgba(96,58,20,.33) 100%),
+    linear-gradient(to bottom, transparent 33%, rgba(185,169,140,.35) 33.2%, transparent 33.6%, transparent 66.4%, rgba(185,169,140,.35) 66.6%, transparent 67%), #f8f0dc;
+  box-shadow: 0 2px 9px rgba(0,0,0,.28); }
+.letter h4 { margin: 0 0 10px; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 21px; }
+.letter div { font-family: var(--serif); font-size: 16px; line-height: 1.6; white-space: pre-wrap; }
+.letter::after { content: ""; position: absolute; right: 22px; bottom: -14px; width: 44px; height: 44px; border-radius: 48% 52% 50% 47%;
+  background: radial-gradient(circle at 38% 32%, #a63a2a, #8e2a1b 55%, #6c1c11); box-shadow: 0 1px 4px rgba(0,0,0,.45); }
 .coins { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
 .coins span { font-family: var(--serif); color: var(--blue); }
 h3.lab { margin: 14px 0 4px; }
@@ -658,10 +676,19 @@ h3.lab { margin: 14px 0 4px; }
     var hp = el("div", "hp");
     hp.appendChild(el("span", "lab", "Puntos de golpe "));
     hp.appendChild(el("strong", null, s.hitPoints + " / " + s.maxHitPoints + (s.temporaryHitPoints ? " (+" + s.temporaryHitPoints + " temp.)" : "")));
-    var bar = el("div", "bar" + (s.hitPoints * 4 <= s.maxHitPoints ? " low" : ""));
+    var bar = el("div", "bar" + (s.hitPoints * 4 <= s.maxHitPoints ? " low" : s.hitPoints * 2 <= s.maxHitPoints ? " hurt" : ""));
     var fill = el("div"); fill.style.width = Math.round(100 * s.hitPoints / Math.max(1, s.maxHitPoints)) + "%";
     bar.appendChild(fill); hp.appendChild(bar);
-    if (s.hitPoints === 0) hp.appendChild(el("div", "lab", "Salvaciones de muerte: " + s.deathSaveSuccesses + " éxitos, " + s.deathSaveFailures + " fallos"));
+    if (s.hitPoints === 0) {
+      // Death saving throws: a heart per success, a skull per failure.
+      var deaths = el("div", "deaths");
+      deaths.title = "Salvaciones de muerte: " + s.deathSaveSuccesses + " éxitos, " + s.deathSaveFailures + " fallos";
+      deaths.appendChild(el("span", "lab", "Salvaciones de muerte "));
+      for (var ds = 0; ds < 3; ds++) deaths.appendChild(el("span", ds < s.deathSaveSuccesses ? "heart on" : "heart", "♥"));
+      deaths.appendChild(document.createTextNode(" "));
+      for (var df = 0; df < 3; df++) deaths.appendChild(el("span", df < s.deathSaveFailures ? "skull on" : "skull", "☠"));
+      hp.appendChild(deaths);
+    }
     p.appendChild(hp);
 
     var boxes = el("div", "boxes");
@@ -673,7 +700,7 @@ h3.lab { margin: 14px 0 4px; }
     two.appendChild(rollButton(s.initiative, "roll", s.initiative.modifier));
     var hd = rollButton(s.hitDie, "roll", s.hitDice);
     two.appendChild(hd);
-    if (s.inspiration) { var insp = el("div", "box"); insp.appendChild(el("div", "v", "★")); insp.appendChild(el("div", "lab", "Inspiración")); two.appendChild(insp); }
+    if (s.inspiration) { var insp = el("div", "box"); insp.appendChild(el("div", "v seal", "✦")); insp.appendChild(el("div", "lab", "Inspiración")); two.appendChild(insp); }
     p.appendChild(two);
 
     p.appendChild(el("h3", "lab", "Atributos"));
@@ -724,6 +751,18 @@ h3.lab { margin: 14px 0 4px; }
     }
     text("Equipo", s.equipment);
     if (s.magicItems) text("Objetos mágicos", s.magicItems.join("\n\n"));
+    if (s.spellSlots) {
+      // The spell slots: a full circle per slot left, a hollow one per slot spent.
+      p.appendChild(el("h3", "lab", "Espacios de conjuro"));
+      var slots = el("div", "slots");
+      s.spellSlots.forEach(function (row) {
+        var line = el("span", "lab", row.label);
+        line.title = "Te quedan " + (row.total - row.used) + " de " + row.total;
+        for (var i = 0; i < row.total; i++) line.appendChild(el("span", i >= row.total - row.used ? "pip spent" : "pip"));
+        slots.appendChild(line);
+      });
+      p.appendChild(slots);
+    }
     if (s.spells) text("Conjuros", s.spells.join("\n"));
     p.appendChild(el("h3", "lab", "Monedas"));
     var coins = el("div", "coins");
@@ -743,8 +782,14 @@ h3.lab { margin: 14px 0 4px; }
     text("Ideales", s.ideals);
     text("Vínculos", s.bonds);
     text("Defectos", s.flaws);
-    // What the DM gave this character to read (letters, inscriptions).
-    (s.handouts || []).forEach(function (h) { text("📜 " + h.title, h.text); });
+    // What the DM gave this character to read (letters, inscriptions), as letters.
+    if ((s.handouts || []).length) p.appendChild(el("h3", "lab", "Cartas y escritos del DM"));
+    (s.handouts || []).forEach(function (h) {
+      var letter = el("div", "letter");
+      letter.appendChild(el("h4", null, h.title));
+      letter.appendChild(el("div", null, h.text));
+      p.appendChild(letter);
+    });
   }
 
   // Handwritten notes on the back of the sheet, several with a title each, kept in this browser only (never sent to the host

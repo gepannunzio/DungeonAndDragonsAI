@@ -322,6 +322,9 @@ public sealed class LiveNarrationTests : IDisposable
         Assert.False(chat.HasLiveText);
         Assert.Null(chat.Status);
         Assert.Equal("La puerta se abre. Detrás, una escalera.", chat.Entries[^1].Text);
+        // The reply was on screen already: its entry takes the live text's place without fading in, unlike the player's line.
+        Assert.False(chat.Entries[^1].Appear);
+        Assert.True(chat.Entries[^2].Appear);
     }
 
     [Fact]
@@ -357,6 +360,7 @@ public sealed class LiveNarrationTests : IDisposable
 
         Assert.Equal(0, dm.LiveTurns);
         Assert.Equal("La puerta se abre.", chat.Entries[^1].Text);
+        Assert.True(chat.Entries[^1].Appear);
     }
 
     [Fact]

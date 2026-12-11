@@ -1,6 +1,7 @@
 <UserControl x:Class="DndAi.App.Views.CreatureSheetView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:DndAi.App"
              x:Name="Sheet">
     <!-- A creature's stat block for the DM, in Spanish: every number a click to roll with the DM's dice. «Personalizar» turns the same
          sheet into boxes (name, numbers, attacks, traits, notes) and keeps the DM's own version in the campaign.
@@ -41,9 +42,11 @@
         <!-- Name and type, with «Personalizar» or «Guardar» -->
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0">
-                <Button Content="✏ Personalizar" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12"
+                <Button Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12"
                         Command="{Binding StartEditingCommand}" ToolTip="Cambiá lo que quieras sobre esta misma ficha: queda guardada en la campaña"
-                        Visibility="{Binding CanStartEditing, Converter={StaticResource BoolToVisibility}}" />
+                        Visibility="{Binding CanStartEditing, Converter={StaticResource BoolToVisibility}}">
+                    <app:IconLabel Icon="{StaticResource IconEdit}" Content="Personalizar" />
+                </Button>
                 <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
                     <Button Content="Guardar" Style="{StaticResource PrimaryButton}" Padding="12,4" FontSize="12" Command="{Binding SaveEditingCommand}"
                             ToolTip="Con el mismo nombre cambiás la del bestiario para esta campaña; con otro, queda como una criatura nueva" />
@@ -67,9 +70,11 @@
 
         <!-- Claude translating the traits, once per creature -->
         <DockPanel Margin="0,6,0,0">
-            <Button DockPanel.Dock="Right" Content="🌐 Traducir con Claude" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="12" Margin="6,0,0,0"
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="8,2" FontSize="12" Margin="6,0,0,0"
                     Command="{Binding TranslateCommand}" Visibility="{Binding CanTranslate, Converter={StaticResource BoolToVisibility}}"
-                    ToolTip="Los rasgos y acciones en castellano: Claude los traduce una vez y quedan guardados en esta PC" />
+                    ToolTip="Los rasgos y acciones en castellano: Claude los traduce una vez y quedan guardados en esta PC">
+                <app:IconLabel Icon="{StaticResource IconOnline}" Content="Traducir con Claude" />
+            </Button>
             <TextBlock Text="{Binding TranslationStatus}" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
                        Visibility="{Binding HasTranslationStatus, Converter={StaticResource BoolToVisibility}}" />
         </DockPanel>

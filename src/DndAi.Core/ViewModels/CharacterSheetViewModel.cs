@@ -30,6 +30,36 @@ public sealed record SheetAttack(string Name, string Notes, SheetRoll Hit, Sheet
 
 public sealed record SheetValue(string Label, string Value);
 
+/// <summary>How hurt a character is, which colors the hit points bar.</summary>
+public enum HitPointsState
+{
+    Healthy,
+
+    /// <summary>At half their hit points or less.</summary>
+    Wounded,
+
+    /// <summary>At a quarter or less.</summary>
+    Critical,
+
+    /// <summary>At 0: making death saving throws.</summary>
+    Down,
+}
+
+/// <summary>A spell level's slots on the sheet: "1.º" and a circle per slot, full while it can be spent.</summary>
+public sealed record SheetSlotRow(string Label, IReadOnlyList<SheetSlotPip> Pips, string Detail, int Total, int Used)
+{
+    public static SheetSlotRow From(SpellSlotLevel s) => new(
+        (s.Pact ? "Pacto " : "") + SpellSlots.LevelName(s.Level),
+        Enumerable.Range(0, s.Total).Select(i => new SheetSlotPip(i >= s.Left)).ToList(),
+        s.Pact
+            ? $"Espacios de pacto de {SpellSlots.LevelName(s.Level)} nivel: te quedan {s.Left} de {s.Total} (vuelven con un descanso corto)"
+            : $"Espacios de {SpellSlots.LevelName(s.Level)} nivel: te quedan {s.Left} de {s.Total} (vuelven con un descanso largo)",
+        s.Total, s.Used);
+}
+
+/// <summary>One spell slot: full while it is there to spend.</summary>
+public sealed record SheetSlotPip(bool Spent);
+
 /// <summary>A magic item as the sheet shows it: name, "Objeto maravilloso · Raro · sintonizado", and what it does.</summary>
 public sealed record SheetMagicItem(string Name, string Detail, string Description)
 {
@@ -242,6 +272,12 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public bool IsDown => HitPoints == 0;
 
+    public HitPointsState HitPointsState => MaxHitPoints <= 0 ? HitPointsState.Healthy
+        : HitPoints <= 0 ? HitPointsState.Down
+        : HitPoints * 4 <= MaxHitPoints ? HitPointsState.Critical
+        : HitPoints * 2 <= MaxHitPoints ? HitPointsState.Wounded
+        : HitPointsState.Healthy;
+
     public string HitDiceText => $"{Character.Level - Character.HitDiceUsed} de {Character.Level}d{HitDie.Expression.Sides}";
 
     public bool Inspiration => Character.Inspiration;
@@ -257,6 +293,11 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public bool HasSpells => Character.Spells.Count > 0;
 
+    /// <summary>The spell slots by level, with the ones the DM marked as spent.</summary>
+    public IReadOnlyList<SheetSlotRow> SpellSlots => Characters.SpellSlots.Of(Character).Select(SheetSlotRow.From).ToList();
+
+    public bool HasSpellSlots => Characters.SpellSlots.Of(Character).Count > 0;
+
     public IReadOnlyList<SheetMagicItem> MagicItems => Character.MagicItems
         .Select(i => new SheetMagicItem(i.Name, i.Detail(), i.Description.Trim())).ToList();
 
@@ -267,14 +308,15 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
         ? $"Sintonizados: {Character.MagicItems.Count(i => i.Attuned)} de {MagicItem.MaxAttuned}"
         : null;
 
-    public IReadOnlyList<SheetValue> Coins =>
-    [
+    /// <summary>The coins, copper first. A list, so the sheet binds each box by its place (<c>Coins[3].Value</c>).</summary>
+    public IReadOnlyList<SheetValue> Coins => new List<SheetValue>
+    {
         new("PC", Character.Coins.Copper.ToString()),
         new("PP", Character.Coins.Silver.ToString()),
         new("PE", Character.Coins.Electrum.ToString()),
         new("PO", Character.Coins.Gold.ToString()),
         new("PPT", Character.Coins.Platinum.ToString()),
-    ];
+    };
 
     public IReadOnlyList<string> Features => Character.Features
         .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

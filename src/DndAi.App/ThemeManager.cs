@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using DndAi.Core.Look;
 using DndAi.Core.Settings;
 
 namespace DndAi.App;
@@ -32,6 +34,56 @@ public static class ThemeManager
         resources["ChatFontSize"] = size;
         resources["ChatPlayerFontSize"] = Math.Round(size * 16 / 18);
         resources["ChatNoteFontSize"] = Math.Round(size * 14 / 18);
+
+        ApplyTextures(resources, palette);
+        // The visual effects: the candlelight at the window's edges (and the screens' banners, which read the settings).
+        resources["EffectsVisibility"] = appearance.Effects ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The paper surfaces of the palette that get the parchment's grain, each with its own pattern.</summary>
+    private static readonly string[] Textured =
+        ["SidebarBackground", "PanelBackground", "RaisedBackground", "PlayerBubble", "PaperBrush", "PaperAltBrush"];
+
+    private static bool _textured;
+
+    /// <summary>
+    /// Puts the parchment's grain (drawn by Core's <see cref="Parchment"/>, once) on the palette's paper colors: brushes set on
+    /// the application win over the palette's, so every view that reads those keys gets the textured one.
+    /// </summary>
+    private static void ApplyTextures(ResourceDictionary resources, ResourceDictionary palette)
+    {
+        if (_textured)
+            return;
+        _textured = true;
+        var colors = Textured.Select(key => (key, color: palette[key] is SolidColorBrush brush ? brush.Color : (Color?)null))
+            .Where(t => t.color is not null).ToList();
+        // The pixels are made in parallel; the brushes on this thread.
+        var tiles = new byte[colors.Count][];
+        Parallel.For(0, colors.Count, i =>
+        {
+            var c = colors[i].color!.Value;
+            tiles[i] = Parchment.Tile(c.R, c.G, c.B, seed: 7 + i);
+        });
+        for (var i = 0; i < colors.Count; i++)
+            resources[colors[i].key] = TileBrush(tiles[i]);
+        resources["ParchmentGrain"] = TileBrush(Parchment.Grain());
+    }
+
+    private static ImageBrush TileBrush(byte[] pixels)
+    {
+        var bitmap = BitmapSource.Create(Parchment.Size, Parchment.Size, 96, 96, PixelFormats.Bgra32, null, pixels, Parchment.Size * 4);
+        bitmap.Freeze();
+        var brush = new ImageBrush(bitmap)
+        {
+            TileMode = TileMode.Tile,
+            Stretch = Stretch.None,
+            AlignmentX = AlignmentX.Left,
+            AlignmentY = AlignmentY.Top,
+            Viewport = new Rect(0, 0, Parchment.Size, Parchment.Size),
+            ViewportUnits = BrushMappingMode.Absolute,
+        };
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>The font a <see cref="UiFont"/> names, or null for the theme's own.</summary>

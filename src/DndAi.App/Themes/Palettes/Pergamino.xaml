@@ -27,6 +27,13 @@
     <SolidColorBrush x:Key="TokenTextBrush" Color="#FBF3DF" />
     <SolidColorBrush x:Key="TokenStrokeBrush" Color="#2A1C0E" />
     <SolidColorBrush x:Key="HitPointsBrush" Color="#3E6B5C" />
+    <!-- The hit points bar as the character is hurt: at half or less, and at a quarter or less -->
+    <SolidColorBrush x:Key="HitPointsWoundedBrush" Color="#A8741E" />
+    <SolidColorBrush x:Key="HitPointsCriticalBrush" Color="#A3301C" />
+    <!-- Spell slots still there to spend: lapis, as in the illuminated books -->
+    <SolidColorBrush x:Key="SpellSlotBrush" Color="#2B4C8C" />
+    <!-- A value the DM just changed on a sheet, for a few seconds (Motion.Flash) -->
+    <Color x:Key="ChangeGlowColor">#99E8B84A</Color>
     <RadialGradientBrush x:Key="DeskBrush" Center="0.4,0.25" GradientOrigin="0.4,0.25" RadiusX="1" RadiusY="1"><GradientStop Color="#D9C192" Offset="0" /><GradientStop Color="#C2A672" Offset="1" /></RadialGradientBrush>
     <SolidColorBrush x:Key="PaperBrush" Color="#F8F0DC" />
     <SolidColorBrush x:Key="PaperAltBrush" Color="#EFE3C6" />
@@ -36,6 +43,8 @@
     <SolidColorBrush x:Key="InkMutedBrush" Color="#6E6050" />
     <SolidColorBrush x:Key="PenBrush" Color="#24345C" />
     <SolidColorBrush x:Key="MarkBrush" Color="#8E2A1B" />
+    <!-- Letters on the red mark (chosen tabs, ribbons, red buttons): the paper's color, flat (PaperBrush is textured) -->
+    <SolidColorBrush x:Key="MarkTextBrush" Color="#F8F0DC" />
     <SolidColorBrush x:Key="HoverBrush" Color="#17000000" />
     <SolidColorBrush x:Key="HighlightBrush" Color="#66FFD65C" />
     <!-- The paragraph the DM's voice is reading: a faint gold wash -->
@@ -49,10 +58,72 @@
     <FontFamily x:Key="UiFont">pack://application:,,,/Fonts/#Alegreya Sans</FontFamily>
     <FontFamily x:Key="LabelFont">pack://application:,,,/Fonts/#Cinzel</FontFamily>
     <FontFamily x:Key="HandFont">pack://application:,,,/Fonts/#Kalam</FontFamily>
+    <!-- Illuminated initials (the first letter of the DM's replies) and the biggest titles -->
+    <FontFamily x:Key="InitialFont">pack://application:,,,/Fonts/#Cinzel Decorative</FontFamily>
     <FontFamily x:Key="NumberFont">pack://application:,,,/Fonts/#EB Garamond</FontFamily>
     <FontWeight x:Key="DisplayWeight">Bold</FontWeight>
     <FontWeight x:Key="LabelWeight">SemiBold</FontWeight>
-    <CornerRadius x:Key="CardRadius">2</CornerRadius>
-    <CornerRadius x:Key="ControlRadius">2</CornerRadius>
-    <DropShadowEffect x:Key="AccentGlow" ShadowDepth="0" BlurRadius="0" Opacity="0" />
+    <CornerRadius x:Key="CardRadius">5</CornerRadius>
+    <CornerRadius x:Key="ControlRadius">3</CornerRadius>
+    <!-- Gold light around the main buttons under the mouse -->
+    <DropShadowEffect x:Key="AccentGlow" ShadowDepth="0" BlurRadius="14" Color="#E8B84A" Opacity="0.8" />
+
+    <!-- Gold leaf: the frames of seals, initials and ornaments -->
+    <SolidColorBrush x:Key="GoldBrush" Color="#A88224" />
+    <SolidColorBrush x:Key="GoldLightBrush" Color="#D9B65A" />
+    <!-- Red wax: the main buttons and the seals on letters -->
+    <RadialGradientBrush x:Key="SealBrush" Center="0.4,0.35" GradientOrigin="0.35,0.3" RadiusX="0.8" RadiusY="0.95">
+        <GradientStop Color="#A63A2A" Offset="0" />
+        <GradientStop Color="#8E2A1B" Offset="0.55" />
+        <GradientStop Color="#6C1C11" Offset="1" />
+    </RadialGradientBrush>
+    <!-- The parchment's grain over the window's gradient; the app makes it at startup (ThemeManager, Core's Look/Parchment) -->
+    <SolidColorBrush x:Key="ParchmentGrain" Color="Transparent" />
+    <!-- Candlelight: the window's corners a little darker (off with the visual effects) -->
+    <RadialGradientBrush x:Key="VignetteBrush" Center="0.5,0.45" GradientOrigin="0.5,0.45" RadiusX="0.75" RadiusY="0.8">
+        <GradientStop Color="#002A1405" Offset="0.62" />
+        <GradientStop Color="#1C2A1405" Offset="0.85" />
+        <GradientStop Color="#382A1405" Offset="1" />
+    </RadialGradientBrush>
+    <!-- A thin scroll bar's thumb -->
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#8C7148" />
+    <!-- The DM's letters: an old printer's type, brown ink, and the paper darker at its edges -->
+    <FontFamily x:Key="LetterFont">pack://application:,,,/Fonts/#IM FELL English</FontFamily>
+    <SolidColorBrush x:Key="LetterInkBrush" Color="#3A2412" />
+    <RadialGradientBrush x:Key="LetterAgeBrush" Center="0.5,0.5" GradientOrigin="0.45,0.4" RadiusX="0.72" RadiusY="0.72">
+        <GradientStop Color="#00704A1C" Offset="0.55" />
+        <GradientStop Color="#22704A1C" Offset="0.82" />
+        <GradientStop Color="#55603A14" Offset="1" />
+    </RadialGradientBrush>
+    <!-- The room dims behind a letter that is open -->
+    <SolidColorBrush x:Key="LetterShadeBrush" Color="#A6201008" />
+    <!-- Dramatic moments: the room goes grey when a character falls, red creeps in from the edges while they are at 0 hit points,
+         and gold light comes from the middle for a level up or a victory -->
+    <SolidColorBrush x:Key="FallWashBrush" Color="#8C2B2624" />
+    <RadialGradientBrush x:Key="DyingBrush" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.75" RadiusY="0.75">
+        <GradientStop Color="#00600808" Offset="0.5" />
+        <GradientStop Color="#40600808" Offset="0.78" />
+        <GradientStop Color="#A0600808" Offset="1" />
+    </RadialGradientBrush>
+    <RadialGradientBrush x:Key="GloryBrush" Center="0.5,0.45" GradientOrigin="0.5,0.45" RadiusX="0.6" RadiusY="0.6">
+        <GradientStop Color="#70F2D27A" Offset="0" />
+        <GradientStop Color="#30E8B84A" Offset="0.5" />
+        <GradientStop Color="#00E8B84A" Offset="1" />
+    </RadialGradientBrush>
+    <SolidColorBrush x:Key="FallTextBrush" Color="#F3E6D0" />
+    <!-- A chapter's cover when a campaign opens again: dark leather (under the newest scene), shaded toward the foot, with light letters -->
+    <RadialGradientBrush x:Key="CoverBrush" Center="0.5,0.4" GradientOrigin="0.5,0.4" RadiusX="0.8" RadiusY="0.8">
+        <GradientStop Color="#FF4A3020" Offset="0" />
+        <GradientStop Color="#FF2A1A10" Offset="0.7" />
+        <GradientStop Color="#FF180E08" Offset="1" />
+    </RadialGradientBrush>
+    <LinearGradientBrush x:Key="CoverShadeBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#40140C06" Offset="0" />
+        <GradientStop Color="#60140C06" Offset="0.45" />
+        <GradientStop Color="#E0140C06" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="CoverTextBrush" Color="#F3E6C8" />
+    <SolidColorBrush x:Key="CoverGoldBrush" Color="#E0B850" />
+    <!-- The soft shadow under a campaign's card on the home page -->
+    <DropShadowEffect x:Key="CardShadow" ShadowDepth="3" Direction="270" BlurRadius="12" Color="#3A2410" Opacity="0.28" />
 </ResourceDictionary>

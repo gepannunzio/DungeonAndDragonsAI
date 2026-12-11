@@ -1,0 +1,58 @@
+<UserControl x:Class="DndAi.App.Views.LetterOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:DndAi.App"
+             xmlns:views="clr-namespace:DndAi.App.Views"
+             Visibility="{Binding HasLetter, Converter={StaticResource BoolToVisibility}}">
+    <!-- A letter the DM just gave the player's character. DataContext is a LetterTrayViewModel. -->
+    <Grid>
+        <!-- Sealed: a folded letter at the foot of the chat, waiting to be read -->
+        <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,130" Padding="18,14,16,14" MaxWidth="640"
+                Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="1"
+                CornerRadius="{DynamicResource CardRadius}" Effect="{DynamicResource CardShadow}" app:Motion.Unfold="True"
+                Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+            <DockPanel>
+                <Grid DockPanel.Dock="Left" Width="62" Height="46" Margin="0,0,16,0" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource PaperBrush}" BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="1"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform>
+                            <RotateTransform Angle="-4" />
+                        </Border.RenderTransform>
+                        <Path Data="M0,0 L31,21 L62,0" Stroke="{DynamicResource SoftRuleBrush}" StrokeThickness="1" Stretch="Fill" />
+                    </Border>
+                    <Path Data="{StaticResource WaxBlobGeometry}" Fill="{DynamicResource SealBrush}" Stretch="Uniform" Width="22" Height="22" Margin="0,8,0,0" />
+                </Grid>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                    <Button Style="{StaticResource PrimaryButton}" Content="Romper el sello" Command="{Binding ReadCommand}" Padding="14,6" />
+                    <Button Content="Después" Command="{Binding PutAwayCommand}" Margin="8,0,0,0" Padding="10,6"
+                            ToolTip="La guardás sin leer: queda en la Historia de la hoja" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Addressee, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" />
+                    <TextBlock Text="{Binding Letter.Title}" FontFamily="{DynamicResource LetterFont}" FontStyle="Italic" FontSize="20"
+                               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12"
+                               Visibility="{Binding HasMoreWaiting, Converter={StaticResource BoolToVisibility}}">
+                        <Run Text="y " /><Run Text="{Binding MoreWaiting, Mode=OneWay}" /><Run Text=" más esperando" />
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Open: the room dims and the letter unfolds -->
+        <Grid Background="{DynamicResource LetterShadeBrush}" Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel MaxWidth="700" Margin="40,36" VerticalAlignment="Center" app:Motion.Unfold="True">
+                    <TextBlock Text="{Binding Addressee, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
+                               Foreground="{DynamicResource AccentTextBrush}" Margin="4,0,0,8" />
+                    <views:LetterView DataContext="{Binding Letter}" />
+                    <DockPanel Margin="0,26,0,0">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Guardar" Command="{Binding PutAwayCommand}" Padding="18,6"
+                                ToolTip="Queda en la Historia de la hoja, para leerla cuando quieras" />
+                        <TextBlock Text="La carta queda en la Historia de la hoja." Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

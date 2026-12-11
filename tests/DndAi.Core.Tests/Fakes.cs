@@ -87,7 +87,7 @@ internal sealed class InMemoryCampaignStore : ICampaignStore
         foreach (var id in Saved.Keys)
         {
             var c = (await LoadAsync(id))!;
-            list.Add(new CampaignSummary(c.Id, c.Settings.Name, c.UpdatedAt, c.Transcript.Count));
+            list.Add(CampaignSummary.Of(c));
         }
         return list;
     }

@@ -21,6 +21,12 @@ public sealed partial record SheetChange(string Name)
 
     public bool? Inspiration { get; init; }
 
+    /// <summary>
+    /// Spell slots spent since the last rest, for the spell levels it names (the others keep theirs); 0 for every level is a
+    /// long rest. <see cref="SpellSlots.PactKey"/> names a warlock's pact slots.
+    /// </summary>
+    public IReadOnlyDictionary<int, int>? SpellSlotsUsed { get; init; }
+
     public int? Experience { get; init; }
 
     public int? Copper { get; init; }
@@ -146,6 +152,7 @@ public sealed partial record SheetChange(string Name)
         {
             MagicItems = magic,
             AttackEdits = attacks,
+            SpellSlotsUsed = SpellSlotsUsed is { Count: > 0 } slots ? SpellSlots.WithUsed(character, slots) : character.SpellSlotsUsed,
             CurrentHitPoints = hp == character.MaxHitPoints ? null : hp,
             TemporaryHitPoints = Math.Max(0, TemporaryHitPoints ?? character.TemporaryHitPoints),
             HitDiceUsed = Math.Clamp(HitDiceUsed ?? character.HitDiceUsed, 0, character.Level),
@@ -348,6 +355,7 @@ public sealed partial record SheetChange(string Name)
         Compare("dados de golpe usados", before.HitDiceUsed, after.HitDiceUsed);
         Compare("éxitos de muerte", before.DeathSaveSuccesses, after.DeathSaveSuccesses);
         Compare("fallos de muerte", before.DeathSaveFailures, after.DeathSaveFailures);
+        parts.AddRange(SpellSlots.Describe(before, after));
         if (before.Inspiration != after.Inspiration)
             parts.Add(after.Inspiration ? "gana inspiración" : "usa la inspiración");
         Compare("PX", before.Experience, after.Experience);
@@ -459,6 +467,7 @@ public static partial class SheetBlock
             DeathSaveSuccesses = Int(deaths, "successes"),
             DeathSaveFailures = Int(deaths, "failures"),
             Inspiration = item.TryGetProperty("inspiration", out var i) && i.ValueKind is JsonValueKind.True or JsonValueKind.False ? i.GetBoolean() : null,
+            SpellSlotsUsed = SlotsIn(item, "spell_slots_used"),
             Experience = Int(item, "xp"),
             Copper = Int(coins, "cp"),
             Silver = Int(coins, "sp"),
@@ -509,6 +518,37 @@ public static partial class SheetBlock
         return items;
     }
 
+    /// <summary>
+    /// Spent spell slots by level: <c>{"1": 2, "2": 0}</c> (also "1st", or "pact" for a warlock), or a list from 1st level
+    /// (<c>[2, 0]</c>). Null when the block has none, so the sheet keeps its slots.
+    /// </summary>
+    private static IReadOnlyDictionary<int, int>? SlotsIn(JsonElement item, string name)
+    {
+        if (!item.TryGetProperty(name, out var value))
+            return null;
+        var used = new Dictionary<int, int>();
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            var level = 0;
+            foreach (var entry in value.EnumerateArray().Take(SpellSlots.MaxLevel))
+            {
+                level++;
+                if (entry.ValueKind == JsonValueKind.Number && entry.TryGetInt32(out var n))
+                    used[level] = n;
+            }
+        }
+        else if (value.ValueKind == JsonValueKind.Object)
+            foreach (var entry in value.EnumerateObject())
+            {
+                var key = entry.Name.Trim().ToLowerInvariant();
+                var level = key.StartsWith("pact", StringComparison.Ordinal) ? SpellSlots.PactKey
+                    : int.TryParse(new string(key.TakeWhile(char.IsDigit).ToArray()), out var l) && l is >= 1 and <= SpellSlots.MaxLevel ? l : -1;
+                if (level >= 0 && entry.Value.ValueKind == JsonValueKind.Number && entry.Value.TryGetInt32(out var n))
+                    used[level] = n;
+            }
+        return used.Count > 0 ? used : null;
+    }
+
     private static IReadOnlyList<WeaponBonus> BonusesIn(JsonElement item, string name) =>
         item.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
             ? list.EnumerateArray()
@@ -539,6 +579,7 @@ public static partial class SheetBlock
                 + $"coins {coins.Copper} cp {coins.Silver} sp {coins.Electrum} ep {coins.Gold} gp {coins.Platinum} pp. "
                 + $"Equipment: {(string.IsNullOrWhiteSpace(c.Equipment) ? "none" : c.Equipment.Replace("\n", ", ").Trim())}"
                 + (c.Spells.Count > 0 ? $" | spells: {SrdSpells.DmText(c.Spells)}" : "")
+                + (SpellSlots.DmText(c) is { } slots ? $" | spell slots: {slots}" : "")
                 + (c.MagicItems.Count > 0 ? $" | magic items: {string.Join("; ", c.MagicItems.Select(i => i.DmText()))}" : "")
                 + (c.AttackEdits.Count > 0 ? $" | attacks: {Weapons.DmText(c)}" : "")
                 + (hasPortrait is not null && !hasPortrait(c) ? " | portrait: none" : "");

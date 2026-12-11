@@ -123,7 +123,8 @@ public sealed partial class RemoteTableViewModel
             _lines.Clear();
             speak = false;
         }
-        var added = entries.Skip(_lines.Count).Select(e => (e, ToEntry(e))).ToList();
+        // Lines that arrive while playing fade in; the first view and a fresh start just show.
+        var added = entries.Skip(_lines.Count).Select(e => (e, ToEntry(e) with { Appear = speak })).ToList();
         _lines.AddRange(added);
         // The characters who speak, in the order they first do, so each keeps a voice of their own.
         foreach (var (_, entry) in added.Where(a => a.Item2.Author == ChatAuthor.DungeonMaster))
@@ -208,10 +209,10 @@ public sealed partial class RemoteTableViewModel
     }
 
     /// <summary>The handouts on this player's sheet, with their pictures once they are on this PC.</summary>
-    private void SetHandouts(IReadOnlyList<Handout>? handouts)
+    private IReadOnlyList<Handout> SetHandouts(IReadOnlyList<Handout>? handouts)
     {
         _handouts = handouts;
-        Sheet?.SetHandouts(handouts?.Select(h =>
+        var shown = (handouts ?? []).Select(h =>
         {
             if (h.Image is not { } key)
                 return h;
@@ -220,8 +221,24 @@ public sealed partial class RemoteTableViewModel
                 return h with { ImagePath = path };
             _ = FetchAsync(key);
             return h;
-        }).ToList());
+        }).ToList();
+        Sheet?.SetHandouts(handouts is null ? null : shown);
+        // A letter waiting over the chat gets its picture too.
+        Letters.Refresh(shown);
+        return shown;
     }
+
+    /// <summary>Something written the DM just gave this player's character, sealed over the chat until it is read.</summary>
+    public LetterTrayViewModel Letters { get; } = new();
+
+    private GalleryViewModel? _gallery;
+
+    /// <summary>The pictures this player was shown, in order (the ones that already reached this PC), then their portrait.</summary>
+    public GalleryViewModel Gallery => _gallery ??= new GalleryViewModel(() =>
+        _lines.Select(l => l.Entry.Image).Concat(Entries.Select(e => e.Image)).Concat([Sheet?.Portrait]).OfType<ChatImageViewModel>()
+            .Where(i => i.ImagePath is not null)
+            .Select(i => new GalleryPicture(i.ImagePath!, i.Caption, i.IsPortrait))
+            .Concat((Sheet?.Handouts ?? []).Where(h => h.ImagePath is not null).Select(h => new GalleryPicture(h.ImagePath!, h.Title, false))));
 
     // --- Pictures this player brings -----------------------------------------------------------------------------------------
 

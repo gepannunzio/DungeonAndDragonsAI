@@ -247,6 +247,21 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         Transcript.ShowLatest();
     }
 
+    private GalleryViewModel? _gallery;
+
+    /// <summary>
+    /// Every picture of the table, in order: the ones posted (hidden or private ones too: this is the DM's view), the
+    /// handouts' pictures, then the party's portraits.
+    /// </summary>
+    public GalleryViewModel Gallery => _gallery ??= new GalleryViewModel(() =>
+        Campaign.Table.SelectMany(m => new[]
+            {
+                m.Image is { } image ? new GalleryPicture(System.IO.Path.Combine(_images.Folder, image), GalleryViewModel.CaptionOf(m.Text), false) : null,
+                m.Handout is { Image: { } drawn } handout ? new GalleryPicture(System.IO.Path.Combine(_images.Folder, drawn), handout.Title, false) : null,
+            }.OfType<GalleryPicture>())
+            .Concat(Party.Select(p => p.Portrait).OfType<ChatImageViewModel>().Where(i => i.ImagePath is not null)
+                .Select(i => new GalleryPicture(i.ImagePath!, i.Caption, true))));
+
     public ChatEntry ToEntry(TableMessage message) =>
         new(message.FromDm ? ChatAuthor.DungeonMaster : message.IsNote ? ChatAuthor.System : ChatAuthor.Player, message.DmDetail ?? message.Text)
         {
@@ -558,8 +573,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     }
 
     /// <summary>
-    /// What a long rest does to a sheet: hit points to the maximum and the hit dice back, all of them with the 2024 rules
-    /// (SRD 5.2) and up to half the level (at least one) with the 2014 rules (SRD 5.1).
+    /// What a long rest does to a sheet: hit points to the maximum, every spell slot and the hit dice back, all of them with
+    /// the 2024 rules (SRD 5.2) and up to half the level (at least one) with the 2014 rules (SRD 5.1).
     /// </summary>
     public static SheetChange LongRestChange(Character character, RulesEdition edition) => new(character.Name)
     {
@@ -568,6 +583,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         HitDiceUsed = edition == RulesEdition.Revised2024 ? 0 : Math.Max(0, character.HitDiceUsed - Math.Max(1, character.Level / 2)),
         DeathSaveSuccesses = 0,
         DeathSaveFailures = 0,
+        SpellSlotsUsed = SpellSlots.Rested(character),
     };
 
     /// <summary>What a saved line does to the sheets when the campaign opens again.</summary>
@@ -1071,7 +1087,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         foreach (var channel in Channels.Where(c => c.Shows(message)))
         {
             if (channel == SelectedChannel)
-                Entries.Add(ToEntry(message));
+                Entries.Add(ToEntry(message) with { Appear = true });
             else
                 channel.Unread++;
         }

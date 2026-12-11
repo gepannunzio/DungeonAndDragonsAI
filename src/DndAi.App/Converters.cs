@@ -99,7 +99,10 @@ public sealed class AnyTrueToVisibilityConverter : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>Loads a picture from a file without keeping the file open, so it can be moved or deleted later.</summary>
+/// <summary>
+/// Loads a picture from a file without keeping the file open, so it can be moved or deleted later. A parameter is the width
+/// to decode it at (a card's cover needs no full-size picture in memory).
+/// </summary>
 public sealed class ImageFileConverter : IValueConverter
 {
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -113,6 +116,8 @@ public sealed class ImageFileConverter : IValueConverter
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
             image.UriSource = new Uri(path);
+            if (parameter is string width && int.TryParse(width, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pixels) && pixels > 0)
+                image.DecodePixelWidth = pixels;
             image.EndInit();
             image.Freeze();
             return image;

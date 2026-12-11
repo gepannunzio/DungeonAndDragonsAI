@@ -157,16 +157,44 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The page shown in the main area. Null shows the welcome page.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanBeImmersive))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleImmersiveCommand))]
     private object? _currentPage;
 
     /// <summary>Leaving a campaign closes its lobby, so nobody keeps playing a game the host is no longer in.</summary>
-    /// Leaving someone else's table the same way gives the character back to its host.
+    /// Leaving someone else's table the same way gives the character back to its host. Any page change leaves the immersive mode.
     partial void OnCurrentPageChanged(object? oldValue, object? newValue)
     {
         if (ReferenceEquals(oldValue, newValue))
             return;
+        if (oldValue is IImmersivePage old)
+            old.Immersive.IsOn = false;
+        IsImmersive = false;
         _ = Leave(oldValue);
     }
+
+    /// <summary>
+    /// The immersive mode (F11): the window fills the screen, the campaign list hides and the page keeps only its story.
+    /// Only a page that tells a story has it (the chat with Claude, a table joined from afar); never remembered between sessions.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExitImmersiveCommand))]
+    private bool _isImmersive;
+
+    public bool CanBeImmersive => CurrentPage is IImmersivePage;
+
+    partial void OnIsImmersiveChanged(bool value)
+    {
+        if (CurrentPage is IImmersivePage page)
+            page.Immersive.IsOn = value;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanBeImmersive))]
+    private void ToggleImmersive() => IsImmersive = !IsImmersive && CanBeImmersive;
+
+    /// <summary>Esc: back to the window as it was. Only while immersive, so Esc keeps its other uses.</summary>
+    [RelayCommand(CanExecute = nameof(IsImmersive))]
+    private void ExitImmersive() => IsImmersive = false;
 
     private static Task Leave(object? page) => page switch
     {
@@ -254,10 +282,24 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task RefreshAsync()
     {
         var list = await _store.ListAsync();
+        var now = DateTimeOffset.Now;
         Campaigns.Clear();
         foreach (var summary in list)
-            Campaigns.Add(summary);
+            Campaigns.Add(Dressed(summary, now));
+        HasCampaigns = Campaigns.Count > 0;
     }
+
+    /// <summary>Whether there is any campaign: the home page shows their cards, else a welcome with the ways to start.</summary>
+    [ObservableProperty]
+    private bool _hasCampaigns;
+
+    /// <summary>A campaign's card: its cover and portraits from its pictures folder, its last session from the notebook.</summary>
+    private CampaignSummary Dressed(CampaignSummary summary, DateTimeOffset now) =>
+        summary.Pictured(ImageFolder(summary.Id)) with
+        {
+            LastSession = _notebooks is null ? null : CampaignSummary.SessionTitle(_notebooks.Read(summary.Id, Notebook.NotebookSection.Sessions)),
+            LastPlayed = CampaignSummary.Since(summary.UpdatedAt, now),
+        };
 
     [RelayCommand]
     private void NewCampaign()

@@ -33,28 +33,122 @@
     <Grid>
     <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="350" />
+        <!-- The party's panel; the immersive mode (F11) folds it away -->
+        <ColumnDefinition>
+            <ColumnDefinition.Style>
+                <Style TargetType="ColumnDefinition">
+                    <Setter Property="Width" Value="350" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Immersive.IsOn}" Value="True">
+                            <Setter Property="Width" Value="0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ColumnDefinition.Style>
+        </ColumnDefinition>
     </Grid.ColumnDefinitions>
-    <DockPanel Margin="36,22,36,20">
-        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,16">
+
+    <!-- Immersive mode: the last scene the DM drew, faint behind the whole page -->
+    <Border Grid.ColumnSpan="2" IsHitTestVisible="False" ClipToBounds="True" DataContext="{Binding Scene}">
+        <Border.Visibility>
+            <MultiBinding Converter="{StaticResource AllTrueToVisibility}">
+                <Binding Path="DataContext.Immersive.IsOn" ElementName="Root" />
+                <Binding Path="HasImage" />
+            </MultiBinding>
+        </Border.Visibility>
+        <Border.OpacityMask>
+            <RadialGradientBrush RadiusX="0.7" RadiusY="0.75">
+                <GradientStop Color="#FF000000" Offset="0.25" />
+                <GradientStop Color="#00000000" Offset="1" />
+            </RadialGradientBrush>
+        </Border.OpacityMask>
+        <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="UniformToFill" Opacity="0.2" />
+    </Border>
+
+    <DockPanel>
+        <DockPanel.Style>
+            <Style TargetType="DockPanel">
+                <Setter Property="Margin" Value="36,22,36,20" />
+                <Style.Triggers>
+                    <!-- Immersive: one column in the middle of the screen, like a book's page -->
+                    <DataTrigger Binding="{Binding Immersive.IsOn}" Value="True">
+                        <Setter Property="Margin" Value="36,58,36,22" />
+                        <Setter Property="MaxWidth" Value="980" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </DockPanel.Style>
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,16"
+                Visibility="{Binding Immersive.ShowsChrome, Converter={StaticResource BoolToVisibility}}">
+            <Grid>
+            <!-- The scene: the last picture the DM drew, behind the title, fading into the page (click: see it big) -->
+            <Border Margin="-36,-22,-36,-14" ClipToBounds="True" Cursor="Hand" Background="Transparent"
+                    DataContext="{Binding Scene}" MouseLeftButtonUp="OnPictureClick"
+                    Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                <Border.ToolTip>
+                    <TextBlock>
+                        <Run Text="{Binding Caption, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · clic para verla en grande" />
+                    </TextBlock>
+                </Border.ToolTip>
+                <Border.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#00000000" Offset="0.18" />
+                        <GradientStop Color="#99000000" Offset="0.55" />
+                        <GradientStop Color="#FF000000" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.OpacityMask>
+                <Border>
+                    <Border.OpacityMask>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#FF000000" Offset="0.35" />
+                            <GradientStop Color="#00000000" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.OpacityMask>
+                    <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="UniformToFill" VerticalAlignment="Center"
+                           Opacity="0.5" />
+                </Border>
+            </Border>
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="{Binding Lobby.ButtonText}" Command="{Binding Lobby.TogglePanelCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa" />
-                <Button DockPanel.Dock="Right" Content="Cuaderno" Command="{Binding OpenNotebookCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El estado, el plan, el mundo, los PNJs y las sesiones de la campaña, y las skills del DM" />
-                <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Command="{Binding Journal.OpenCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce" />
-                <Button DockPanel.Dock="Right" Content="🔍" Command="{Binding Search.OpenCommand}" Style="{StaticResource SecondaryButton}"
-                        Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Buscar en el chat (Ctrl+F)" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom"
+                        Command="{Binding DataContext.ToggleImmersiveCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        ToolTip="Pantalla completa: solo la historia (F11; Esc para volver)">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconFullScreen}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Lobby.TogglePanelCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Que otros jugadores se sumen a tu mesa">
+                    <app:IconLabel Icon="{StaticResource IconPlayers}" Content="{Binding Lobby.ButtonText}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding OpenNotebookCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El estado, el plan, el mundo, los PNJs y las sesiones de la campaña, y las skills del DM">
+                    <app:IconLabel Icon="{StaticResource IconNotebook}" Content="Cuaderno" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Journal.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce">
+                    <app:IconLabel Icon="{StaticResource IconJournal}" Content="{Binding Journal.ButtonText}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Gallery.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Galería: las escenas y los retratos de la campaña">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconGallery}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Search.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Buscar en el chat (Ctrl+F)">
+                    <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" />
+                </Button>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
                            VerticalAlignment="Bottom" Margin="16,0,0,4" />
                 <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
             </DockPanel>
+            </Grid>
         </Border>
 
         <!-- Lobby: the address and code for the other players, and who is at the table -->
-        <Border DockPanel.Dock="Top" DataContext="{Binding Lobby}" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,16"
-                Visibility="{Binding IsPanelOpen, Converter={StaticResource BoolToVisibility}}">
+        <Border DockPanel.Dock="Top" DataContext="{Binding Lobby}" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,16">
+            <Border.Visibility>
+                <MultiBinding Converter="{StaticResource AllTrueToVisibility}">
+                    <Binding Path="IsPanelOpen" />
+                    <Binding Path="DataContext.Immersive.ShowsChrome" ElementName="Root" />
+                </MultiBinding>
+            </Border.Visibility>
             <StackPanel>
                 <DockPanel Margin="0,0,0,8">
                     <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource ChipButton}" Command="{Binding ClosePanelCommand}" ToolTip="Ocultar" />
@@ -181,8 +275,10 @@
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource ChipButton}" Command="{Binding CloseRecapCommand}" ToolTip="Cerrar" />
-                    <Button DockPanel.Dock="Right" Content="🔊 Escuchar" Style="{StaticResource ChipButton}" Margin="0,0,8,4" Command="{Binding ListenRecapCommand}"
-                            ToolTip="Que la voz del DM lo lea" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Margin="0,0,8,4" Command="{Binding ListenRecapCommand}"
+                            ToolTip="Que la voz del DM lo lea">
+                        <app:IconLabel Icon="{StaticResource IconListen}" Content="Escuchar" />
+                    </Button>
                     <TextBlock Text="{Binding RecapTitle}" Style="{StaticResource DisplayText}" FontSize="18" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </DockPanel>
                 <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
@@ -195,12 +291,16 @@
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" Content="🌙 Terminar sesión" Style="{StaticResource ChipButton}" Margin="14,0,0,0" VerticalAlignment="Center"
+                <Button DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Margin="14,0,0,0" VerticalAlignment="Center"
                         Command="{Binding EndSessionCommand}"
-                        ToolTip="Manda tu mensaje (o «Terminamos la sesión por hoy.») y el DM cierra la escena y anota la sesión; la próxima vez la ves en «Previamente en…»" />
-                <CheckBox DockPanel.Dock="Right" Content="💡 Sugerencias" IsChecked="{Binding SuggestActions}" FontSize="12" VerticalAlignment="Center"
+                        ToolTip="Manda tu mensaje (o «Terminamos la sesión por hoy.») y el DM cierra la escena y anota la sesión; la próxima vez la ves en «Previamente en…»">
+                    <app:IconLabel Icon="{StaticResource IconEndSession}" Content="Terminar sesión" />
+                </Button>
+                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding SuggestActions}" FontSize="12" VerticalAlignment="Center"
                           Visibility="{Binding CanSuggest, Converter={StaticResource BoolToVisibility}}"
-                          ToolTip="El DM termina cada respuesta con algunas ideas de qué hacer; tocás una y queda escrita acá abajo para que la cambies o la mandes" />
+                          ToolTip="El DM termina cada respuesta con algunas ideas de qué hacer; tocás una y queda escrita acá abajo para que la cambies o la mandes">
+                    <app:IconLabel Icon="{StaticResource IconIdea}" Content="Sugerencias" />
+                </CheckBox>
                 <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
             </DockPanel>
             <!-- The DM's suggested actions (when the player asked for them): a click writes one in the box, nothing is sent yet -->
@@ -260,9 +360,11 @@
                 <DataTemplate>
                     <Border Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,6">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="⬆ Subir de nivel" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="10,0,0,0"
+                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="12,5" Margin="10,0,0,0"
                                     Command="{Binding DataContext.OpenLevelUpCommand, ElementName=Root}" CommandParameter="{Binding}"
-                                    ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros" />
+                                    ToolTip="Elegís paso a paso: PV, mejora o dote, subclase y conjuros">
+                                <app:IconLabel Icon="{StaticResource IconLevelUp}" Content="Subir de nivel" />
+                            </Button>
                             <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}">
                                 <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" puede subir de nivel." />
                             </TextBlock>
@@ -291,7 +393,7 @@
             <ItemsControl x:Name="Transcript" ItemsSource="{Binding Transcript.Items}" app:ChatScrolling.Focus="{Binding Search.Focused}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border x:Name="Bubble" Margin="0,0,0,18" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
+                        <Border x:Name="Bubble" app:Motion.FadeIn="{Binding Appear}" Margin="0,0,0,18" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
                                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0" CornerRadius="{DynamicResource CardRadius}">
                             <StackPanel>
                                 <TextBlock x:Name="Author" Text="{Binding AuthorLabel, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
@@ -322,9 +424,11 @@
                                                Cursor="Hand" ToolTip="Abrir en grande" MouseLeftButtonUp="OnPictureClick" />
                                     </Border>
                                     <DockPanel Margin="0,6,0,0">
-                                        <Button DockPanel.Dock="Right" Content="🖼 Dibujar" Style="{StaticResource ChipButton}" Margin="12,0,0,0"
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Margin="12,0,0,0"
                                                 Command="{Binding GenerateCommand}" ToolTip="Dibujar esta imagen con tu placa de video"
-                                                Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}" />
+                                                Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}">
+                                            <app:IconLabel Icon="{StaticResource IconDraw}" Content="Dibujar" />
+                                        </Button>
                                         <TextBlock Text="{Binding Caption}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0" Foreground="{DynamicResource AccentBrush}"
@@ -333,12 +437,21 @@
                                     <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,0" MaxWidth="780"
                                                Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                                 </StackPanel>
-                                <Button x:Name="Listen" Content="🔊 Escuchar" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                <Button x:Name="Listen" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,4,0,0"
                                         Padding="8,2" FontSize="12" BorderThickness="0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="Que el DM lo lea en voz alta"
-                                        Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                        Command="{Binding DataContext.Narrator.ReadEntryCommand, ElementName=Root}" CommandParameter="{Binding}">
+                                    <app:IconLabel Icon="{StaticResource IconListen}" Content="Escuchar" />
+                                </Button>
                             </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Author}" Value="DungeonMaster" />
+                                    <Condition Binding="{Binding HasSpeaker}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Body" Property="app:ChatMarkupView.Illuminate" Value="True" />
+                            </MultiDataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding Author}" Value="DungeonMaster" />
@@ -371,7 +484,7 @@
             <!-- The DM's reply while it is being written, up to its last finished sentence -->
             <StackPanel Margin="0,0,0,18" MaxWidth="820" HorizontalAlignment="Left"
                         Visibility="{Binding HasLiveText, Converter={StaticResource BoolToVisibility}}">
-                <RichTextBox app:ChatMarkupView.Text="{Binding LiveText, Mode=OneWay}" IsReadOnly="True" IsDocumentEnabled="False"
+                <RichTextBox app:ChatMarkupView.Text="{Binding LiveText, Mode=OneWay}" app:ChatMarkupView.Illuminate="True" IsReadOnly="True" IsDocumentEnabled="False"
                              Background="Transparent" BorderThickness="0" Padding="0" Focusable="False"
                              FontSize="{DynamicResource ChatFontSize}" FontFamily="{DynamicResource ChatFont}" Foreground="{DynamicResource TextBrush}">
                     <app:ChatMarkupView.Highlight>
@@ -402,8 +515,30 @@
     <!-- Rolls at the shared table, as they happen -->
     <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" />
 
+    <!-- Immersive mode: the campaign's name on top like a book's running head; the sheet, the dice and the way out in the corner -->
+    <Grid VerticalAlignment="Top" Margin="36,14,24,0" Visibility="{Binding Immersive.IsOn, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock Text="{Binding Title, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" FontSize="13"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="560" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Button Style="{StaticResource ChipButton}" Padding="10,5" Command="{Binding OpenSheetCommand}"
+                    Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}" ToolTip="La hoja de personaje entera, en su ventana">
+                <app:IconLabel Icon="{StaticResource IconPortrait}" Content="Hoja" />
+            </Button>
+            <Button Style="{StaticResource ChipButton}" Padding="10,5" Command="{Binding Immersive.ToggleTrayCommand}" ToolTip="La bandeja de dados">
+                <app:IconLabel Icon="{StaticResource IconDice}" Content="Dados" />
+            </Button>
+            <Button Style="{StaticResource ChipButton}" Padding="10,5" Content="✕ Salir (Esc)" ToolTip="Volver a la ventana con todos los paneles"
+                    Command="{Binding DataContext.ExitImmersiveCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+        </StackPanel>
+    </Grid>
+    <Border Style="{StaticResource Card}" Width="290" Padding="16,12,16,14" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,54,24,0"
+            Visibility="{Binding Immersive.IsTrayOpen, Converter={StaticResource BoolToVisibility}}">
+        <views:DiceTrayView DataContext="{Binding Dice}" />
+    </Border>
+
     <!-- Side panel: the party's sheets and the dice tray -->
-    <Border Grid.Column="1" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+    <Border Grid.Column="1" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0"
+            Visibility="{Binding Immersive.ShowsChrome, Converter={StaticResource BoolToVisibility}}">
     <DockPanel>
         <!-- Dice tray and the session's rolls -->
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12,18,16">
@@ -427,10 +562,14 @@
             </DockPanel>
             <!-- Rests: a short one puts the hit die in the tray; both write the line in the message, and the DM applies them -->
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}">
-                <Button Content="☕ Descanso corto" Style="{StaticResource ChipButton}" Command="{Binding ShortRestCommand}"
-                        ToolTip="Escribe el descanso en tu mensaje y prepara un dado de golpe en la bandeja: tocá «Tirar» por cada uno que gastes" />
-                <Button Content="🛏 Descanso largo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
-                        ToolTip="Escribe el descanso en tu mensaje; el DM dice si pueden descansar ahí y te devuelve los PV y los dados de golpe" />
+                <Button Style="{StaticResource ChipButton}" Command="{Binding ShortRestCommand}"
+                        ToolTip="Escribe el descanso en tu mensaje y prepara un dado de golpe en la bandeja: tocá «Tirar» por cada uno que gastes">
+                    <app:IconLabel Icon="{StaticResource IconShortRest}" Content="Descanso corto" />
+                </Button>
+                <Button Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
+                        ToolTip="Escribe el descanso en tu mensaje; el DM dice si pueden descansar ahí y te devuelve los PV y los dados de golpe">
+                    <app:IconLabel Icon="{StaticResource IconLongRest}" Content="Descanso largo" />
+                </Button>
             </StackPanel>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
@@ -501,6 +640,18 @@
             </Border>
         </DockPanel>
     </Grid>
+
+    <!-- Dramatic moments: a fall to 0 hit points, a level up, the victory music (off with the visual effects) -->
+    <views:DramaOverlay DataContext="{Binding Drama}" Grid.ColumnSpan="2" Panel.ZIndex="12" />
+
+    <!-- The campaign's pictures: every scene and portrait, one of them big -->
+    <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
+
+    <!-- A letter the DM just gave the player's character: sealed at the foot of the chat, unfolded when read -->
+    <views:LetterOverlay DataContext="{Binding Letters}" Grid.ColumnSpan="2" Panel.ZIndex="10" />
+
+    <!-- The chapter's cover when the campaign opens again: a few seconds, or until it is clicked -->
+    <views:ChapterCoverOverlay Grid.ColumnSpan="2" Panel.ZIndex="13" />
 
     <!-- The campaign's notebook and the DM's skills, over the chat -->
     <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"

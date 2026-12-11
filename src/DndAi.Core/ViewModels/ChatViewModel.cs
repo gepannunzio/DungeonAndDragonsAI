@@ -34,6 +34,12 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
 
     public bool HasRules => Rules.Count > 0;
 
+    /// <summary>
+    /// A new entry that fades in when it shows up (with the visual effects on). Replayed entries don't, and neither does a
+    /// reply that was already on screen while the DM wrote it.
+    /// </summary>
+    public bool Appear { get; init; }
+
     /// <summary>Who wrote it, at a table a person runs ("DM", "Lira (Ana)"); null shows the usual label.</summary>
     public string? Speaker { get; init; }
 
@@ -52,7 +58,7 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
     };
 }
 
-public sealed partial class ChatViewModel : ObservableObject, ISheetHost
+public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmersivePage
 {
     private readonly IDungeonMasterFactory _dmFactory;
     private readonly Func<Settings.AppSettings> _settings;
@@ -97,6 +103,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         _dmFactory = dmFactory;
         _roller = roller ??= new DiceRoller();
         Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
+        Immersive = new ImmersiveViewModel(Dice);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
@@ -153,6 +160,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         UpdateVisibleParty();
         RefreshLevelUps();
         ShowRecap();
+        ShowCover(delay ?? (t => Task.Delay(t)));
     }
 
     /// <summary>The characters the players can take: the ones the player controls; the DM's companions stay with the DM.</summary>
@@ -431,6 +439,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
     /// </summary>
     private string AddNarration(string text, bool live = false)
     {
+        // Who of the player's characters was standing before this reply, to mark the ones it leaves at 0 hit points.
+        var standing = live ? MyCharacters().Where(c => c.MaxHitPoints > 0 && c.HitPoints > 0).ToList() : [];
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
         if (update is not null)
         {
@@ -492,23 +502,48 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
                 && Images.OwnPortraitOf(sheet.Character.Name) is null)
                 sheet.Portrait = portrait;
         }
+        foreach (var image in images)
+            WatchScene(image);
         if (narration.Length > 0 || images.Count > 0)
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules });
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules, Appear = live && !_liveShown });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
         foreach (var extra in images.Skip(1))
-            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra });
+            Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra, Appear = live });
         foreach (var handout in handouts)
-            GiveHandout(handout);
+        {
+            var holders = GiveHandout(handout);
+            // A live one for this player's own character comes sealed over the chat (another player's goes to their app).
+            if (live && holders.Count > 0 && (handout.IsForEveryone || holders.Intersect(MyCharacters()).Any()))
+                Letters.Arrive(handout);
+        }
         if (live && handouts.Count > 0)
             Sfx.Play(SoundEffect.Letter);
+        if (live)
+        {
+            if (standing.Where(c => c.HitPoints <= 0).Select(c => c.Name).ToList() is { Count: > 0 } fallen)
+                Drama.Show(DramaMoment.Fall(fallen));
+            if (mood?.Id == "victory")
+                Drama.Show(DramaMoment.Victory);
+        }
+        UpdateDying();
         return narration;
     }
+
+    /// <summary>The dramatic moments over the chat: a fall to 0 hit points, a level up, the victory music.</summary>
+    public DramaViewModel Drama { get; } = new();
+
+    /// <summary>The faint red at the screen's edges while one of the player's characters is at 0 hit points.</summary>
+    private void UpdateDying() =>
+        Drama.SetDying(MyCharacters().Where(c => c.MaxHitPoints > 0 && c.HitPoints <= 0).Select(c => c.Name));
+
+    /// <summary>Something written the DM just gave this player's character, sealed over the chat until it is read.</summary>
+    public LetterTrayViewModel Letters { get; } = new();
 
     /// <summary>
     /// Files something written the DM gave in the story of who got it, and says so in the chat. Campaigns without sheets,
     /// or a name the party does not have, get the text in the chat instead, so nothing the DM wrote is lost.
     /// </summary>
-    private void GiveHandout(Handout handout)
+    private List<CharacterSheetViewModel> GiveHandout(Handout handout)
     {
         var holders = Party.Where(p => handout.IsFor(p.Character)).ToList();
         foreach (var sheet in holders)
@@ -518,6 +553,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             : new ChatEntry(ChatAuthor.System, handout.IsForEveryone
                 ? $"📜 El grupo recibe «{handout.Title}». Está en la Historia de cada hoja."
                 : $"📜 {holders[0].Name} recibe «{handout.Title}». Está en la Historia de su hoja."));
+        return holders;
     }
 
     /// <summary>The DM's pictures.</summary>
@@ -641,6 +677,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
 
     public DiceTrayViewModel Dice { get; }
 
+    /// <summary>F11: only the story, the board and the input box, with the sheet and the dice in a corner.</summary>
+    public ImmersiveViewModel Immersive { get; }
+
     /// <summary>The party's sheets. A player of the online room can add a character during play; none is ever taken out.</summary>
     public ObservableCollection<CharacterSheetViewModel> Party { get; }
 
@@ -748,6 +787,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         Input = "";
         Suggestions = [];
         Recap = null;
+        Cover = null;
         await RunAsync((dm, live) => Send(dm, text, live), echo: text);
     }
 
@@ -791,12 +831,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             CanRetry = true;
             _pendingInput = echo ?? retryText;
             if (echo is not null)
-                Entries.Add(new ChatEntry(ChatAuthor.Player, echo));
+                Entries.Add(new ChatEntry(ChatAuthor.Player, echo) { Appear = true });
             return;
         }
 
         if (echo is not null)
-            Entries.Add(new ChatEntry(ChatAuthor.Player, echo));
+            Entries.Add(new ChatEntry(ChatAuthor.Player, echo) { Appear = true });
         IsBusy = true;
         CanRetry = false;
         var succeeded = false;

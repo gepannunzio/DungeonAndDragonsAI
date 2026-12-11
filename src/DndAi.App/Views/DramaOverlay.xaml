@@ -1,0 +1,152 @@
+<UserControl x:Class="DndAi.App.Views.DramaOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The dramatic moments over the chat. DataContext is a DramaViewModel. All of it is a visual effect: hidden with the effects off. -->
+    <Grid Visibility="{DynamicResource EffectsVisibility}">
+        <!-- At 0 hit points: red at the screen's edges, beating like a heart, until the character is up -->
+        <Rectangle Fill="{DynamicResource DyingBrush}" IsHitTestVisible="False">
+            <Rectangle.Style>
+                <Style TargetType="Rectangle">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Setter Property="Opacity" Value="0.6" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsDying}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard x:Name="Beat">
+                                    <Storyboard RepeatBehavior="Forever">
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity">
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.5" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.12" Value="0.95" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.32" Value="0.6" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.44" Value="0.85" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:1.5" Value="0.5" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <StopStoryboard BeginStoryboardName="Beat" />
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Rectangle.Style>
+        </Rectangle>
+        <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,4,0,0" Padding="12,4" CornerRadius="12" Background="{DynamicResource SealBrush}"
+                IsHitTestVisible="False" Visibility="{Binding IsDying, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Orientation="Horizontal">
+                <Path Data="{StaticResource IconHeart}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource MarkTextBrush}" Margin="0,0,8,0"
+                      VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Dying}" Foreground="{DynamicResource MarkTextBrush}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- The moment itself: a few seconds, or until it is clicked -->
+        <Grid Background="Transparent" Cursor="Hand" ToolTip="Clic para seguir"
+              Visibility="{Binding HasMoment, Converter={StaticResource BoolToVisibility}}">
+            <Grid.InputBindings>
+                <MouseBinding Gesture="LeftClick" Command="{Binding DismissCommand}" />
+            </Grid.InputBindings>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Opacity" Value="0" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasMoment}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="Opacity">
+                                            <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.35" Value="1" />
+                                            <LinearDoubleKeyFrame KeyTime="0:0:3.9" Value="1" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:4.5" Value="0" />
+                                        </DoubleAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <!-- A fall: the room loses its color and red closes in -->
+            <Rectangle Fill="{DynamicResource FallWashBrush}" Visibility="{Binding IsFall, Converter={StaticResource BoolToVisibility}}" />
+            <Rectangle Fill="{DynamicResource DyingBrush}" Visibility="{Binding IsFall, Converter={StaticResource BoolToVisibility}}" />
+            <!-- A level up or a victory: gold light from the middle -->
+            <Rectangle Fill="{DynamicResource GloryBrush}" Visibility="{Binding IsFall, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" Margin="24">
+                <StackPanel.RenderTransform>
+                    <ScaleTransform />
+                </StackPanel.RenderTransform>
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasMoment}" Value="True">
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="0.82" To="1" Duration="0:0:0.6">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.4" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.82" To="1" Duration="0:0:0.6">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.4" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <Path Width="84" Height="84" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,10">
+                    <Path.Style>
+                        <Style TargetType="Path">
+                            <Setter Property="Data" Value="{StaticResource IconLaurels}" />
+                            <Setter Property="Fill" Value="{DynamicResource GoldLightBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFall}" Value="True">
+                                    <Setter Property="Data" Value="{StaticResource IconSkull}" />
+                                    <Setter Property="Fill" Value="{DynamicResource FallTextBrush}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsLevelUp}" Value="True">
+                                    <Setter Property="Data" Value="{StaticResource IconSparkles}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Path.Style>
+                    <Path.Effect>
+                        <DropShadowEffect ShadowDepth="0" BlurRadius="18" Color="#3A1A08" Opacity="0.8" />
+                    </Path.Effect>
+                </Path>
+                <TextBlock Text="{Binding Moment.Title}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="58"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource GoldLightBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFall}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource FallTextBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                    <TextBlock.Effect>
+                        <DropShadowEffect ShadowDepth="0" BlurRadius="16" Color="#2A1005" Opacity="0.9" />
+                    </TextBlock.Effect>
+                </TextBlock>
+                <TextBlock Text="{Binding Moment.Subtitle}" FontFamily="{DynamicResource NarrationFont}" FontStyle="Italic" FontSize="24"
+                           Foreground="{DynamicResource FallTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"
+                           Visibility="{Binding Moment.Subtitle, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                    <TextBlock.Effect>
+                        <DropShadowEffect ShadowDepth="0" BlurRadius="10" Color="#2A1005" Opacity="0.9" />
+                    </TextBlock.Effect>
+                </TextBlock>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

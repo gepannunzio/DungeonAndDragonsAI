@@ -1,6 +1,7 @@
 <UserControl x:Class="DndAi.App.Views.SheetView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:DndAi.App">
     <!-- The full character sheet, laid out like the paper one. DataContext is a CharacterSheetViewModel.
          Drawn 1200 wide and as tall as its text needs; the chat scales it to the window's width and scrolls.
          Players read and roll from it: the DM changes it (SheetBlock). At a table a person runs, «Editar» (Editor, a SheetEditorViewModel)
@@ -32,12 +33,20 @@
         <Style x:Key="BottomCaption" TargetType="TextBlock" BasedOn="{StaticResource SheetLabel}">
             <Setter Property="Margin" Value="0,4,0,0" />
         </Style>
-        <Style x:Key="DeathDot" TargetType="Ellipse">
-            <Setter Property="Width" Value="13" />
-            <Setter Property="Height" Value="13" />
-            <Setter Property="Margin" Value="3,0,0,0" />
-            <Setter Property="Stroke" Value="{DynamicResource RuleBrush}" />
-            <Setter Property="StrokeThickness" Value="1.4" />
+        <!-- Death saving throws: a heart per success and a skull per failure, faint until it is marked -->
+        <Style x:Key="DeathMark" TargetType="Path">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="Fill" Value="{DynamicResource SoftRuleBrush}" />
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+        <Style x:Key="DeathHeart" TargetType="Path" BasedOn="{StaticResource DeathMark}">
+            <Setter Property="Data" Value="{StaticResource IconHeart}" />
+        </Style>
+        <Style x:Key="DeathSkull" TargetType="Path" BasedOn="{StaticResource DeathMark}">
+            <Setter Property="Data" Value="{StaticResource IconSkull}" />
         </Style>
     </UserControl.Resources>
 
@@ -69,16 +78,20 @@
                         <Image Source="{Binding ImagePath, Converter={StaticResource ImageFile}}" Stretch="Uniform" StretchDirection="Both" Cursor="Hand"
                                ToolTip="{Binding Caption}" MouseLeftButtonUp="OnPortraitClick" />
                     </Border>
-                    <Button Content="🖼" Style="{StaticResource ChipButton}" Command="{Binding GenerateCommand}" ToolTip="Dibujar el retrato"
+                    <Button Style="{StaticResource ChipButton}" Command="{Binding GenerateCommand}" ToolTip="Dibujar el retrato"
                             HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}" />
+                            Visibility="{Binding ShowsPlaceholder, Converter={StaticResource BoolToVisibility}}">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconPortrait}" />
+                    </Button>
                     <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Bottom" Foreground="{DynamicResource AccentBrush}" Background="Transparent" BorderThickness="0"
                                  Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
                 <!-- A picture of the player's own as the portrait -->
-                <Button Content="📷 Imagen propia" Style="{StaticResource PaperButton}" FontSize="11" Padding="6,2" Margin="0,4,0,0" HorizontalAlignment="Center"
+                <Button Style="{StaticResource PaperButton}" FontSize="11" Padding="6,2" Margin="0,4,0,0" HorizontalAlignment="Center"
                         Click="OnChooseOwnPortrait" ToolTip="Usar una imagen tuya (PNG o JPG) como retrato de este personaje"
-                        Visibility="{Binding CanChooseOwnPortrait, Converter={StaticResource BoolToVisibility}}" />
+                        Visibility="{Binding CanChooseOwnPortrait, Converter={StaticResource BoolToVisibility}}">
+                    <app:IconLabel Icon="{StaticResource IconCamera}" Content="Imagen propia" />
+                </Button>
                 <TextBlock Text="{Binding PortraitStatus}" Style="{StaticResource SheetMutedLabel}" FontSize="10" TextWrapping="Wrap" MaxWidth="120" TextAlignment="Center"
                            Visibility="{Binding PortraitStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 </StackPanel>
@@ -122,7 +135,7 @@
                             <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="ALINEAMIENTO" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="{Binding ExperienceText}" Style="{StaticResource SheetHand}" FontSize="18" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                            <TextBlock Text="{Binding ExperienceText}" app:Motion.Flash="{Binding ExperienceText}" Style="{StaticResource SheetHand}" FontSize="18" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
                             <TextBox Text="{Binding Editor.Experience, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="90" HorizontalAlignment="Left" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                             <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0"><TextBlock Text="EXPERIENCIA" Style="{StaticResource SheetMutedLabel}" FontSize="9" /></Border>
                         </StackPanel>
@@ -213,20 +226,27 @@
                         <Border Margin="0,0,6,0" ToolTip="Inspiración: te la da el DM, y la gastás contándole que la usás">
                             <Border Style="{StaticResource SheetBox}" Padding="6,5">
                                 <StackPanel Orientation="Horizontal">
-                                    <Rectangle x:Name="Inspiration" Width="13" Height="13" Stroke="{DynamicResource RuleBrush}" StrokeThickness="1.5" Margin="2,0,8,0" RenderTransformOrigin="0.5,0.5">
-                                        <Rectangle.RenderTransform>
-                                            <RotateTransform Angle="45" />
-                                        </Rectangle.RenderTransform>
-                                        <Rectangle.Style>
-                                            <Style TargetType="Rectangle">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Inspiration}" Value="True">
-                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Rectangle.Style>
-                                    </Rectangle>
+                                    <!-- A wax seal once the DM grants it; a faint outline of one while there is none -->
+                                    <Grid Width="24" Height="24" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <Path Data="{StaticResource WaxBlobGeometry}" Stretch="Fill" StrokeThickness="1.2">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Fill" Value="Transparent" />
+                                                    <Setter Property="Stroke" Value="{DynamicResource SoftRuleBrush}" />
+                                                    <Setter Property="StrokeDashArray" Value="2 1.5" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Inspiration}" Value="True">
+                                                            <Setter Property="Fill" Value="{DynamicResource SealBrush}" />
+                                                            <Setter Property="Stroke" Value="{DynamicResource FumbleBrush}" />
+                                                            <Setter Property="StrokeDashArray" Value="{x:Null}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <Path Data="{StaticResource IconSparkles}" Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource GoldLightBrush}"
+                                              Visibility="{Binding Inspiration, Converter={StaticResource BoolToVisibility}}" />
+                                    </Grid>
                                     <TextBlock Text="INSPIRACIÓN" Style="{StaticResource SheetLabel}" VerticalAlignment="Center" />
                                     <CheckBox Foreground="{DynamicResource InkBrush}" IsChecked="{Binding Editor.Inspiration, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                 </StackPanel>
@@ -304,7 +324,7 @@
                                 <Grid Height="86" Margin="0,0,5,0" ToolTip="Clase de armadura">
                                     <Path Data="{StaticResource ShieldGeometry}" Stretch="Uniform" Fill="{DynamicResource PaperBrush}" Stroke="{DynamicResource RuleBrush}" StrokeThickness="1.6" />
                                     <StackPanel VerticalAlignment="Center" Margin="0,0,0,8">
-                                        <TextBlock Text="{Binding ArmorClass}" Style="{StaticResource SheetNumber}" FontSize="28" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                        <TextBlock Text="{Binding ArmorClass}" app:Motion.Flash="{Binding ArmorClass}" Padding="6,0" Style="{StaticResource SheetNumber}" FontSize="28" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
                                         <TextBox Text="{Binding Editor.ArmorClass, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" FontSize="20" Width="46" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                         <TextBlock Text="CLASE DE&#x0a;ARMADURA" Style="{StaticResource SheetLabel}" FontSize="8" />
                                     </StackPanel>
@@ -320,7 +340,7 @@
                                 </Button>
                                 <Border Style="{StaticResource SheetBox}" Height="86" Margin="5,0,0,0">
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Speed}" Style="{StaticResource SheetNumber}" FontSize="28" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                        <TextBlock Text="{Binding Speed}" app:Motion.Flash="{Binding Speed}" Padding="6,0" Style="{StaticResource SheetNumber}" FontSize="28" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
                                         <TextBox Text="{Binding Editor.Speed, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" FontSize="20" Width="56" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                         <TextBlock Text="VELOCIDAD (PIES)" Style="{StaticResource BottomCaption}" />
                                     </StackPanel>
@@ -331,20 +351,34 @@
                             <Border Style="{StaticResource SheetBox}" Margin="0,10,0,0" Padding="10,6">
                                 <StackPanel>
                                     <DockPanel>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding MaxHitPoints}" Style="{StaticResource SheetHand}" FontSize="16" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding MaxHitPoints}" app:Motion.Flash="{Binding MaxHitPoints}" Style="{StaticResource SheetHand}" FontSize="16" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
                                         <TextBox DockPanel.Dock="Right" Text="{Binding Editor.MaxHitPoints, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                         <TextBlock Text="PUNTOS DE VIDA MÁXIMOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
                                     </DockPanel>
                                     <Border BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,1,0,0" Margin="0,3,0,0" />
-                                    <TextBlock Text="{Binding HitPoints}" Style="{StaticResource SheetHand}" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                    <TextBlock Text="{Binding HitPoints}" app:Motion.Flash="{Binding HitPoints}" FontSize="46" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,0" Padding="10,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
+                                        <TextBlock.Style>
+                                            <!-- In red ink once the character is badly hurt -->
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SheetHand}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HitPointsState}" Value="Critical">
+                                                        <Setter Property="Foreground" Value="{DynamicResource HitPointsCriticalBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding HitPointsState}" Value="Down">
+                                                        <Setter Property="Foreground" Value="{DynamicResource MarkBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <TextBox Text="{Binding Editor.HitPoints, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" FontSize="34" Width="110" Margin="0,6,0,4" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
-                                    <ProgressBar Style="{StaticResource SheetBar}" Maximum="1" Value="{Binding HitPointsFraction, Mode=OneWay}" Margin="0,2,0,0" />
+                                    <ProgressBar Style="{StaticResource HitPointsBar}" Maximum="1" Value="{Binding HitPointsFraction, Mode=OneWay}" Margin="0,2,0,0" ToolTip="{Binding HitPointsText}" />
                                     <TextBlock Text="PUNTOS DE VIDA ACTUALES" Style="{StaticResource BottomCaption}" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="10,4">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TemporaryHitPoints}" Style="{StaticResource SheetHand}" FontSize="17" VerticalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TemporaryHitPoints}" app:Motion.Flash="{Binding TemporaryHitPoints}" Padding="4,0" Style="{StaticResource SheetHand}" FontSize="17" VerticalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
                                     <TextBox DockPanel.Dock="Right" Text="{Binding Editor.TemporaryHitPoints, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                                     <TextBlock Text="PUNTOS DE VIDA TEMPORALES" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
                                 </DockPanel>
@@ -362,7 +396,7 @@
                                                 Command="{Binding RollCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding HitDie}">
                                             <TextBlock Text="{Binding HitDie.DiceText}" Style="{StaticResource SheetHand}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" />
                                         </Button>
-                                        <TextBlock Text="{Binding HitDiceText}" Style="{StaticResource SheetText}" FontSize="12" HorizontalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
+                                        <TextBlock Text="{Binding HitDiceText}" app:Motion.Flash="{Binding HitDiceText}" Padding="4,0" Style="{StaticResource SheetText}" FontSize="12" HorizontalAlignment="Center" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
                                             <TextBlock Text="usados" Style="{StaticResource SheetText}" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
                                             <TextBox Text="{Binding Editor.HitDiceUsed, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="44" />
@@ -375,39 +409,42 @@
                                         <Border Padding="2,3">
                                             <DockPanel>
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                    <Ellipse>
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                    <Path>
+                                                        <Path.Style>
+                                                            <Style TargetType="Path" BasedOn="{StaticResource DeathHeart}">
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding DeathSaveSuccesses, Converter={StaticResource AtLeast}, ConverterParameter=1}" Value="True">
-                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                        <Setter Property="Opacity" Value="1" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
-                                                    <Ellipse>
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                        </Path.Style>
+                                                    </Path>
+                                                    <Path>
+                                                        <Path.Style>
+                                                            <Style TargetType="Path" BasedOn="{StaticResource DeathHeart}">
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding DeathSaveSuccesses, Converter={StaticResource AtLeast}, ConverterParameter=2}" Value="True">
-                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                        <Setter Property="Opacity" Value="1" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
-                                                    <Ellipse>
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                        </Path.Style>
+                                                    </Path>
+                                                    <Path>
+                                                        <Path.Style>
+                                                            <Style TargetType="Path" BasedOn="{StaticResource DeathHeart}">
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding DeathSaveSuccesses, Converter={StaticResource AtLeast}, ConverterParameter=3}" Value="True">
-                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                        <Setter Property="Opacity" Value="1" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
+                                                        </Path.Style>
+                                                    </Path>
                                                 </StackPanel>
                                                 <TextBlock Text="ÉXITOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
                                             </DockPanel>
@@ -415,39 +452,42 @@
                                         <Border Padding="2,3">
                                             <DockPanel>
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                    <Ellipse>
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                    <Path>
+                                                        <Path.Style>
+                                                            <Style TargetType="Path" BasedOn="{StaticResource DeathSkull}">
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding DeathSaveFailures, Converter={StaticResource AtLeast}, ConverterParameter=1}" Value="True">
-                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                        <Setter Property="Opacity" Value="1" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
-                                                    <Ellipse>
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                        </Path.Style>
+                                                    </Path>
+                                                    <Path>
+                                                        <Path.Style>
+                                                            <Style TargetType="Path" BasedOn="{StaticResource DeathSkull}">
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding DeathSaveFailures, Converter={StaticResource AtLeast}, ConverterParameter=2}" Value="True">
-                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                        <Setter Property="Opacity" Value="1" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
-                                                    <Ellipse>
-                                                        <Ellipse.Style>
-                                                            <Style TargetType="Ellipse" BasedOn="{StaticResource DeathDot}">
+                                                        </Path.Style>
+                                                    </Path>
+                                                    <Path>
+                                                        <Path.Style>
+                                                            <Style TargetType="Path" BasedOn="{StaticResource DeathSkull}">
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding DeathSaveFailures, Converter={StaticResource AtLeast}, ConverterParameter=3}" Value="True">
-                                                                        <Setter Property="Fill" Value="{DynamicResource MarkBrush}" />
+                                                                        <Setter Property="Fill" Value="{DynamicResource InkBrush}" />
+                                                                        <Setter Property="Opacity" Value="1" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </Ellipse.Style>
-                                                    </Ellipse>
+                                                        </Path.Style>
+                                                    </Path>
                                                 </StackPanel>
                                                 <TextBlock Text="FALLOS" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" />
                                             </DockPanel>
@@ -613,18 +653,39 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,3"><TextBlock Text="PO" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" /><TextBox Text="{Binding Editor.Gold, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" FontSize="13" Margin="5,0,0,0" /></StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,3"><TextBlock Text="PPT" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" /><TextBox Text="{Binding Editor.Platinum, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="56" FontSize="13" Margin="5,0,0,0" /></StackPanel>
                             </StackPanel>
-                            <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Coins}" Margin="0,0,10,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                            <TextBlock Text="{Binding Label}" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" />
-                                            <Border Width="42" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource RuleBrush}">
-                                                <TextBlock Text="{Binding Value}" Style="{StaticResource SheetNumber}" FontSize="12" VerticalAlignment="Center" />
-                                            </Border>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <!-- One box per coin, kept while the DM changes them, so a changed amount glows -->
+                            <StackPanel DockPanel.Dock="Left" Margin="0,0,10,0" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                    <TextBlock Text="PC" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <Border Width="42" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource RuleBrush}" app:Motion.Flash="{Binding Coins[0].Value}">
+                                        <TextBlock Text="{Binding Coins[0].Value}" Style="{StaticResource SheetNumber}" FontSize="12" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                    <TextBlock Text="PP" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <Border Width="42" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource RuleBrush}" app:Motion.Flash="{Binding Coins[1].Value}">
+                                        <TextBlock Text="{Binding Coins[1].Value}" Style="{StaticResource SheetNumber}" FontSize="12" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                    <TextBlock Text="PE" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <Border Width="42" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource RuleBrush}" app:Motion.Flash="{Binding Coins[2].Value}">
+                                        <TextBlock Text="{Binding Coins[2].Value}" Style="{StaticResource SheetNumber}" FontSize="12" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                    <TextBlock Text="PO" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <Border Width="42" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource RuleBrush}" app:Motion.Flash="{Binding Coins[3].Value}">
+                                        <TextBlock Text="{Binding Coins[3].Value}" Style="{StaticResource SheetNumber}" FontSize="12" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                    <TextBlock Text="PPT" Style="{StaticResource SheetLabel}" Width="26" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <Border Width="42" Height="20" Margin="5,0,0,0" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource RuleBrush}" app:Motion.Flash="{Binding Coins[4].Value}">
+                                        <TextBlock Text="{Binding Coins[4].Value}" Style="{StaticResource SheetNumber}" FontSize="12" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
                             <Grid>
                                 <TextBlock Text="{Binding Equipment}" Style="{StaticResource SheetHand}" FontSize="15" LineHeight="21" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}" />
                                 <TextBox Text="{Binding Editor.Equipment, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetTextInput}" MinHeight="120" MaxHeight="260"
@@ -697,11 +758,42 @@
                         <Border.Visibility>
                             <MultiBinding Converter="{StaticResource AnyTrueToVisibility}">
                                 <Binding Path="HasSpells" />
+                                <Binding Path="HasSpellSlots" />
                                 <Binding Path="Editor.IsEditing" RelativeSource="{RelativeSource AncestorType=UserControl}" FallbackValue="False" />
                             </MultiBinding>
                         </Border.Visibility>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Bottom" Text="CONJUROS" Style="{StaticResource BottomCaption}" />
+                            <!-- The spell slots: a circle per slot, hollow once spent (only the DM marks them); boxes while editing -->
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="{Binding HasSpellSlots, Converter={StaticResource BoolToVisibility}}">
+                                <ItemsControl ItemsSource="{Binding SpellSlots}" ItemTemplate="{StaticResource SpellSlotRowTemplate}" Focusable="False"
+                                              Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                                <StackPanel Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+                                    <TextBlock Text="ESPACIOS DE CONJURO USADOS" Style="{StaticResource SheetMutedLabel}" FontSize="9" Margin="0,0,0,3" />
+                                    <ItemsControl ItemsSource="{Binding Editor.SpellSlotRows, RelativeSource={RelativeSource AncestorType=UserControl}}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,14,2">
+                                                    <TextBlock Text="{Binding Label}" Style="{StaticResource SheetMutedLabel}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                                    <TextBox Text="{Binding Used, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetInput}" Width="34" FontSize="13" />
+                                                    <TextBlock Text="{Binding TotalText}" Style="{StaticResource SheetText}" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
                             <TextBox DockPanel.Dock="Top" Text="{Binding Editor.SpellsText, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetTextInput}" MinHeight="90" MaxHeight="260"
                                      ToolTip="Uno por línea, en castellano o en inglés como el SRD; también podés escribir uno que no esté" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
                             <ItemsControl ItemsSource="{Binding Spells}" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">

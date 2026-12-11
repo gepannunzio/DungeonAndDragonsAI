@@ -65,9 +65,11 @@
                     <!-- At a table a person runs: the sheet is changed right on it -->
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" DataContext="{Binding SheetEditor}"
                                 Visibility="{Binding HasCharacter, Converter={StaticResource BoolToVisibility}}">
-                        <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
+                        <Button Style="{StaticResource SecondaryButton}" Padding="12,6" Command="{Binding StartEditingCommand}"
                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
-                                ToolTip="Cada campo de la hoja se vuelve un recuadro para escribir (la historia, en la pestaña Historia); el jugador lo ve en tu canal con él" />
+                                ToolTip="Cada campo de la hoja se vuelve un recuadro para escribir (la historia, en la pestaña Historia); el jugador lo ve en tu canal con él">
+                            <app:IconLabel Icon="{StaticResource IconEdit}" Content="Editar la hoja" />
+                        </Button>
                         <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                         <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
@@ -96,17 +98,29 @@
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,14" Margin="0,0,0,12">
             <StackPanel>
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="🤖 Claude" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                             VerticalAlignment="Center" Command="{Binding ToggleAssistantCommand}"
-                            ToolTip="Pedile ayuda a Claude: reglas, narración y PNJ, el resumen de la sesión o una imagen. Solo lo ves vos hasta que lo uses." />
-                    <Button DockPanel.Dock="Right" Content="📓 Cuaderno" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                            ToolTip="Pedile ayuda a Claude: reglas, narración y PNJ, el resumen de la sesión o una imagen. Solo lo ves vos hasta que lo uses.">
+                        <app:IconLabel Icon="{StaticResource IconOracle}" Content="Claude" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                             VerticalAlignment="Center" Command="{Binding OpenNotebookCommand}"
-                            ToolTip="Tu cuaderno de DM: estado, plan, mundo, PNJs y sesiones. Solo lo ves vos; Claude lo lee cuando le pedís ayuda." />
-                    <Button DockPanel.Dock="Right" Content="🔍" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="16,0,0,0"
-                            VerticalAlignment="Center" Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el canal (Ctrl+F)" />
-                    <Button DockPanel.Dock="Right" Content="🗺 Tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="16,0,0,0"
+                            ToolTip="Tu cuaderno de DM: estado, plan, mundo, PNJs y sesiones. Solo lo ves vos; Claude lo lee cuando le pedís ayuda.">
+                        <app:IconLabel Icon="{StaticResource IconNotebook}" Content="Cuaderno" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="16,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding Search.OpenCommand}" ToolTip="Buscar en el canal (Ctrl+F)">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconSearch}" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="10,6" Margin="10,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding Gallery.OpenCommand}" ToolTip="Galería: todas las imágenes de la mesa (también las ocultas y privadas) y los retratos">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource IconGallery}" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="16,0,0,0"
                             VerticalAlignment="Center" Command="{Binding ToggleBoardCommand}"
-                            ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha." />
+                            ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha.">
+                        <app:IconLabel Icon="{StaticResource IconMap}" Content="Tablero" />
+                    </Button>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
                                VerticalAlignment="Bottom" Margin="16,0,0,4" />
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
@@ -139,7 +153,8 @@
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="Icon" Text="🔒 " />
+                        <Path x:Name="Icon" Data="{StaticResource IconHidden}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                         <Border Background="{DynamicResource AccentBrush}" CornerRadius="8" Padding="6,0" Margin="6,0,0,0"
                                 Visibility="{Binding HasUnread, Converter={StaticResource BoolToVisibility}}">
@@ -148,10 +163,10 @@
                     </StackPanel>
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding IsPublic}" Value="True">
-                            <Setter TargetName="Icon" Property="Text" Value="🎭 " />
+                            <Setter TargetName="Icon" Property="Data" Value="{StaticResource IconMasks}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsWhispers}" Value="True">
-                            <Setter TargetName="Icon" Property="Text" Value="🤫 " />
+                            <Setter TargetName="Icon" Property="Data" Value="{StaticResource IconWhisper}" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
@@ -171,8 +186,10 @@
             </DockPanel>
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
-            <Button DockPanel.Dock="Right" Content="📎" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,0" MinHeight="52"
-                    VerticalAlignment="Bottom" Click="OnAttachImage" ToolTip="Mandar una imagen de tu PC (PNG o JPG) con el próximo mensaje" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="10,0,0,0" Padding="12,0" MinHeight="52"
+                    VerticalAlignment="Bottom" Click="OnAttachImage" ToolTip="Mandar una imagen de tu PC (PNG o JPG) con el próximo mensaje">
+                <Path Style="{StaticResource Icon}" Data="{StaticResource IconAttach}" />
+            </Button>
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
                      AcceptsReturn="True" TextWrapping="Wrap" MinHeight="52" MaxHeight="200"
                      VerticalScrollBarVisibility="Auto" PreviewKeyDown="OnInputKeyDown"
@@ -198,7 +215,7 @@
                 <ItemsControl ItemsSource="{Binding Transcript.Items}" app:ChatScrolling.Focus="{Binding Search.Focused}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="Bubble" Margin="0,0,0,16" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
+                            <Border x:Name="Bubble" app:Motion.FadeIn="{Binding Appear}" Margin="0,0,0,16" Padding="0" MaxWidth="820" HorizontalAlignment="Left" Background="Transparent"
                                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0" CornerRadius="{DynamicResource CardRadius}">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
@@ -251,9 +268,11 @@
                 <Button DockPanel.Dock="Left" Content="← Volver al chat" Command="{Binding DataContext.ToggleBoardCommand, ElementName=Root}" Margin="0,0,16,0"
                         VerticalAlignment="Center" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <Button Content="👁 Mostrar a los jugadores" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ShowToPlayersCommand}"
+                    <Button Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ShowToPlayersCommand}"
                             Visibility="{Binding IsShown, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
-                            ToolTip="Desde ahora lo ven y mueven su ficha en su turno" />
+                            ToolTip="Desde ahora lo ven y mueven su ficha en su turno">
+                        <app:IconLabel Icon="{StaticResource IconShow}" Content="Mostrar a los jugadores" />
+                    </Button>
                     <Button Content="Ocultarlo" Style="{StaticResource SecondaryButton}" Padding="14,6" Command="{Binding HideFromPlayersCommand}"
                             Visibility="{Binding IsShown, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="Lo dejan de ver hasta que lo muestres otra vez" />
@@ -496,9 +515,11 @@
                     <StackPanel Visibility="{Binding IsAnswered, Converter={StaticResource BoolToVisibility}}">
                         <DockPanel Margin="0,0,0,6">
                             <views:RuleReferencesButton DockPanel.Dock="Right" References="{Binding AnswerRules}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                            <Button DockPanel.Dock="Right" Content="🖌 Volver a dibujar" Style="{StaticResource SecondaryButton}" Padding="12,5" Command="{Binding RedrawCommand}"
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,5" Command="{Binding RedrawCommand}"
                                     Visibility="{Binding IsImageAnswer, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="Dibuja otra vez con el pedido como lo dejaste" />
+                                    ToolTip="Dibuja otra vez con el pedido como lo dejaste">
+                                <app:IconLabel Icon="{StaticResource IconPaint}" Content="Volver a dibujar" />
+                            </Button>
                             <TextBlock Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
                                        Text="Podés cambiar lo que escribió Claude antes de usarlo. En una imagen, esto es el pedido al motor (en inglés): los jugadores no lo ven." />
                         </DockPanel>
@@ -633,24 +654,35 @@
                                      RollCommand="{Binding DataContext.RollFromSheetCommand, ElementName=Root}"
                                      Visibility="{Binding Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <!-- The DM changes the sheet right on it; each change goes to that character's channel -->
-                <Button Content="✏ Editar la hoja" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,8" HorizontalAlignment="Left"
+                <Button Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,8" HorizontalAlignment="Left"
                         Command="{Binding EditSheetCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
-                        ToolTip="Abre la hoja entera para cambiarla ahí mismo" />
-                <Button Content="⬆ Subir de nivel" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,8" HorizontalAlignment="Left"
+                        ToolTip="Abre la hoja entera para cambiarla ahí mismo">
+                    <app:IconLabel Icon="{StaticResource IconEdit}" Content="Editar la hoja" />
+                </Button>
+                <Button Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="18,0,18,8" HorizontalAlignment="Left"
                         Command="{Binding LevelUpSelectedCommand}" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}"
-                        ToolTip="Abre la subida paso a paso: PV, mejora o dote, subclase, conjuros, y cómo queda la hoja" />
-                <!-- A long rest: full hit points, half the hit dice back, death saves cleared; each sheet change goes to that character's channel -->
+                        ToolTip="Abre la subida paso a paso: PV, mejora o dote, subclase, conjuros, y cómo queda la hoja">
+                    <app:IconLabel Icon="{StaticResource IconLevelUp}" Content="Subir de nivel" />
+                </Button>
+                <!-- A long rest: full hit points, hit dice back (all with 2024 rules, half the level with 2014), death saves cleared; each sheet change goes to that character's channel -->
                 <StackPanel Orientation="Horizontal" Margin="18,0,18,16" Visibility="{Binding HasParty, Converter={StaticResource BoolToVisibility}}">
-                    <Button Content="🛏 Descanso largo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" CommandParameter="{Binding SelectedMember}"
-                            ToolTip="Solo para el personaje elegido: PV al máximo, recupera la mitad de sus dados de golpe y borra las salvaciones de muerte" />
-                    <Button Content="🛏 Todo el grupo" Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
-                            ToolTip="El descanso largo para todos los personajes, y la Mesa lo anuncia" />
+                    <Button Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" CommandParameter="{Binding SelectedMember}"
+                            ToolTip="Solo para el personaje elegido: PV al máximo, recupera los dados de golpe (todos con las reglas 5.5e, la mitad del nivel con las de 5e) y borra las salvaciones de muerte">
+                        <app:IconLabel Icon="{StaticResource IconLongRest}" Content="Descanso largo" />
+                    </Button>
+                    <Button Style="{StaticResource ChipButton}" Command="{Binding LongRestCommand}" Margin="4,0,4,4"
+                            ToolTip="El descanso largo para todos los personajes, y la Mesa lo anuncia">
+                        <app:IconLabel Icon="{StaticResource IconLongRest}" Content="Todo el grupo" />
+                    </Button>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
     </Border>
 
+
+    <!-- Every picture of the table, one of them big -->
+    <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- The DM's notebook, over the table -->
     <Grid Grid.ColumnSpan="2" Panel.ZIndex="10" Background="{DynamicResource DeskBrush}"

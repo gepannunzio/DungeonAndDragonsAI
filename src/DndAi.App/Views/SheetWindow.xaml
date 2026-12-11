@@ -5,5 +5,8 @@
         Background="{DynamicResource DeskBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}">
     <!-- The full sheet in a window of its own, to keep it on a second monitor. Its content is the screen's own "SheetPanel" template
          over the screen's view model (see SheetWindowHost). -->
-    <ContentControl x:Name="Panel" Focusable="False" />
+    <Grid>
+        <Rectangle Fill="{DynamicResource ParchmentGrain}" IsHitTestVisible="False" />
+        <ContentControl x:Name="Panel" Focusable="False" />
+    </Grid>
 </Window>
