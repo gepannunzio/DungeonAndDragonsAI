@@ -254,10 +254,24 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task RefreshAsync()
     {
         var list = await _store.ListAsync();
+        var now = DateTimeOffset.Now;
         Campaigns.Clear();
         foreach (var summary in list)
-            Campaigns.Add(summary);
+            Campaigns.Add(Dressed(summary, now));
+        HasCampaigns = Campaigns.Count > 0;
     }
+
+    /// <summary>Whether there is any campaign: the home page shows their cards, else a welcome with the ways to start.</summary>
+    [ObservableProperty]
+    private bool _hasCampaigns;
+
+    /// <summary>A campaign's card: its cover and portraits from its pictures folder, its last session from the notebook.</summary>
+    private CampaignSummary Dressed(CampaignSummary summary, DateTimeOffset now) =>
+        summary.Pictured(ImageFolder(summary.Id)) with
+        {
+            LastSession = _notebooks is null ? null : CampaignSummary.SessionTitle(_notebooks.Read(summary.Id, Notebook.NotebookSection.Sessions)),
+            LastPlayed = CampaignSummary.Since(summary.UpdatedAt, now),
+        };
 
     [RelayCommand]
     private void NewCampaign()

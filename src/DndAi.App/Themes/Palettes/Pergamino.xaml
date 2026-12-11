@@ -80,4 +80,6 @@
     </RadialGradientBrush>
     <!-- A thin scroll bar's thumb -->
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#8C7148" />
+    <!-- The soft shadow under a campaign's card on the home page -->
+    <DropShadowEffect x:Key="CardShadow" ShadowDepth="3" Direction="270" BlurRadius="12" Color="#3A2410" Opacity="0.28" />
 </ResourceDictionary>

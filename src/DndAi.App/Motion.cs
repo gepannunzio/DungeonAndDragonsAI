@@ -79,6 +79,25 @@ public static class Motion
             });
     }
 
+    /// <summary>An element that fades in each time it becomes visible again (the home page, when a campaign is closed).</summary>
+    public static readonly DependencyProperty FadeWhenShownProperty = DependencyProperty.RegisterAttached(
+        "FadeWhenShown", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnFadeWhenShown));
+
+    public static bool GetFadeWhenShown(DependencyObject element) => (bool)element.GetValue(FadeWhenShownProperty);
+
+    public static void SetFadeWhenShown(DependencyObject element, bool value) => element.SetValue(FadeWhenShownProperty, value);
+
+    private static void OnFadeWhenShown(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement element || e.NewValue is not true)
+            return;
+        element.IsVisibleChanged += (_, args) =>
+        {
+            if (args.NewValue is true && EffectsOn)
+                element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(0.35)) { EasingFunction = Ease });
+        };
+    }
+
     /// <summary>A panel that unfolds from its top edge each time it becomes visible (the board, a letter).</summary>
     public static readonly DependencyProperty UnfoldProperty = DependencyProperty.RegisterAttached(
         "Unfold", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnUnfold));

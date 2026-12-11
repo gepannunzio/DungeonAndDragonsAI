@@ -33,6 +33,55 @@
         <DataTemplate DataType="{x:Type vm:QuickGameViewModel}">
             <views:QuickGameView />
         </DataTemplate>
+        <!-- A tile of parchment framed in gold that lifts a little under the mouse: the home page's cards and choices -->
+        <Style x:Key="ParchmentTile" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="Root">
+                            <Border x:Name="Frame" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="1"
+                                    CornerRadius="{DynamicResource CardRadius}" Effect="{DynamicResource CardShadow}" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <Border x:Name="Focus" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="{DynamicResource CardRadius}"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource GoldLightBrush}" />
+                                <Setter TargetName="Root" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <TranslateTransform Y="-3" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Root" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <TranslateTransform Y="0" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Focus" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="WelcomeChoice" TargetType="Button" BasedOn="{StaticResource ParchmentTile}">
+            <Setter Property="Padding" Value="16,20,16,18" />
+            <Setter Property="Margin" Value="8,0" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+
         <!-- What can be done with one campaign of the list: right click on it, or its «⋯» button. Each item gets its own copy. -->
         <ContextMenu x:Key="CampaignMenu" x:Shared="False">
             <MenuItem Header="Abrir" Click="OnOpenMenu" InputGestureText="Enter" />
@@ -186,20 +235,49 @@
                     <DataTemplate>
                         <Grid Background="Transparent" ContextMenu="{StaticResource CampaignMenu}">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
+                            <!-- The newest scene, small, or the name's initial -->
+                            <Border Width="36" Height="36" Margin="0,0,10,0" VerticalAlignment="Center" CornerRadius="3"
+                                    Background="{DynamicResource PaperAltBrush}" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="0.8">
+                                <Grid>
+                                    <TextBlock Text="{Binding Initial}" FontFamily="{DynamicResource InitialFont}" FontSize="19" FontWeight="Bold"
+                                               Foreground="{DynamicResource MarkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Image Source="{Binding Cover, Converter={StaticResource ImageFile}, ConverterParameter=96}" Stretch="UniformToFill">
+                                        <Image.Clip>
+                                            <RectangleGeometry Rect="0,0,34.4,34.4" RadiusX="2.2" RadiusY="2.2" />
+                                        </Image.Clip>
+                                    </Image>
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                                <TextBlock Text="{Binding UpdatedAt, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}"
-                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,2,0,0" />
+                                <TextBlock Text="{Binding LastPlayed}" ToolTip="{Binding PlayedAt}"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <Button Grid.Column="1" Content="Abrir" Padding="8,3" FontSize="12" VerticalAlignment="Center"
-                                    Command="{Binding DataContext.OpenCampaignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                    CommandParameter="{Binding}" />
-                            <Button Grid.Column="2" Content="⋯" Padding="6,3" Margin="4,0,0,0" FontSize="12" VerticalAlignment="Center"
-                                    ToolTip="Renombrar, exportar o borrar" Click="OnCampaignMoreClick" ContextMenu="{StaticResource CampaignMenu}" />
+                            <!-- Under the mouse or when picked, so the name has the room the rest of the time -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Button Content="Abrir" Padding="8,3" FontSize="12" VerticalAlignment="Center"
+                                        Command="{Binding DataContext.OpenCampaignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}" />
+                                <Button Content="⋯" Padding="6,3" Margin="4,0,0,0" FontSize="12" VerticalAlignment="Center"
+                                        ToolTip="Renombrar, exportar o borrar" Click="OnCampaignMoreClick" ContextMenu="{StaticResource CampaignMenu}" />
+                            </StackPanel>
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -229,13 +307,128 @@
 
         <!-- Main area -->
         <Grid Grid.Column="2">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520"
-                        Visibility="{Binding CurrentPage, Converter={StaticResource NullToVisibility}}">
-                <TextBlock Text="D&amp;D con Claude" Style="{StaticResource DisplayText}" FontSize="40" HorizontalAlignment="Center" />
-                <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
-                           FontFamily="{DynamicResource NarrationFont}" FontSize="19"
-                           Text="Creá una campaña nueva o abrí una guardada. Claude será tu Dungeon Master. Si un amigo te invitó, tocá &quot;Unirse a una partida&quot;." />
-            </StackPanel>
+            <!-- Home: a card per campaign, or a welcome with the ways to start -->
+            <Grid Visibility="{Binding CurrentPage, Converter={StaticResource NullToVisibility}}" app:Motion.FadeWhenShown="True">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="760" Margin="24"
+                            Visibility="{Binding HasCampaigns, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                    <Path Data="{StaticResource IconDice}" Width="64" Height="64" Stretch="Uniform" Fill="{DynamicResource GoldBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="D&amp;D con Claude" Style="{StaticResource DisplayText}" FontSize="44" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                    <ContentControl Style="{StaticResource Fleuron}" Width="190" Margin="0,12,0,0" />
+                    <TextBlock Margin="0,14,0,0" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" MaxWidth="560"
+                               FontFamily="{DynamicResource NarrationFont}" FontSize="19"
+                               Text="Todavía no hay ninguna historia escrita. Claude puede ser tu Dungeon Master, o dirigís vos y Claude te ayuda." />
+                    <UniformGrid Columns="3" Margin="0,30,0,0">
+                        <Button Style="{StaticResource WelcomeChoice}" Command="{Binding NewCampaignCommand}">
+                            <StackPanel>
+                                <Path Data="{StaticResource IconNew}" Width="34" Height="34" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Nueva campaña" FontFamily="{DynamicResource DisplayFont}" FontSize="17" Margin="0,12,0,6" HorizontalAlignment="Center" />
+                                <TextBlock Text="Armá el mundo, el grupo y el largo de la historia." TextWrapping="Wrap" TextAlignment="Center"
+                                           FontSize="13" Foreground="{DynamicResource MutedTextBrush}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource WelcomeChoice}" Command="{Binding OpenQuickGameCommand}">
+                            <StackPanel>
+                                <Path Data="{StaticResource IconQuick}" Width="34" Height="34" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Partida rápida" FontFamily="{DynamicResource DisplayFont}" FontSize="17" Margin="0,12,0,6" HorizontalAlignment="Center" />
+                                <TextBlock Text="Un one-shot ya armado: elegís un héroe y a jugar." TextWrapping="Wrap" TextAlignment="Center"
+                                           FontSize="13" Foreground="{DynamicResource MutedTextBrush}" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource WelcomeChoice}" Command="{Binding JoinGameCommand}">
+                            <StackPanel>
+                                <Path Data="{StaticResource IconJoin}" Width="34" Height="34" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Text="Unirse a una partida" FontFamily="{DynamicResource DisplayFont}" FontSize="17" Margin="0,12,0,6" HorizontalAlignment="Center" />
+                                <TextBlock Text="Sentate a la mesa de un amigo con la invitación que te pasó." TextWrapping="Wrap" TextAlignment="Center"
+                                           FontSize="13" Foreground="{DynamicResource MutedTextBrush}" />
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+                </StackPanel>
+
+                <DockPanel Margin="40,30,16,0" Visibility="{Binding HasCampaigns, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,22">
+                        <TextBlock Text="Tus campañas" Style="{StaticResource DisplayText}" FontSize="32" />
+                        <TextBlock Text="Elegí una para seguir donde la dejaron." FontFamily="{DynamicResource NarrationFont}" FontSize="18"
+                                   Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                        <ItemsControl ItemsSource="{Binding Campaigns}" Focusable="False" Margin="0,4,0,24">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource ParchmentTile}" Width="300" Margin="0,0,24,24" ContextMenu="{StaticResource CampaignMenu}"
+                                            Command="{Binding DataContext.OpenCampaignCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}" ToolTip="Abrir (clic derecho: renombrar, exportar o borrar)">
+                                        <StackPanel>
+                                            <!-- The cover: the newest scene, or the name's initial in red and gold -->
+                                            <Border Height="164" Margin="8,8,8,0" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="0.8" ClipToBounds="True"
+                                                    Background="{DynamicResource PaperAltBrush}">
+                                                <Grid>
+                                                    <TextBlock Text="{Binding Initial}" FontFamily="{DynamicResource InitialFont}" FontSize="92" FontWeight="Bold"
+                                                               Foreground="{DynamicResource SealBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,8" />
+                                                    <ContentControl Style="{StaticResource Fleuron}" Width="120" VerticalAlignment="Bottom" Margin="0,0,0,12" />
+                                                    <Image Source="{Binding Cover, Converter={StaticResource ImageFile}, ConverterParameter=600}" Stretch="UniformToFill"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Margin="16,12,16,14">
+                                                <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource DisplayFont}" FontWeight="{DynamicResource DisplayWeight}" FontSize="19"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Details}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                                <ItemsControl ItemsSource="{Binding Faces}" Margin="0,10,0,0" Focusable="False">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Width="34" Height="34" Margin="0,0,-6,0" ToolTip="{Binding Name}">
+                                                                <Ellipse Fill="{DynamicResource PaperAltBrush}" />
+                                                                <TextBlock Text="{Binding Initial}" FontFamily="{DynamicResource DisplayFont}" FontSize="15" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource MarkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                <Image Source="{Binding Picture, Converter={StaticResource ImageFile}, ConverterParameter=96}" Stretch="UniformToFill">
+                                                                    <Image.Clip>
+                                                                        <EllipseGeometry Center="17,17" RadiusX="17" RadiusY="17" />
+                                                                    </Image.Clip>
+                                                                </Image>
+                                                                <Ellipse Stroke="{DynamicResource GoldBrush}" StrokeThickness="1.5" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Text="{Binding LastSession}" FontFamily="{DynamicResource NarrationFont}" FontStyle="Italic" FontSize="15"
+                                                           TextWrapping="Wrap" MaxHeight="42" TextTrimming="WordEllipsis" Margin="0,10,0,0"
+                                                           Visibility="{Binding LastSession, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                                                <DockPanel Margin="0,12,0,0">
+                                                    <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource AccentBrush}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="Continuar ›" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasStarted}" Value="False">
+                                                                        <Setter Property="Text" Value="Empezar ›" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding LastPlayed}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"
+                                                               ToolTip="{Binding PlayedAt}" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Grid>
             <ContentControl Content="{Binding CurrentPage}" Focusable="False" app:Motion.FadeOnChange="True" />
         </Grid>
 
