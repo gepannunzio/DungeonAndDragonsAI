@@ -56,6 +56,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _liveNarration = settings.LiveNarration;
         _npcVoices = settings.NpcVoices;
         _suggestActions = settings.SuggestActions;
+        _boardFog = settings.BoardFog;
         _duckMusicForVoice = settings.DuckMusicForVoice;
         _soundEffectsEnabled = settings.SoundEffectsEnabled;
         _soundEffectsVolume = Math.Clamp(settings.SoundEffectsVolume, 0, 1);
@@ -297,6 +298,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _suggestActions;
 
+    /// <summary>Claude's board hides what the party does not see (fog of war).</summary>
+    [ObservableProperty]
+    private bool _boardFog;
+
     /// <summary>The music plays softer while the DM speaks.</summary>
     [ObservableProperty]
     private bool _duckMusicForVoice;
@@ -410,6 +415,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             LiveNarration = LiveNarration,
             NpcVoices = NpcVoices,
             SuggestActions = SuggestActions,
+            BoardFog = BoardFog,
             DuckMusicForVoice = DuckMusicForVoice,
             SoundEffectsEnabled = SoundEffectsEnabled,
             SoundEffectsVolume = Math.Clamp(SoundEffectsVolume, 0, 1),

@@ -36,6 +36,8 @@ public sealed class TableFeelTests : IDisposable
     [InlineData(SoundEffect.Letter)]
     [InlineData(SoundEffect.Attention)]
     [InlineData(SoundEffect.Heartbeat)]
+    [InlineData(SoundEffect.Hit)]
+    [InlineData(SoundEffect.Heal)]
     public void Every_sound_is_made_short_clean_and_the_same_each_time(SoundEffect effect)
     {
         var sound = SoundSynth.Make(effect);
@@ -75,6 +77,29 @@ public sealed class TableFeelTests : IDisposable
         Assert.Equal("WAVE", System.Text.Encoding.ASCII.GetString(bytes, 8, 4));
         Assert.NotEqual(library.PathOf(SoundEffect.DiceRoll, 0), library.PathOf(SoundEffect.DiceRoll, 1));
         Assert.Empty(Directory.GetFiles(_root, "*.part"));
+    }
+
+    [Fact]
+    public void A_blow_or_a_healing_on_the_board_sounds_only_when_it_happens_now()
+    {
+        var sounds = new RecordingSounds();
+        var previous = Sfx.Player;
+        Sfx.Player = sounds;
+        try
+        {
+            static BoardUpdate Fight(int hp) => BoardBlock.Parse(
+                $$"""{"map": {"width": 6, "height": 4}, "tokens": [{"id": "bram", "name": "Bram", "side": "party", "pos": "B2", "hp": {{hp}}, "max_hp": 24}]}""", null)!;
+            var board = new CombatBoardViewModel(_ => false, (_, _) => { });
+            board.Apply(Fight(20));
+            board.Apply(Fight(12), live: true);
+            Assert.Contains(SoundEffect.Hit, sounds.Played);
+            board.Apply(Fight(18), live: true);
+            Assert.Contains(SoundEffect.Heal, sounds.Played);
+        }
+        finally
+        {
+            Sfx.Player = previous;
+        }
     }
 
     private sealed class RecordingSounds : ISoundEffectsPlayer

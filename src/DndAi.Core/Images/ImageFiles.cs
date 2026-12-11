@@ -141,6 +141,22 @@ public static partial class ImageFiles
         return stem + ext;
     }
 
+    /// <summary>Takes a character's or creature's own portrait away (either kind of file).</summary>
+    public static void RemoveOwnPortrait(string folder, string name)
+    {
+        var stem = OwnPortraitStem(name);
+        foreach (var ext in new[] { ".png", ".jpg" })
+        {
+            try
+            {
+                File.Delete(Path.Combine(folder, stem + ext));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+            {
+            }
+        }
+    }
+
     /// <summary>Keeps a picture brought for the chat under a new name. Returns the file's name.</summary>
     public static string SaveUpload(string folder, byte[] bytes)
     {
@@ -152,17 +168,61 @@ public static partial class ImageFiles
 
     private static void Write(string folder, string fileName, byte[] bytes)
     {
+        var part = "";
         try
         {
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, fileName);
-            var part = path + ".part";
+            part = PartOf(path);
             File.WriteAllBytes(part, bytes);
-            File.Move(part, path, overwrite: true);
+            Replace(part, path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            TryDelete(part);
             throw new ImageImportException($"No pude guardar la imagen: {ex.Message}");
+        }
+    }
+
+    /// <summary>A file of its own to write a picture to before it takes its place, so two writers never share one.</summary>
+    public static string PartOf(string path) => $"{path}.{Guid.NewGuid().ToString("N")[..8]}.part";
+
+    /// <summary>How many times <see cref="Replace"/> tries, and how long it waits between tries.</summary>
+    public const int ReplaceTries = 5;
+
+    public static readonly TimeSpan ReplacePause = TimeSpan.FromMilliseconds(40);
+
+    /// <summary>
+    /// Puts a written file in a picture's place in one step. Windows refuses to replace a file someone is reading at that
+    /// moment (the screen drawing it, a player's app bringing it), so it tries again a few times before giving up.
+    /// </summary>
+    public static void Replace(string part, string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(part, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < ReplaceTries && File.Exists(part))
+            {
+                Thread.Sleep(ReplacePause);
+            }
+        }
+    }
+
+    /// <summary>Takes a half-written file away; nothing happens when it cannot.</summary>
+    public static void TryDelete(string path)
+    {
+        if (path.Length == 0)
+            return;
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 }

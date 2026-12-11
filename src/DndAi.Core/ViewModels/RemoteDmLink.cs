@@ -137,11 +137,12 @@ public sealed class RemoteDmLink
     }
 
     /// <summary>A picture drawn by the image engine on the host's PC; returns where it is on this PC, or why not.</summary>
-    public async Task<(string? Path, string? Error)> DrawAsync(string prompt, string title, CancellationToken cancellationToken = default)
+    /// <param name="map">The board's map (drawn from straight above), not a scene.</param>
+    public async Task<(string? Path, string? Error)> DrawAsync(string prompt, string title, CancellationToken cancellationToken = default, bool map = false)
     {
         try
         {
-            var result = await SendAsync(new LobbyDmCommand("draw", prompt, Label: title), cancellationToken);
+            var result = await SendAsync(new LobbyDmCommand("draw", prompt, Label: title, Name: map ? "map" : null), cancellationToken);
             if (result.Error is { } error)
                 return (null, error);
             return result.Text is { } key && await FetchAsync(key, cancellationToken: cancellationToken) is { } path
@@ -161,17 +162,27 @@ public sealed class RemoteDmLink
         var path = local ?? Path.Combine(Folder, key);
         if (local is null && File.Exists(path))
             return path;
+        var part = "";
         try
         {
             if (await _image(key, cancellationToken) is not { } bytes)
                 return null;
-            Directory.CreateDirectory(Folder);
-            await File.WriteAllBytesAsync(path, bytes, cancellationToken);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Written apart and then put in place, so the screen never reads half a picture and a newer one replaces it whole.
+            part = Images.ImageFiles.PartOf(path);
+            await File.WriteAllBytesAsync(part, bytes, cancellationToken);
+            Images.ImageFiles.Replace(part, path);
             return path;
         }
         catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException)
         {
+            Images.ImageFiles.TryDelete(part);
             return null;
+        }
+        catch (OperationCanceledException)
+        {
+            Images.ImageFiles.TryDelete(part);
+            throw;
         }
     }
 

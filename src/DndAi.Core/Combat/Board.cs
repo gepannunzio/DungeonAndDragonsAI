@@ -159,6 +159,24 @@ public sealed record BoardState
     /// <summary>The DM is waiting for the player to roll before anything else happens.</summary>
     public bool AwaitingRoll { get; init; }
 
+    /// <summary>
+    /// The place seen from above, laid under the grid: a picture's file name in the campaign's pictures folder
+    /// (<see cref="Images.ImageFiles.FileName"/>). Null draws the terrain alone. The terrain still holds the rules.
+    /// </summary>
+    public string? Background { get; init; }
+
+    /// <summary>
+    /// The squares a DM who is a person covered with fog of war: the players see nothing there (<see cref="FogOfWar.Manual"/>).
+    /// Empty without fog. A board Claude runs never sets it: its fog follows the party's sight.
+    /// </summary>
+    public IReadOnlySet<GridPos> Fog { get; init; } = new HashSet<GridPos>();
+
+    /// <summary>How the place is lit (<see cref="BoardLight"/>): only how the board looks, the DM applies it to the rules.</summary>
+    public BoardLight Light { get; init; }
+
+    /// <summary>What falls or blows over the place (<see cref="BoardWeather"/>); nothing by default.</summary>
+    public BoardWeather Weather { get; init; }
+
     public TerrainKind TerrainAt(GridPos pos) => Terrain.TryGetValue(pos, out var kind) ? kind : TerrainKind.Open;
 
     public bool Contains(GridPos pos) => pos.Col >= 0 && pos.Row >= 0 && pos.Col < Width && pos.Row < Height;

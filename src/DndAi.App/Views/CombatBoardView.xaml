@@ -3,6 +3,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:DndAi.App"
              PreviewMouseLeftButtonUp="OnBoardMouseUp">
+    <UserControl.Resources>
+        <!-- A tool's chip, lit while the tool is on (its Tag is bound to whether it is) -->
+        <Style x:Key="BoardToolChip" TargetType="Button" BasedOn="{StaticResource ChipButton}">
+            <Setter Property="Margin" Value="6,0,0,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
     <!-- The battle map, the same for the host and for a player who joined. DataContext is a CombatBoardViewModel. -->
     <!-- It unfolds like a map spread on the table when a fight starts (with the visual effects on) -->
     <Border Style="{StaticResource Card}" Padding="12" MaxHeight="480" app:Motion.Unfold="True"
@@ -13,7 +26,20 @@
                 <Button DockPanel.Dock="Right" Content="{Binding ToggleText}" Style="{StaticResource ChipButton}" Command="{Binding ToggleMinimizedCommand}"
                         VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Achicá el tablero a esta línea y abrilo cuando quieras"
                         Visibility="{Binding CanMinimize, Converter={StaticResource BoolToVisibility}}" />
-                <TextBlock Text="{Binding Header}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                <!-- Measure a distance, or lay an area of effect: drawn only on this board -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                            Visibility="{Binding IsMinimized, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                    <Button Content="📏 Medir" Style="{StaticResource BoardToolChip}" Tag="{Binding IsMeasuring}" Command="{Binding ToggleRulerCommand}"
+                            ToolTip="Medí cuántos pies hay entre dos casillas" />
+                    <Button Content="📐 Área" Style="{StaticResource BoardToolChip}" Tag="{Binding IsPlacingArea}" Command="{Binding ToggleAreaCommand}"
+                            ToolTip="Poné un cono, una esfera, una línea o un cubo y mirá a quién alcanza" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Header}" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                    <!-- The place's light and weather: "Noche · Lluvia" -->
+                    <TextBlock Text="{Binding AtmosphereText}" Style="{StaticResource MutedText}" FontSize="12" FontStyle="Italic" VerticalAlignment="Center"
+                               Margin="10,0,0,0" Visibility="{Binding AtmosphereText, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
             </DockPanel>
             <DockPanel Margin="0,6,0,0" Visibility="{Binding IsMinimized, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
             <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Initiative}" Margin="0,0,0,6">
@@ -24,14 +50,41 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border x:Name="Chip" CornerRadius="4" Padding="8,3" Margin="0,0,6,6" BorderThickness="1"
+                        <!-- The initiative strip: each face (its portrait, or its initials on its side's color), its name and hit points -->
+                        <Border x:Name="Chip" CornerRadius="17" Padding="3,3,10,3" Margin="0,0,6,6" BorderThickness="1"
                                 BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource RaisedBackground}" ToolTip="{Binding Details}">
-                            <TextBlock FontSize="12"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding HitPointsText, Mode=OneWay}" /></TextBlock>
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="28" Height="28" VerticalAlignment="Center">
+                                    <Ellipse x:Name="Dot" Fill="{DynamicResource EnemyTokenBrush}" Stroke="{DynamicResource TokenStrokeBrush}" StrokeThickness="1" />
+                                    <Ellipse Margin="2" Visibility="{Binding HasPortrait, Converter={StaticResource BoolToVisibility}}">
+                                        <Ellipse.Fill>
+                                            <ImageBrush Stretch="UniformToFill" AlignmentY="Top" ImageSource="{Binding PortraitPath, Converter={StaticResource Thumbnail}, ConverterParameter=128}" />
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <TextBlock x:Name="ChipLetters" Text="{Binding Initials}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" /> <Run Text="{Binding HitPointsText, Mode=OneWay}" /></TextBlock>
+                            </StackPanel>
                         </Border>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Side}" Value="Party">
+                                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource PartyTokenBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Side}" Value="Neutral">
+                                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource NeutralTokenBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HasPortrait}" Value="True">
+                                <Setter TargetName="ChipLetters" Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsTurn}" Value="True">
                                 <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                 <Setter TargetName="Chip" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Dot" Property="StrokeThickness" Value="2" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsFogged}" Value="True">
+                                <Setter TargetName="Chip" Property="Opacity" Value="0.65" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsDown}" Value="True">
                                 <Setter TargetName="Chip" Property="Opacity" Value="0.5" />
@@ -40,6 +93,26 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <!-- The tool that is on: the area's shape and size, how to use it, and what it measured or whom it reaches -->
+            <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="10,8" CornerRadius="{DynamicResource CardRadius}" BorderThickness="1"
+                    BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource RaisedBackground}"
+                    Visibility="{Binding HasTool, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <WrapPanel Margin="0,0,0,4" Visibility="{Binding IsPlacingArea, Converter={StaticResource BoolToVisibility}}">
+                        <ComboBox ItemsSource="{Binding AreaShapes}" SelectedItem="{Binding SelectedAreaShape}" DisplayMemberPath="Label"
+                                  MinWidth="150" Margin="0,0,8,4" ToolTip="La forma del área" />
+                        <ComboBox ItemsSource="{Binding AreaSizes}" SelectedItem="{Binding SelectedAreaSize}" DisplayMemberPath="Label"
+                                  MinWidth="100" Margin="0,0,8,4" ToolTip="El radio de la esfera, el largo del cono o de la línea, el lado del cubo" />
+                        <Button Content="Escribir en mi mensaje" Style="{StaticResource ChipButton}" Command="{Binding WriteAreaCommand}"
+                                VerticalAlignment="Center" Margin="0,0,8,4" ToolTip="Agrega el área a tu mensaje para que el DM sepa dónde la apuntás"
+                                Visibility="{Binding CanWriteArea, Converter={StaticResource BoolToVisibility}}" />
+                        <Button Content="Borrar" Style="{StaticResource ChipButton}" Command="{Binding ClearToolCommand}" VerticalAlignment="Center" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding ToolHint}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                    <TextBlock Text="{Binding ToolResult}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"
+                               Visibility="{Binding ToolResult, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                </StackPanel>
+            </Border>
             <TextBlock DockPanel.Dock="Bottom" Text="{Binding Notice}" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}"
                        Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             <!-- Legend: only the terrain and sides on this map -->
@@ -114,9 +187,24 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
+                    <!-- The place seen from above, stretched to the grid: the DM's picture, or the map Claude drew -->
+                    <Image Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" Stretch="Fill"
+                           HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
+                           Source="{Binding BackgroundPath, Converter={StaticResource ImageFile}}"
+                           Visibility="{Binding HasBackground, Converter={StaticResource BoolToVisibility}}" />
+
                     <!-- Terrain; the DM paints it with the mouse pressed (see CombatBoardView.xaml.cs) -->
                     <ItemsControl x:Name="CellLayer" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Cells}"
                                   MouseMove="OnCellLayerMouseMove" MouseLeftButtonUp="OnCellLayerMouseUp" LostMouseCapture="OnCellLayerLostCapture">
+                        <ItemsControl.Style>
+                            <Style TargetType="ItemsControl">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasTool}" Value="True">
+                                        <Setter Property="Cursor" Value="Cross" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.Style>
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <Canvas Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" />
@@ -130,32 +218,52 @@
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border x:Name="Cell" Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
-                                        Background="{DynamicResource FloorBrush}" ToolTip="{Binding Tooltip}"
-                                        MouseLeftButtonDown="OnCellMouseDown" />
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Wall">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WallBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Difficult">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource DifficultBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Water">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WaterBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Door">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource DoorBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Hazard">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource HazardBrush}" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
+                                <!-- Each square shows its own part of its terrain's drawing, so walls, floors and water join up;
+                                     over a map's picture, open ground is clear and the rest faint -->
+                                <Border Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
+                                        ToolTip="{Binding Tooltip}" MouseLeftButtonDown="OnCellMouseDown">
+                                    <Border.Background>
+                                        <MultiBinding Converter="{StaticResource TerrainBrush}">
+                                            <Binding />
+                                            <Binding Path="DataContext.HasBackground" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
+                                        </MultiBinding>
+                                    </Border.Background>
+                                    <!-- Fog of war: smoke where nothing is seen (faint for the DM, who sees under it), a dark wash where the party saw before -->
+                                    <Border IsHitTestVisible="False" Background="{Binding Converter={StaticResource FogOverlay}}" />
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- Tokens; the player's own can be dragged (see CombatBoardView.xaml.cs) -->
-                    <ItemsControl x:Name="TokenLayer" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Tokens}">
+                    <!-- The place's light, over the terrain and under the tokens: dusk warms it; at night and in darkness only the party's
+                         torches light it, and walls cast their shadows (a few pixels per square, smoothed when stretched) -->
+                    <Image Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" Stretch="Fill"
+                           HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="Linear"
+                           Source="{Binding Darkness, Converter={StaticResource LightMapImage}}"
+                           Visibility="{Binding Darkness, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}">
+                        <!-- The DM sees through the dark, as through the fog, to paint and to see who waits there -->
+                        <Image.Style>
+                            <Style TargetType="Image">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDm}" Value="True">
+                                        <Setter Property="Opacity" Value="0.5" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Image.Style>
+                    </Image>
+
+                    <!-- The area of effect laid on the board: the squares it takes shaded, then its outline -->
+                    <Canvas Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
+                            VerticalAlignment="Top" ClipToBounds="True" IsHitTestVisible="False"
+                            Visibility="{Binding HasArea, Converter={StaticResource BoolToVisibility}}">
+                        <Path Data="{Binding AreaSquaresPath, Converter={StaticResource GeometryText}}" Fill="{DynamicResource AreaFillBrush}" />
+                        <Path Data="{Binding AreaOutlinePath, Converter={StaticResource GeometryText}}" Stroke="{DynamicResource AreaStrokeBrush}"
+                              StrokeThickness="2" StrokeDashArray="4 2" StrokeLineJoin="Round" />
+                    </Canvas>
+
+                    <!-- Tokens; the player's own can be dragged (see CombatBoardView.xaml.cs). With a tool on, the mouse goes to the squares under them -->
+                    <ItemsControl x:Name="TokenLayer" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Tokens}" IsHitTestVisible="{Binding NoTool}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <Canvas Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" />
@@ -165,11 +273,18 @@
                             <Style TargetType="ContentPresenter">
                                 <Setter Property="Canvas.Left" Value="{Binding Left}" />
                                 <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                                <!-- A token with a number rising over it comes above its neighbours -->
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasHitPointsChange}" Value="True">
+                                        <Setter Property="Panel.ZIndex" Value="1" />
+                                    </DataTrigger>
+                                </Style.Triggers>
                             </Style>
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid x:Name="Token" Width="{Binding Span}" Height="{Binding Span}" Background="Transparent"
+                                <!-- A change made now shows on it once: it slides from its old square, pops in, shakes when hurt (see Motion.Token) -->
+                                <Grid x:Name="Token" Width="{Binding Span}" Height="{Binding Span}" Background="Transparent" app:Motion.Token="{Binding}"
                                       MouseLeftButtonDown="OnTokenMouseDown" MouseMove="OnTokenMouseMove" MouseLeftButtonUp="OnTokenMouseUp">
                                     <Grid.ToolTip>
                                         <StackPanel>
@@ -178,12 +293,26 @@
                                         </StackPanel>
                                     </Grid.ToolTip>
                                     <Ellipse x:Name="Body" Margin="4,3,4,7" Fill="{DynamicResource EnemyTokenBrush}" Stroke="{DynamicResource TokenStrokeBrush}" StrokeThickness="1" />
+                                    <!-- Its portrait, inside a ring of its side's color -->
+                                    <Ellipse Margin="6.5,5.5,6.5,9.5" Visibility="{Binding HasPortrait, Converter={StaticResource BoolToVisibility}}">
+                                        <Ellipse.Fill>
+                                            <ImageBrush Stretch="UniformToFill" AlignmentY="Top" ImageSource="{Binding PortraitPath, Converter={StaticResource Thumbnail}, ConverterParameter=128}" />
+                                        </Ellipse.Fill>
+                                    </Ellipse>
                                     <Ellipse x:Name="Ring" Margin="2,1,2,5" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Visibility="Collapsed" />
-                                    <TextBlock Text="{Binding Initials}" FontSize="{Binding InitialsFontSize}" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
+                                    <TextBlock x:Name="Letters" Text="{Binding Initials}" FontSize="{Binding InitialsFontSize}" FontWeight="Bold" Foreground="{DynamicResource TokenTextBrush}" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Margin="0,0,0,4" />
                                     <Rectangle VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,1" Height="3"
                                                Width="{Binding HitPointsBarWidth}" Fill="{DynamicResource HitPointsBrush}"
                                                Visibility="{Binding HasHitPointsBar, Converter={StaticResource BoolToVisibility}}" />
+                                    <!-- A blow (red) or hit points back (green): a flash over it -->
+                                    <Ellipse Margin="4,3,4,7" Opacity="0" IsHitTestVisible="False" app:Motion.Pulse="{Binding Pulse}" />
+                                    <!-- The hit points it just lost or got back, rising over it -->
+                                    <Border x:Name="Change" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="-12,-10,-12,0" Padding="5,0,5,1"
+                                            CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource DamageTextBrush}" Background="{DynamicResource RaisedBackground}"
+                                            Visibility="Collapsed" IsHitTestVisible="False" app:Motion.FloatUp="{Binding HitPointsChangeText}">
+                                        <TextBlock x:Name="ChangeText" Text="{Binding HitPointsChangeText}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource DamageTextBrush}" />
+                                    </Border>
                                 </Grid>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding Side}" Value="Party">
@@ -195,6 +324,14 @@
                                     <DataTrigger Binding="{Binding IsTurn}" Value="True">
                                         <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsHealing}" Value="True">
+                                        <Setter TargetName="Change" Property="BorderBrush" Value="{DynamicResource HealTextBrush}" />
+                                        <Setter TargetName="ChangeText" Property="Foreground" Value="{DynamicResource HealTextBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasPortrait}" Value="True">
+                                        <Setter TargetName="Letters" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Body" Property="StrokeThickness" Value="0" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding CanMove}" Value="True">
                                         <Setter TargetName="Token" Property="Cursor" Value="SizeAll" />
                                     </DataTrigger>
@@ -205,10 +342,35 @@
                                     <DataTrigger Binding="{Binding IsDown}" Value="True">
                                         <Setter TargetName="Token" Property="Opacity" Value="0.4" />
                                     </DataTrigger>
+                                    <!-- On the DM's board: in the fog, the players do not see it -->
+                                    <DataTrigger Binding="{Binding IsFogged}" Value="True">
+                                        <Setter TargetName="Token" Property="Opacity" Value="0.55" />
+                                    </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+
+                    <!-- The weather, over everything on the board: rain, snow, mist, sand or embers, moving with the visual effects on -->
+                    <Rectangle Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
+                               VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True" app:WeatherLook.Weather="{Binding Weather}"
+                               Visibility="{Binding HasWeather, Converter={StaticResource BoolToVisibility}}" />
+                    <!-- A storm's lightning, now and then (only with the visual effects on) -->
+                    <Rectangle Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
+                               VerticalAlignment="Top" IsHitTestVisible="False" Fill="White" Opacity="0" app:WeatherLook.Lightning="{Binding IsStorm}" />
+
+                    <!-- The ruler, over the tokens: a lapis line from square to square and the feet at its end -->
+                    <Canvas Grid.Row="1" Grid.Column="1" Width="{Binding PixelWidth}" Height="{Binding PixelHeight}" HorizontalAlignment="Left"
+                            VerticalAlignment="Top" IsHitTestVisible="False" Visibility="{Binding HasRuler, Converter={StaticResource BoolToVisibility}}">
+                        <Line X1="{Binding RulerX1}" Y1="{Binding RulerY1}" X2="{Binding RulerX2}" Y2="{Binding RulerY2}" Stroke="{DynamicResource RaisedBackground}"
+                              StrokeThickness="7" Opacity="0.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Line X1="{Binding RulerX1}" Y1="{Binding RulerY1}" X2="{Binding RulerX2}" Y2="{Binding RulerY2}" Stroke="{DynamicResource RulerBrush}"
+                              StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Border Canvas.Left="{Binding RulerLabelLeft}" Canvas.Top="{Binding RulerLabelTop}" Padding="6,1,6,2" CornerRadius="8"
+                                Background="{DynamicResource RaisedBackground}" BorderBrush="{DynamicResource RulerBrush}" BorderThickness="1">
+                            <TextBlock Text="{Binding RulerText}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource RulerBrush}" />
+                        </Border>
+                    </Canvas>
                 </Grid>
             </ScrollViewer>
             </DockPanel>

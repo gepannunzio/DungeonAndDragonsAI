@@ -14,6 +14,8 @@ public enum SoundEffect
     Letter,
     Attention,
     Heartbeat,
+    Hit,
+    Heal,
 }
 
 /// <summary>Plays the app's short sounds. The app sets one up at start; tests and screens without sound have none.</summary>
@@ -55,6 +57,8 @@ public static class SoundSynth
         SoundEffect.Letter => Letter(),
         SoundEffect.Attention => Chime(),
         SoundEffect.Heartbeat => Heartbeat(),
+        SoundEffect.Hit => Hit(),
+        SoundEffect.Heal => Heal(),
         _ => new float[SampleRate / 10],
     }), SampleRate);
 
@@ -245,6 +249,35 @@ public static class SoundSynth
             phase += 2 * Math.PI * (48 + 20 * Math.Exp(-t / 0.03)) / SampleRate;
             buffer[start + i] += (float)(Math.Sin(phase) * Math.Exp(-t / 0.07) * Math.Min(1, t / 0.005) * amplitude);
         }
+    }
+
+    /// <summary>A blow lands on a token: a dull thud under a short crack, and a faint ring of metal.</summary>
+    private static float[] Hit()
+    {
+        var buffer = Buffer(0.45);
+        var random = new Random(11);
+        var crack = new Biquad(1900, 1.4);
+        var phase = 0.0;
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            var t = (double)i / SampleRate;
+            phase += 2 * Math.PI * (85 + 70 * Math.Exp(-t / 0.025)) / SampleRate;
+            var thud = Math.Sin(phase) * Math.Exp(-t / 0.09) * Math.Min(1, t / 0.002);
+            var noise = crack.Next(random.NextDouble() * 2 - 1) * Math.Exp(-t / 0.016);
+            var ring = Math.Sin(2 * Math.PI * 640 * t) * Math.Exp(-t / 0.07) * 0.12 + Math.Sin(2 * Math.PI * 1365 * t) * Math.Exp(-t / 0.045) * 0.07;
+            buffer[i] = (float)(thud * 0.9 + noise * 0.8 + ring);
+        }
+        return buffer;
+    }
+
+    /// <summary>Hit points come back: a soft shimmer that rises.</summary>
+    private static float[] Heal()
+    {
+        var buffer = Buffer(1.2);
+        Bell(buffer, 0, 784.0, 0.32, 0.45);
+        Bell(buffer, 0.09, 1046.5, 0.32, 0.55);
+        Bell(buffer, 0.18, 1568.0, 0.28, 0.7);
+        return buffer;
     }
 
     /// <summary>Peaks at 0.85, with a short fade at both ends so nothing clicks.</summary>

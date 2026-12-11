@@ -58,7 +58,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         Immersive = new ImmersiveViewModel(Dice);
         // The host's board; this player drags only their own character, on its turn, and the move goes in their message.
         Board = new CombatBoardViewModel(token => Seat is { } seat && Combat.BoardBlock.IsFor(token, seat),
-            (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous));
+            (line, previous) => Input = CombatBoardViewModel.WithMoveLine(Input, line, previous))
+        {
+            // The board's pictures come from the host's PC once, then stay here; the tokens' portraits too.
+            FindPicture = BoardPicture,
+            FindPortrait = TokenPortrait,
+        };
         SheetEditor = new SheetEditorViewModel(EditOnHostAsync, "Se lo mandaste al DM: tu hoja cambia cuando lo apruebe.");
         _selectedPlayerTopic = PlayerTopics[0];
         _lobby = lobby;
@@ -848,7 +853,14 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         if (live && _boardKey is null && key is not null)
             Audio.Sfx.Play(Audio.SoundEffect.CombatStart);
         _boardKey = key;
-        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false));
+        _tokenPortraits.Clear();
+        foreach (var token in board?.Tokens ?? [])
+        {
+            if (token.Portrait is { } portrait && Images.ImageFiles.FileName().IsMatch(portrait))
+                _tokenPortraits[token.Id] = (portrait, token.PortraitVersion);
+        }
+        // The host sends the fog with the board, already stripped of what the party does not see.
+        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false), board?.ReadFog(), live);
         UpdateBoardRows(board);
         // This player's character just got the turn.
         var myTurn = Seat is { } seat && Board.State is { Turn: { } turn } state

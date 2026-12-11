@@ -307,6 +307,9 @@ public sealed partial class DmTableViewModel
                 var state = c.Text is { } block ? Combat.BoardBlock.Parse(block, null)?.State : null;
                 if (c.Text is not null && state is null)
                     return new("El tablero llegó mal.");
+                // Its picture must be one of this table's: the remote DM brings it up first.
+                if (state?.Background is { } picture && _images.PathOf(picture) is null)
+                    state = state with { Background = null };
                 BoardEditor.Load(state, !c.Hidden);
                 Campaign.Board = Combat.BoardBlock.Write(state);
                 Campaign.BoardShown = !c.Hidden;
@@ -346,8 +349,27 @@ public sealed partial class DmTableViewModel
                 {
                     return new("No pude guardar el retrato en la PC del anfitrión.");
                 }
+                BoardEditor.Board.RefreshPictures();
                 Publish();
                 return new();
+            }
+            case "creature-portrait":
+            {
+                if (c.Name is not { Length: > 0 and <= 80 } creature || (c.Image is { } upload && !ImageFiles.FileName().IsMatch(upload)))
+                    return new("No conozco esa criatura.");
+                byte[]? bytes = null;
+                if (c.Image is { } key)
+                {
+                    try
+                    {
+                        bytes = await System.IO.File.ReadAllBytesAsync(System.IO.Path.Combine(_images.Folder, key), cancellationToken);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        return new("No pude guardar el retrato en la PC del anfitrión.");
+                    }
+                }
+                return KeepCreaturePortrait(creature, bytes) is { } why ? new(why) : new();
             }
             case "notebook-read":
                 if (c.Section is not { } read || _notebookStore is null)
@@ -398,7 +420,10 @@ public sealed partial class DmTableViewModel
             messages.Add(Campaign.Table[i]);
         }
         var portraits = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in Campaign.Party.Select(p => p.Name))
+        // The characters' own portraits, and the ones the DM brought for the creatures on the board.
+        var creatures = BoardEditor.State?.Tokens.Where(t => t.Side != Combat.TokenSide.Party)
+            .Select(t => ImageStudio.CreaturePortraitName(ImageStudio.CreatureOf(t))) ?? [];
+        foreach (var name in Campaign.Party.Select(p => p.Name).Concat(creatures).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (ImageFiles.FindOwnPortrait(_images.Folder, name) is not { } path)
                 continue;
@@ -628,7 +653,8 @@ public sealed partial class DmTableViewModel
         if (GuardLines(prompt) is { } notice)
             return new(notice);
         var title = (c.Label ?? "").Trim();
-        var image = _images.Create(new ImageRequest(ImageKind.Scene, prompt, title.Length > 60 ? title[..60] : title), live: false);
+        var kind = c.Name == "map" ? ImageKind.Map : ImageKind.Scene;
+        var image = _images.Create(new ImageRequest(kind, prompt, title.Length > 60 ? title[..60] : title), live: false);
         if (!image.HasImage && image.GenerateCommand.CanExecute(null))
             await image.GenerateCommand.ExecuteAsync(null);
         return image.ImagePath is { } path ? new(Text: System.IO.Path.GetFileName(path)) : new(image.Status ?? "No se pudo dibujar la imagen.");

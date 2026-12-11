@@ -47,6 +47,44 @@ public static partial class BoardBlock
             var state = previous ?? new BoardState();
             if (root.TryGetProperty("map", out var map) && map.ValueKind == JsonValueKind.Object)
                 state = ReadMap(map, state);
+            // A picture under the map: only a picture file's name (the app's own), kept from the board before when not given.
+            if (root.TryGetProperty("background", out var background))
+            {
+                state = state with
+                {
+                    Background = background.ValueKind == JsonValueKind.String && Images.ImageFiles.FileName().IsMatch(background.GetString()!)
+                        ? background.GetString()
+                        : null,
+                };
+            }
+            // The squares a DM covered with fog, as ranges like the terrain's; kept from the board before when not given.
+            if (root.TryGetProperty("fog", out var fog))
+            {
+                var board = state;
+                state = state with
+                {
+                    Fog = fog.ValueKind == JsonValueKind.Array
+                        ? fog.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).SelectMany(e => Squares(e.GetString()!))
+                            .Where(board.Contains).ToHashSet()
+                        : new HashSet<GridPos>(),
+                };
+            }
+
+            // The scene's light and weather: kept from the board before when not given; a word it does not know changes nothing.
+            if (root.TryGetProperty("light", out var light))
+            {
+                if (light.ValueKind == JsonValueKind.Null)
+                    state = state with { Light = BoardLight.Day };
+                else if (light.ValueKind == JsonValueKind.String && BoardAtmosphere.ReadLight(light.GetString()) is { } lit)
+                    state = state with { Light = lit };
+            }
+            if (root.TryGetProperty("weather", out var weather))
+            {
+                if (weather.ValueKind == JsonValueKind.Null)
+                    state = state with { Weather = BoardWeather.None };
+                else if (weather.ValueKind == JsonValueKind.String && BoardAtmosphere.ReadWeather(weather.GetString()) is { } sky)
+                    state = state with { Weather = sky };
+            }
 
             var tokens = new List<BoardToken>();
             if (root.TryGetProperty("tokens", out var list) && list.ValueKind == JsonValueKind.Array)
@@ -94,7 +132,13 @@ public static partial class BoardBlock
                 }
             }
         }
-        return state with { Width = width, Height = height, Terrain = terrain };
+        // A map of another size is another place: the picture and the fog of the old one do not fit it.
+        var resized = width != state.Width || height != state.Height;
+        return state with
+        {
+            Width = width, Height = height, Terrain = terrain, Background = resized ? null : state.Background,
+            Fog = resized ? new HashSet<GridPos>() : state.Fog,
+        };
     }
 
     /// <summary>"C4" is one square; "A1:L1" is the rectangle between two corners.</summary>
@@ -177,7 +221,35 @@ public static partial class BoardBlock
         };
         if (state.Turn is { } turn)
             root["turn"] = turn;
+        if (state.Background is { } background)
+            root["background"] = background;
+        if (state.Fog.Count > 0)
+            root["fog"] = Ranges(state.Fog);
+        if (state.Light != BoardLight.Day)
+            root["light"] = BoardAtmosphere.Id(state.Light);
+        if (state.Weather != BoardWeather.None)
+            root["weather"] = BoardAtmosphere.Id(state.Weather);
         return JsonSerializer.Serialize(root);
+    }
+
+    /// <summary>Squares written as runs along each row ("A1:C1", "E1"), top to bottom, the way <see cref="Squares"/> reads them.</summary>
+    internal static List<string> Ranges(IEnumerable<GridPos> squares)
+    {
+        var ranges = new List<string>();
+        foreach (var row in squares.Distinct().GroupBy(p => p.Row).OrderBy(g => g.Key))
+        {
+            var cols = row.Select(p => p.Col).Order().ToList();
+            for (var i = 0; i < cols.Count;)
+            {
+                var j = i;
+                while (j + 1 < cols.Count && cols[j + 1] == cols[j] + 1)
+                    j++;
+                var first = new GridPos(cols[i], row.Key);
+                ranges.Add(j == i ? first.ToString() : $"{first}:{new GridPos(cols[j], row.Key)}");
+                i = j + 1;
+            }
+        }
+        return ranges;
     }
 
     internal static string Slug(string text) => text.Trim().ToLowerInvariant();

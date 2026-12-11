@@ -119,6 +119,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
                 sheet.OwnPortraitChooser = remote is not null ? path => SendPortraitAsync(sheet, path) : path =>
                 {
                     sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, ImageFiles.Read(path));
+                    // Set further down; the sheet's button is only pressed once the table is up.
+                    BoardEditor?.Board.RefreshPictures();
                     Publish();
                     return Task.FromResult<string?>(null);
                 };
@@ -131,6 +133,28 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         BoardEditor = new DmBoardViewModel(campaign.Settings.Edition, campaign.Board, roller, () => Party.Select(p => p.Character).ToList(),
             OnBoardChanged, change => ApplySheet(change, LobbyHost.DmSpeaker), campaign.BoardShown, RollForCreatureAsync, assistant,
             campaign.Creatures, SaveLibrary, campaign.Maps, creatureTranslations);
+        // The map's picture: a file of this table's pictures. A remote DM's goes up to the host's PC, where the table is kept.
+        BoardEditor.Board.FindPicture = _images.PathOf;
+        // Each character's token wears their portrait (the one their player brought, or the DM); a creature's, the one the DM
+        // brought for it.
+        BoardEditor.Board.FindPortrait = _images.TokenPortrait;
+        if (!ReferenceEquals(_images, ImageStudio.None))
+        {
+            BoardEditor.ImportPicture = remote is not null
+                ? async path => await remote.UploadAsync(ImageFiles.Read(path), remote.Stopping) ?? throw new ImageImportException("No pude subir la imagen.")
+                : path => Task.FromResult(System.IO.Path.GetFileName(_images.SaveUpload(ImageFiles.Read(path), "Mapa").Path));
+            BoardEditor.CreaturePortrait = remote is not null ? SendCreaturePortraitAsync : (creature, path) =>
+            {
+                try
+                {
+                    return Task.FromResult(KeepCreaturePortrait(creature, path is null ? null : ImageFiles.Read(path)));
+                }
+                catch (ImageImportException ex)
+                {
+                    return Task.FromResult<string?>(ex.Message);
+                }
+            };
+        }
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -147,6 +171,33 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             AttachRoom(roomSeats);
             FollowRemoteDm();
         }
+    }
+
+    /// <summary>
+    /// Keeps (or takes away, with no bytes) the portrait every token of a creature wears, in this table's pictures, and shows it to
+    /// the players. Returns why not.
+    /// </summary>
+    private string? KeepCreaturePortrait(string creature, byte[]? bytes)
+    {
+        var name = ImageStudio.CreaturePortraitName(creature);
+        try
+        {
+            if (bytes is null)
+                _images.RemoveOwnPortrait(name);
+            else
+                _images.SetOwnPortrait(name, bytes);
+        }
+        catch (ImageImportException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude guardar el retrato: {ex.Message}";
+        }
+        BoardEditor.Board.RefreshPictures();
+        Publish();
+        return null;
     }
 
     public Campaign Campaign { get; }
@@ -831,7 +882,14 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
 
     private bool CanAsk() => !IsAsking && (SelectedTopic.Topic == AssistantTopic.Summary || !string.IsNullOrWhiteSpace(Question));
 
-    partial void OnSelectedTopicChanged(AssistantTopicOption value) => AskCommand.NotifyCanExecuteChanged();
+    partial void OnSelectedTopicChanged(AssistantTopicOption value)
+    {
+        AskCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsImageTopic));
+    }
+
+    /// <summary>The DM is asking for a picture: they may mark it as the board's map.</summary>
+    public bool IsImageTopic => SelectedTopic.Topic == AssistantTopic.Image;
 
     /// <summary>
     /// Asks Claude. It reads the open channel and the channel the DM has open (never the hidden rolls), and only answers the
@@ -847,7 +905,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         }
         var topic = SelectedTopic.Topic;
         Notebook.Save();
-        var request = DmAssistantRequest(topic, Question.Trim(), SelectedChannel);
+        var question = topic == AssistantTopic.Image && ImageIsMap ? MapQuestion + Question.Trim() : Question.Trim();
+        var request = DmAssistantRequest(topic, question, SelectedChannel);
         IsAsking = true;
         AssistantStatus = "Claude está pensando...";
         try
@@ -904,13 +963,45 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             return;
         }
         var title = Question.Trim();
-        Image = _images.Create(new ImageRequest(ImageKind.Scene, prompt.Length > ImageRequest.MaxPromptLength ? prompt[..ImageRequest.MaxPromptLength] : prompt,
-            title.Length > 60 ? title[..60] : title), live: false);
+        Image = _images.Create(new ImageRequest(ImageIsMap ? ImageKind.Map : ImageKind.Scene,
+            prompt.Length > ImageRequest.MaxPromptLength ? prompt[..ImageRequest.MaxPromptLength] : prompt, title.Length > 60 ? title[..60] : title), live: false);
         if (Image.GenerateCommand.CanExecute(null))
             _ = Image.GenerateCommand.ExecuteAsync(null);
     }
 
     public bool IsImageAnswer => _answered == AssistantTopic.Image && HasAnswer;
+
+    /// <summary>
+    /// The picture the DM asks for is the board's map: the place from straight above, with no one in it, drawn in the map
+    /// style, to lay under the board.
+    /// </summary>
+    [ObservableProperty]
+    private bool _imageIsMap;
+
+    /// <summary>What the DM's question becomes for Claude when the picture is a map.</summary>
+    public const string MapQuestion = "Un mapa de combate visto desde arriba, sin personas ni criaturas, con el piso, las paredes, las puertas y los objetos en su lugar: ";
+
+    /// <summary>Claude's picture goes under the board's map (one is needed first).</summary>
+    [RelayCommand]
+    private void UseImageAsBackground()
+    {
+        if (!IsImageAnswer)
+            return;
+        if (Image is not { HasImage: true } drawn)
+        {
+            AssistantStatus = "La imagen todavía no está: esperá a que termine de dibujarse.";
+            return;
+        }
+        if (BoardEditor.State is null)
+        {
+            AssistantStatus = "Primero armá el mapa en el tablero; después ponele la imagen de fondo.";
+            return;
+        }
+        BoardEditor.UseBackground(System.IO.Path.GetFileName(drawn.Path));
+        AssistantStatus = null;
+        IsAssistantOpen = false;
+        IsBoardOpen = true;
+    }
 
     /// <summary>A session's summary, which the DM may keep in the notebook's session log.</summary>
     public bool IsSummaryAnswer => _answered == AssistantTopic.Summary && HasAnswer;
@@ -1137,7 +1228,10 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             sheets[sheet.Name] = LobbySheet.From(sheet);
             characters[sheet.Name] = sheet.Character;
         }
-        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters, LobbyBoard.From(BoardEditor.IsShown ? BoardEditor.State : null, hideOthers: true)));
+        var board = BoardEditor.IsShown ? BoardEditor.State : null;
+        // What the DM covered with fog never leaves this PC.
+        table.Publish(new LobbySnapshot(entries, sheets, false, null, characters,
+            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board), portraits: BoardEditor.Board.FindPortrait)));
         PublishDm(table);
     }
 
@@ -1169,7 +1263,10 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         TakeEvents();
         // A player may have brought a portrait for their character.
         if (_images.ShowOwnPortraits(Party))
+        {
+            BoardEditor.Board.RefreshPictures();
             Publish();
+        }
         ShowRolls(Table?.Rolls);
         OnPropertyChanged(nameof(Players));
         OnPropertyChanged(nameof(HasPlayers));

@@ -167,6 +167,20 @@ h3.lab { margin: 14px 0 4px; }
 #map .cell { width: var(--cell); height: var(--cell); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.08); background: #3a3128; }
 #map .cell.Wall { background: #15110d; } #map .cell.Difficult { background: #5a4a2a; } #map .cell.Water { background: #2a4a6a; }
 #map .cell.Door { background: #7a5a2a; } #map .cell.Hazard { background: #7a2a2a; }
+/* A little texture on each terrain, drawn with gradients: stone blocks, stones, ripples, planks and embers */
+#map .cell.Wall { background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px);
+  background-size: 100% 50%, 50% 50%; }
+#map .cell.Difficult { background-image: radial-gradient(circle at 28% 32%, rgba(0,0,0,.4) 0 2px, transparent 3px),
+  radial-gradient(circle at 70% 64%, rgba(0,0,0,.35) 0 2.5px, transparent 3.5px), radial-gradient(circle at 45% 82%, rgba(0,0,0,.3) 0 1.5px, transparent 2.5px); }
+#map .cell.Water { background-image: repeating-linear-gradient(168deg, rgba(255,255,255,.1) 0 1.5px, transparent 1.5px 8px); }
+#map .cell.Door { background-image: linear-gradient(transparent 42%, rgba(20,20,24,.75) 42% 58%, transparent 58%),
+  linear-gradient(90deg, transparent 49%, rgba(0,0,0,.45) 49% 51%, transparent 51%); }
+#map .cell.Hazard { background-image: radial-gradient(circle at 38% 58%, rgba(255,170,60,.5), transparent 55%),
+  radial-gradient(circle at 75% 25%, rgba(255,120,40,.35), transparent 40%); }
+/* Fog of war: smoke where nothing is seen, a dark wash where the party saw before (without whoever stands there now) */
+#map .cell.fog { background-color: #221d18; background-image: radial-gradient(circle at 30% 35%, rgba(255,255,255,.07), transparent 60%),
+  radial-gradient(circle at 75% 70%, rgba(255,255,255,.05), transparent 55%), radial-gradient(circle at 60% 15%, rgba(0,0,0,.25), transparent 45%); }
+#map .cell.seen::after { content: ""; display: block; width: 100%; height: 100%; background: rgba(14,10,7,.45); }
 #map .cell.target { box-shadow: inset 0 0 0 1px rgba(232,137,60,.55); cursor: pointer; }
 #map .cell.target:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 #map .tok { position: absolute; width: calc(var(--cell) - 6px); height: calc(var(--cell) - 6px); margin: 3px; border-radius: 50%;
@@ -177,6 +191,60 @@ h3.lab { margin: 14px 0 4px; }
 #map .tok.down { opacity: .45; }
 #map .tok.mine { cursor: pointer; }
 #map .tok.picked { outline: 3px dashed var(--accent); outline-offset: 2px; }
+/* A change the DM just made: tokens slide from their old square, shake when hurt, and float the hit points lost or got back */
+#map .tok.slide { transition: left .35s ease-out, top .35s ease-out; }
+#map .tok.hit { animation: tokhit .36s linear; }
+#map .tok .hpchange { position: absolute; left: 50%; top: -16px; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+  font-size: 13px; font-weight: 700; color: #9e2414; background: #f8f0dc; border: 1px solid #9e2414; border-radius: 8px; padding: 0 5px;
+  animation: hprise 1.6s ease-out forwards; }
+#map .tok .hpchange.heal { color: #3d6b22; border-color: #3d6b22; }
+@keyframes tokhit { 0%, 100% { translate: 0 0; } 15% { translate: -4px 0; } 40% { translate: 4px 0; } 65% { translate: -3px 0; } 85% { translate: 2px 0; } }
+@keyframes hprise { 0% { opacity: 0; margin-top: 4px; } 10% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; margin-top: -26px; } }
+@media (prefers-reduced-motion: reduce) { #map .tok.slide { transition: none; } #map .tok.hit { animation: none; } #map .tok .hpchange { display: none; } }
+/* The place's light and weather: dusk warms the board; at night and in darkness only the party's torches light it (no shadows
+   behind walls here); rain, snow, mist, sand or embers drift over everything. Each layer moves exactly its tile per loop. */
+#map .light, #map .wx { position: absolute; inset: 0; pointer-events: none; }
+#map .light.dusk { background: radial-gradient(ellipse at center, rgba(150,72,24,.15) 55%, rgba(110,50,18,.32)); }
+#map .light.night { background: rgba(12,22,52,.66); }
+#map .light.dark { background: rgba(5,5,9,.88); }
+#map .wx.rain { background-image: radial-gradient(1px 9px at 20% 30%, rgba(205,220,240,.6), transparent),
+  radial-gradient(1px 7px at 70% 60%, rgba(205,220,240,.45), transparent), radial-gradient(1px 11px at 45% 85%, rgba(205,220,240,.5), transparent),
+  radial-gradient(1px 8px at 85% 10%, rgba(205,220,240,.4), transparent), radial-gradient(1px 10px at 10% 65%, rgba(205,220,240,.5), transparent);
+  background-size: 37px 61px, 53px 83px, 71px 109px, 43px 97px, 59px 127px; animation: wxrain 1.1s linear infinite; }
+@keyframes wxrain { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: 0 61px, 0 83px, 0 109px, 0 97px, 0 127px; } }
+#map .wx.storm { background-color: rgba(20,26,40,.12); background-image: radial-gradient(1px 12px at 20% 30%, rgba(190,205,232,.55), transparent),
+  radial-gradient(1px 9px at 70% 60%, rgba(190,205,232,.45), transparent), radial-gradient(1px 14px at 45% 85%, rgba(190,205,232,.5), transparent),
+  radial-gradient(1px 10px at 85% 15%, rgba(190,205,232,.4), transparent), radial-gradient(1px 13px at 10% 70%, rgba(190,205,232,.5), transparent),
+  radial-gradient(1px 11px at 60% 5%, rgba(190,205,232,.45), transparent);
+  background-size: 29px 61px, 41px 83px, 53px 109px, 31px 71px, 47px 97px, 37px 127px; animation: wxstorm .7s linear infinite; }
+@keyframes wxstorm { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: 0 61px, 0 83px, 0 109px, 0 71px, 0 97px, 0 127px; } }
+#map .wx.storm::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; animation: wxflash 9.3s linear infinite; }
+@keyframes wxflash { 0%, 32.2% { opacity: 0; } 32.8% { opacity: .55; } 33.8% { opacity: .08; } 34.4% { opacity: .42; } 38.2%, 76.3% { opacity: 0; }
+  76.9% { opacity: .3; } 80.6%, 100% { opacity: 0; } }
+#map .wx.snow { background-image: radial-gradient(circle at 30% 40%, rgba(250,252,255,.9) 0 1.6px, transparent 2.4px),
+  radial-gradient(circle at 70% 75%, rgba(250,252,255,.75) 0 1.2px, transparent 2px), radial-gradient(circle at 55% 15%, rgba(250,252,255,.6) 0 .9px, transparent 1.6px),
+  radial-gradient(circle at 15% 80%, rgba(250,252,255,.8) 0 1.4px, transparent 2.2px), radial-gradient(circle at 85% 35%, rgba(250,252,255,.55) 0 1px, transparent 1.7px),
+  radial-gradient(circle at 40% 60%, rgba(250,252,255,.7) 0 1.1px, transparent 1.9px);
+  background-size: 67px 71px, 97px 89px, 131px 127px, 113px 103px, 79px 83px, 151px 139px; animation: wxsnow 9s linear infinite; }
+@keyframes wxsnow { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: 67px 142px, -97px 178px, 131px 254px, -113px 206px, 79px 166px, -151px 278px; } }
+#map .wx.mist { background-image: radial-gradient(ellipse 40% 30% at 30% 40%, rgba(230,232,236,.38), transparent 70%),
+  radial-gradient(ellipse 35% 25% at 75% 70%, rgba(230,232,236,.32), transparent 70%), radial-gradient(ellipse 30% 20% at 60% 15%, rgba(230,232,236,.26), transparent 70%);
+  background-size: 420px 300px, 340px 260px, 560px 380px; animation: wxmist 60s linear infinite; }
+@keyframes wxmist { from { background-position: 0 0, 0 0, 0 0; } to { background-position: 420px 0, -340px 0, 560px 0; } }
+#map .wx.sand { background-color: rgba(190,150,90,.1); background-image: radial-gradient(14px 1px at 30% 40%, rgba(214,180,120,.6), transparent),
+  radial-gradient(10px 1px at 70% 75%, rgba(214,180,120,.5), transparent), radial-gradient(circle at 50% 20%, rgba(200,160,100,.7) 0 1px, transparent 1.5px),
+  radial-gradient(18px 1px at 20% 85%, rgba(214,180,120,.45), transparent), radial-gradient(circle at 85% 55%, rgba(200,160,100,.6) 0 .8px, transparent 1.3px);
+  background-size: 73px 31px, 97px 43px, 41px 29px, 131px 53px, 59px 37px; animation: wxsand .9s linear infinite; }
+@keyframes wxsand { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: -73px 0, -97px 0, -41px 29px, -131px 0, -59px 37px; } }
+#map .wx.embers { background-image: radial-gradient(circle at 30% 60%, rgba(255,190,90,.95) 0 1.2px, rgba(255,120,40,.35) 2px, transparent 4px),
+  radial-gradient(circle at 75% 25%, rgba(255,170,70,.85) 0 1px, rgba(255,110,30,.3) 1.8px, transparent 3.5px),
+  radial-gradient(circle at 50% 50%, rgba(120,110,100,.5) 0 1px, transparent 1.6px),
+  radial-gradient(circle at 15% 20%, rgba(255,200,110,.9) 0 .9px, rgba(255,120,40,.3) 1.6px, transparent 3px),
+  radial-gradient(circle at 80% 80%, rgba(140,130,120,.45) 0 .8px, transparent 1.4px);
+  background-size: 97px 113px, 131px 157px, 61px 73px, 149px 167px, 83px 89px; animation: wxembers 7s linear infinite; }
+@keyframes wxembers { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: 97px -226px, -131px -314px, 61px -146px, -149px -334px, 83px -178px; } }
+@media (prefers-reduced-motion: reduce) { #map .wx, #map .wx::after { animation: none; } }
 #boardNote { font-size: 13px; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
 
 /* Rolls at the table, as they happen: a dark tray card like a virtual tabletop's */
@@ -472,6 +540,8 @@ h3.lab { margin: 14px 0 4px; }
   function square(col, row) { return String.fromCharCode(65 + col) + (row + 1); }
   function parseSquare(sq) { var m = /^([A-Za-z])(\d{1,2})$/.exec(sq || ""); return m ? { col: m[1].toUpperCase().charCodeAt(0) - 65, row: +m[2] - 1 } : null; }
   function isTurn(t) { return board.turn && (board.turn === t.id || board.turn === slug(t.name)); }
+  // Fog of war, from the host: "#" nothing seen there, "-" seen before, "." in sight.
+  function fogAt(col, row) { var line = board.fog && board.fog[row]; return line ? line.charAt(col) || "." : "."; }
   function isMine(t) { return seat && (slug(t.name) === slug(seat) || t.id === slug(seat)); }
   function posOf(t) { return moved[t.id] || parseSquare(t.square); }
   function blocked(t) {
@@ -482,17 +552,39 @@ h3.lab { margin: 14px 0 4px; }
     return null;
   }
 
+  // How the DM's last change moved and hurt each token (by id), shown once by the next drawing.
+  var motion = {};
+  function changesOf(before, after, dragged) {
+    var found = {};
+    if (!before || !after || before.width !== after.width || before.height !== after.height) return found;
+    var old = {};
+    before.tokens.forEach(function (t) { old[t.id] = t; });
+    after.tokens.forEach(function (t) {
+      var o = old[t.id]; if (!o) return;
+      var from = dragged[t.id] || parseSquare(o.square), to = parseSquare(t.square), m = {};
+      if (from && to && (from.col !== to.col || from.row !== to.row)) m.from = from;
+      if (o.hitPoints != null && t.hitPoints != null && o.hitPoints !== t.hitPoints) m.change = t.hitPoints - o.hitPoints;
+      if (!(o.hitPoints != null && o.hitPoints <= 0) && t.hitPoints != null && t.hitPoints <= 0) m.fell = true;
+      if (m.from || m.change || m.fell) found[t.id] = m;
+    });
+    return found;
+  }
+
   function renderBoard(b) {
     var key = JSON.stringify(b);
     // A board that appears (the DM shows it, or a combat starts) opens big; the player can make it a line again.
     if (b && !board) boardMin = false;
-    if (key !== boardKey) { boardKey = key; board = b; moved = {}; picked = null; moveLines = {}; $("boardNote").textContent = ""; }
+    if (key !== boardKey) {
+      motion = changesOf(board, b, moved);
+      boardKey = key; board = b; moved = {}; picked = null; moveLines = {}; $("boardNote").textContent = "";
+    }
     $("board").classList.toggle("hidden", !board);
     $("board").classList.toggle("min", boardMin);
     $("boardToggle").textContent = boardMin ? "Abrir tablero" : "Minimizar";
     if (!board) return;
     var turn = board.tokens.filter(isTurn)[0];
-    $("boardTitle").textContent = "Ronda " + board.round + (turn ? " · Turno de " + turn.name : "");
+    var atmosphere = atmosphereOf(board);
+    $("boardTitle").textContent = "Ronda " + board.round + (turn ? " · Turno de " + turn.name : "") + (atmosphere ? " · " + atmosphere : "");
     var ini = $("initiative"); ini.textContent = "";
     board.tokens.slice().sort(function (a, b) { return (b.initiative == null ? -1e9 : b.initiative) - (a.initiative == null ? -1e9 : a.initiative); })
       .forEach(function (t) {
@@ -511,20 +603,33 @@ h3.lab { margin: 14px 0 4px; }
     board.terrain.forEach(function (t) { terrain[t.square.toUpperCase()] = t.kind; });
     for (var row = 0; row < board.height; row++) {
       for (var col = 0; col < board.width; col++) {
-        var sq = square(col, row), c = el("div", "cell " + (terrain[sq] || "Open"));
-        c.title = sq;
-        if (picked && terrain[sq] !== "Wall") c.classList.add("target");
+        var sq = square(col, row), fog = fogAt(col, row), c = el("div", "cell " + (terrain[sq] || "Open"));
+        c.title = fog === "#" ? sq + " · Niebla" : sq;
+        if (fog === "#") c.classList.add("fog");
+        else if (fog === "-") c.classList.add("seen");
+        if (picked && terrain[sq] !== "Wall" && fog !== "#") c.classList.add("target");
         (function (col, row) { c.addEventListener("click", function () { if (picked) moveTo(picked, col, row); }); })(col, row);
         map.appendChild(c);
       }
     }
+    drawLight(map, cell);
     board.tokens.forEach(function (t) {
       var p = posOf(t); if (!p) return;
       var words = t.name.split(" ").filter(Boolean), last = words[words.length - 1];
       var initials = words.length > 1 && /^\d+$/.test(last) ? words[0][0].toUpperCase() + last : words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : t.name.slice(0, 2);
       var b = el("button", "tok " + t.side + (isTurn(t) ? " turn" : "") + (t.hitPoints != null && t.hitPoints <= 0 ? " down" : "") + (isMine(t) ? " mine" : "") + (picked === t ? " picked" : ""), initials);
       var size = Math.max(1, Math.min(4, t.size || 1));
-      b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px";
+      var m = motion[t.id];
+      if (m && m.from) {
+        // From its old square to the new one.
+        b.style.left = (m.from.col * cell) + "px"; b.style.top = (m.from.row * cell) + "px";
+        b.classList.add("slide");
+        (function (b, p) { requestAnimationFrame(function () { requestAnimationFrame(function () { b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px"; }); }); })(b, p);
+      } else {
+        b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px";
+      }
+      if (m && (m.change < 0 || m.fell)) b.classList.add("hit");
+      if (m && m.change) b.appendChild(el("span", "hpchange" + (m.change > 0 ? " heal" : ""), (m.change > 0 ? "+" : "\u2212") + Math.abs(m.change)));
       if (size > 1) { b.style.width = (size * cell - 6) + "px"; b.style.height = (size * cell - 6) + "px"; }
       b.title = t.name + (t.hitPoints != null ? " · " + t.hitPoints + " PV" : "") + (t.armorClass != null ? " · CA " + t.armorClass : "") + (t.conditions && t.conditions.length ? " · " + t.conditions.join(", ") : "");
       b.addEventListener("click", function (e) {
@@ -538,6 +643,44 @@ h3.lab { margin: 14px 0 4px; }
       });
       map.appendChild(b);
     });
+    if (WEATHERS.hasOwnProperty(board.weather)) map.appendChild(el("div", "wx " + board.weather));
+    // Shown once: drawing again (picking a token, a resize) does not play it again.
+    motion = {};
+  }
+
+  // ---- The place's light and weather: only how the board looks, the DM applies them to the rules ----
+  var LIGHTS = { dusk: "Atardecer", night: "Noche", dark: "Oscuridad" };
+  var WEATHERS = { rain: "Lluvia", storm: "Tormenta", snow: "Nieve", mist: "Neblina", sand: "Viento y arena", embers: "Brasas y ceniza" };
+
+  function atmosphereOf(b) {
+    var parts = [];
+    if (LIGHTS.hasOwnProperty(b.light)) parts.push(LIGHTS[b.light]);
+    if (WEATHERS.hasOwnProperty(b.weather)) parts.push(WEATHERS[b.weather]);
+    return parts.join(" · ");
+  }
+
+  // Dusk warms the board. At night and in darkness it is dark but around the party's standing characters, each with a torch's
+  // light (20 feet bright, 20 more dim): the dark layer is masked away there, and a warm glow goes over the bright part.
+  function drawLight(map, cell) {
+    if (!LIGHTS.hasOwnProperty(board.light)) return;
+    if (board.light === "dusk") { map.appendChild(el("div", "light dusk")); return; }
+    var holes = [], glows = [];
+    board.tokens.forEach(function (t) {
+      var p = posOf(t);
+      if (!p || t.side !== "Party" || (t.hitPoints != null && t.hitPoints <= 0)) return;
+      var size = Math.max(1, Math.min(4, t.size || 1)), at = "circle at " + (p.col + size / 2) * cell + "px " + (p.row + size / 2) * cell + "px, ";
+      holes.push("radial-gradient(" + at + "transparent 0, transparent " + 3.25 * cell + "px, rgba(0,0,0,.7) " + 4.75 * cell + "px, rgba(0,0,0,.7) "
+        + 7 * cell + "px, #000 " + 8.5 * cell + "px)");
+      glows.push("radial-gradient(" + at + "rgba(255,150,50,.2) 0, rgba(255,150,50,.12) " + 3.5 * cell + "px, transparent " + 4.75 * cell + "px)");
+    });
+    var dark = el("div", "light " + board.light);
+    if (holes.length) {
+      var mask = holes.join(", ");
+      dark.style.webkitMaskImage = mask; dark.style.maskImage = mask;
+      dark.style.webkitMaskComposite = "source-in"; dark.style.maskComposite = "intersect";
+    }
+    map.appendChild(dark);
+    if (glows.length) { var torch = el("div", "light"); torch.style.backgroundImage = glows.join(", "); map.appendChild(torch); }
   }
 
   function moveTo(t, col, row) {
@@ -545,6 +688,7 @@ h3.lab { margin: 14px 0 4px; }
     if (why) { $("boardNote").textContent = why; picked = null; drawMap(); return; }
     var terrain = board.terrain.filter(function (x) { return x.square.toUpperCase() === square(col, row); })[0];
     if (terrain && terrain.kind === "Wall") { $("boardNote").textContent = "No se puede entrar en una pared."; return; }
+    if (fogAt(col, row) === "#") { $("boardNote").textContent = "No ves esa casilla: está en la niebla. Acercate por donde ves."; return; }
     var taken = board.tokens.some(function (o) {
       var q = posOf(o), n = Math.max(1, Math.min(4, o.size || 1));
       return o !== t && q && col >= q.col && col < q.col + n && row >= q.row && row < q.row + n && !(o.hitPoints != null && o.hitPoints <= 0);

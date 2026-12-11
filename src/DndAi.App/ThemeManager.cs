@@ -67,6 +67,8 @@ public static class ThemeManager
         for (var i = 0; i < colors.Count; i++)
             resources[colors[i].key] = TileBrush(tiles[i]);
         resources["ParchmentGrain"] = TileBrush(Parchment.Grain());
+        // The board's terrain: flagstones, stone walls, rubble, water, doors and embers over the palette's colors.
+        TerrainLook.Build(resources, palette);
     }
 
     private static ImageBrush TileBrush(byte[] pixels)

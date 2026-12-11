@@ -272,6 +272,9 @@ public sealed class StableDiffusionGenerator : IImageGenerator
 
     public const string PortraitStyle = "Fantasy tabletop roleplaying game character portrait, painterly digital art, head and shoulders, dramatic lighting, dark plain background, no text, no letters. ";
 
+    /// <summary>A board's picture: the place from straight above, empty, so the grid and the tokens go on it.</summary>
+    public const string MapStyle = "Top-down battle map for a fantasy tabletop roleplaying game, seen from directly above, flat orthographic view, painterly digital art, even soft lighting, clear floor, walls and doors, no people, no creatures, no grid, no text, no letters. ";
+
     /// <summary>Said when the scene has portraits to follow.</summary>
     public const string ReferenceNote = "The people from the reference images appear in this scene with the same faces, hair, clothes and gear. ";
 
@@ -286,7 +289,21 @@ public sealed class StableDiffusionGenerator : IImageGenerator
         _runner = runner;
     }
 
-    public static (int Width, int Height) Size(ImageKind kind) => kind == ImageKind.Portrait ? (640, 832) : (1024, 576);
+    public static (int Width, int Height) Size(ImageKind kind) => kind switch
+    {
+        ImageKind.Portrait => (640, 832),
+        // Boards are wider than tall more often than not, but not by as much as a scene; the board stretches it to its grid.
+        ImageKind.Map => (1024, 768),
+        _ => (1024, 576),
+    };
+
+    /// <summary>The art style said before the prompt.</summary>
+    public static string StyleOf(ImageKind kind) => kind switch
+    {
+        ImageKind.Portrait => PortraitStyle,
+        ImageKind.Map => MapStyle,
+        _ => SceneStyle,
+    };
 
     public async Task GenerateAsync(ImageRequest request, string outputPath, ImageBackend backend, IReadOnlyList<string>? references = null,
         IProgress<string>? progress = null, CancellationToken cancellationToken = default)
@@ -305,7 +322,7 @@ public sealed class StableDiffusionGenerator : IImageGenerator
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
             var temporary = outputPath + ".tmp.png";
             var (width, height) = Size(request.Kind);
-            var style = request.Kind == ImageKind.Portrait ? PortraitStyle : SceneStyle;
+            var style = StyleOf(request.Kind);
             var arguments = new List<string>
             {
                 "--diffusion-model", _installer.ModelPath(StableDiffusion.DiffusionModel),

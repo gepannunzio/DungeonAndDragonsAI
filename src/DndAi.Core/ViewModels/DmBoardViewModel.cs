@@ -10,13 +10,25 @@ using DndAi.Core.Dm;
 
 namespace DndAi.Core.ViewModels;
 
-/// <summary>A brush for the DM's map: a terrain to paint, or none to move tokens.</summary>
-public sealed record PaintTool(TerrainKind? Kind, string Name)
+/// <summary>A brush for the DM's map: a terrain to paint, fog to cover (true) or uncover (false) squares with, or none to move tokens.</summary>
+public sealed record PaintTool(TerrainKind? Kind, string Name, bool? Fog = null)
 {
     public override string ToString() => Name;
 }
 
 public sealed record DifficultyOption(EncounterDifficulty Value, string Name)
+{
+    public override string ToString() => Name;
+}
+
+/// <summary>How the place on the DM's board is lit, as the list shows it.</summary>
+public sealed record LightOption(BoardLight Value, string Name)
+{
+    public override string ToString() => Name;
+}
+
+/// <summary>What falls or blows over the DM's board, as the list shows it.</summary>
+public sealed record WeatherOption(BoardWeather Value, string Name)
 {
     public override string ToString() => Name;
 }
@@ -76,12 +88,17 @@ public sealed partial class DmBoardViewModel : ObservableObject
         _party = party;
         _changed = changed;
         _hurtCharacter = hurtCharacter;
-        Board = new CombatBoardViewModel(_ => true, (_, _) => { }, MoveAsync, isDm: true) { CellClicked = Paint, CellDragged = PaintOn, StrokeEnded = EndStroke };
+        Board = new CombatBoardViewModel(_ => true, (_, _) => { }, MoveAsync, isDm: true)
+        {
+            CellClicked = Paint, CellDragged = PaintOn, StrokeEnded = EndStroke, FogMode = BoardFogMode.Manual,
+        };
         Board.TokenPicked += token => SelectedToken = Tokens.FirstOrDefault(t => t.Id == token.Id);
         _selectedTool = Tools[0];
         _selectedDifficulty = Difficulties[1];
+        _selectedLight = Lights[0];
+        _selectedWeather = Weathers[0];
         if (saved is not null && BoardBlock.Parse(saved, null) is { State: { } state })
-            Show(state);
+            Show(state, live: false);
         FilterMonsters();
         RefreshMaps();
     }
@@ -117,12 +134,13 @@ public sealed partial class DmBoardViewModel : ObservableObject
         RefreshMaps();
     }
 
-    private void Show(BoardState? state)
+    /// <param name="live">A change made now (not the board the table opens with): the tokens show how it changed them.</param>
+    private void Show(BoardState? state, bool live = true)
     {
         var selected = SelectedToken?.Id;
         var target = AttackTarget?.Id;
         State = state;
-        Board.Apply(state is null ? BoardUpdate.End : new BoardUpdate(state, false));
+        Board.Apply(state is null ? BoardUpdate.End : new BoardUpdate(state, false), live: live);
         Tokens.Clear();
         TokenRows.Clear();
         foreach (var token in state?.InitiativeOrder ?? [])
@@ -135,6 +153,9 @@ public sealed partial class DmBoardViewModel : ObservableObject
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(TurnText));
         OnPropertyChanged(nameof(HasTokens));
+        OnPropertyChanged(nameof(HasBackground));
+        OnPropertyChanged(nameof(HasFog));
+        ShowAtmosphere(state);
     }
 
     /// <summary>Every token under the board, in initiative order, with what the DM keeps track of.</summary>
@@ -224,6 +245,59 @@ public sealed partial class DmBoardViewModel : ObservableObject
             Set(null, "Termina el combate.");
     }
 
+    // --- The map's picture --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Brings a picture from this PC (its path) into the table's pictures and gives its file name. Set by the table; a remote
+    /// DM's goes up to the host's PC first. Throws <see cref="Images.ImageImportException"/> with what went wrong.
+    /// </summary>
+    public Func<string, Task<string>>? ImportPicture { get; set; }
+
+    /// <summary>The map has a picture under it.</summary>
+    public bool HasBackground => State?.Background is not null;
+
+    /// <summary>A picture from this PC under the map, stretched to cover it.</summary>
+    [RelayCommand]
+    private async Task ChooseBackgroundAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || ImportPicture is null || !Ready(out _))
+            return;
+        try
+        {
+            Status = "Poniendo la imagen…";
+            UseBackground(await ImportPicture(path));
+        }
+        catch (Images.ImageImportException ex)
+        {
+            Status = ex.Message;
+        }
+        catch (Exception ex) when (ex is Lobby.LobbyException or IOException or UnauthorizedAccessException)
+        {
+            Status = $"No pude usar la imagen: {ex.Message}";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>Lays a picture of this table (its file name: one the DM brought, or Claude drew) under the map.</summary>
+    public void UseBackground(string name)
+    {
+        if (!Ready(out var state))
+            return;
+        Status = "La imagen quedó debajo del mapa. Pintá igual las paredes y el terreno: son los que cuentan para moverse.";
+        Set(state with { Background = name });
+    }
+
+    [RelayCommand]
+    private void ClearBackground()
+    {
+        if (State is not { Background: not null } state)
+            return;
+        Status = null;
+        Set(state with { Background = null });
+    }
+
     // --- Saved maps ---------------------------------------------------------------------------------------------------------
 
     public const int MaxMaps = 50;
@@ -287,7 +361,11 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         if (SelectedSavedMap is not { } map || map.ToState() is not { } saved)
             return;
-        var next = (State ?? new BoardState { Round = 1 }) with { Width = saved.Width, Height = saved.Height, Terrain = saved.Terrain };
+        var next = (State ?? new BoardState { Round = 1 }) with
+        {
+            Width = saved.Width, Height = saved.Height, Terrain = saved.Terrain, Background = saved.Background, Fog = saved.Fog,
+            Light = saved.Light, Weather = saved.Weather,
+        };
         foreach (var token in next.Tokens.Where(t => !next.Fits(t, t.Pos) || t.Squares.Any(s => next.TerrainAt(s) == TerrainKind.Wall)).ToList())
         {
             var board = next;
@@ -314,6 +392,109 @@ public sealed partial class DmBoardViewModel : ObservableObject
         Status = $"Mapa «{map.Name}» borrado.";
     }
 
+    // --- Light and weather ---------------------------------------------------------------------------------------------------
+
+    public IReadOnlyList<LightOption> Lights { get; } =
+        Enum.GetValues<BoardLight>().Select(l => new LightOption(l, BoardAtmosphere.Name(l))).ToList();
+
+    public IReadOnlyList<WeatherOption> Weathers { get; } =
+        Enum.GetValues<BoardWeather>().Select(w => new WeatherOption(w, BoardAtmosphere.Name(w))).ToList();
+
+    /// <summary>How the place is lit: at night and in darkness only the party's torches light the board.</summary>
+    [ObservableProperty]
+    private LightOption _selectedLight;
+
+    /// <summary>Rain, snow, mist... over the board.</summary>
+    [ObservableProperty]
+    private WeatherOption _selectedWeather;
+
+    // The lists are following the board (not the DM picking), so the board is not set again.
+    private bool _showingAtmosphere;
+
+    partial void OnSelectedLightChanged(LightOption value)
+    {
+        if (_showingAtmosphere || value is null)
+            return;
+        if (!Ready(out var state))
+            ShowAtmosphere(null);
+        else if (state.Light != value.Value)
+            Set(state with { Light = value.Value });
+    }
+
+    partial void OnSelectedWeatherChanged(WeatherOption value)
+    {
+        if (_showingAtmosphere || value is null)
+            return;
+        if (!Ready(out var state))
+            ShowAtmosphere(null);
+        else if (state.Weather != value.Value)
+            Set(state with { Weather = value.Value });
+    }
+
+    private void ShowAtmosphere(BoardState? state)
+    {
+        var was = _showingAtmosphere;
+        _showingAtmosphere = true;
+        try
+        {
+            SelectedLight = Lights.First(l => l.Value == (state?.Light ?? BoardLight.Day));
+            SelectedWeather = Weathers.First(w => w.Value == (state?.Weather ?? BoardWeather.None));
+        }
+        finally
+        {
+            _showingAtmosphere = was;
+        }
+    }
+
+    // --- Fog of war ----------------------------------------------------------------------------------------------------------
+
+    /// <summary>Some squares are covered: the players see nothing there, nor whoever stands in them.</summary>
+    public bool HasFog => State?.Fog.Count > 0;
+
+    /// <summary>The whole map under fog, to uncover it as the party explores.</summary>
+    [RelayCommand]
+    private void CoverAll()
+    {
+        if (!Ready(out var state))
+            return;
+        Status = "Todo el mapa quedó bajo la niebla. Destapá lo que vean con «Destapar la niebla» o «Destapar lo que ve el grupo».";
+        Set(BoardEdits.Cover(state, BoardEdits.All(state), true));
+    }
+
+    [RelayCommand]
+    private void UncoverAll()
+    {
+        if (State is not { Fog.Count: > 0 } state)
+            return;
+        Status = null;
+        Set(state with { Fog = new HashSet<GridPos>() });
+    }
+
+    /// <summary>
+    /// Uncovers what the party's characters see from where they stand: whatever no wall hides from them (doors and creatures do
+    /// not). The rest stays as it was.
+    /// </summary>
+    [RelayCommand]
+    private void RevealSight()
+    {
+        if (!Ready(out var state))
+            return;
+        if (!state.Tokens.Any(t => t.Side == TokenSide.Party))
+        {
+            Status = "Primero poné al grupo en el tablero.";
+            return;
+        }
+        var sight = FogOfWar.Sight(state);
+        var seen = BoardEdits.All(state).Where(p => sight.At(p) == FogLevel.Clear).ToList();
+        Status = seen.Any(state.Fog.Contains) ? null : "El grupo ya ve todo lo que tiene a la vista.";
+        if (seen.Any(state.Fog.Contains))
+            Set(BoardEdits.Cover(state, seen, false));
+    }
+
+    /// <summary>Whether the players do not see this token now (it stands in the fog), so the table's lines leave it out.</summary>
+    private static bool Unseen(BoardState state, BoardToken token) =>
+        state.Fog.Count > 0 && !FogOfWar.Manual(state).Shows(token);
+
     public IReadOnlyList<PaintTool> Tools { get; } =
     [
         new(null, "Mover fichas"),
@@ -323,6 +504,8 @@ public sealed partial class DmBoardViewModel : ObservableObject
         new(TerrainKind.Door, "Pintar puerta"),
         new(TerrainKind.Hazard, "Pintar peligro"),
         new(TerrainKind.Open, "Borrar terreno"),
+        new(null, "Tapar con niebla", Fog: true),
+        new(null, "Destapar la niebla", Fog: false),
     ];
 
     [ObservableProperty]
@@ -335,10 +518,27 @@ public sealed partial class DmBoardViewModel : ObservableObject
     private void Paint(GridPos pos)
     {
         _stroke = null;
-        if (State is not { } state || SelectedTool.Kind is not { } kind)
+        if (State is not { } state)
+            return;
+        if (SelectedTool.Fog is { } cover)
+        {
+            PaintFog(pos, cover);
+            return;
+        }
+        if (SelectedTool.Kind is not { } kind)
             return;
         _stroke = kind == TerrainKind.Open || state.TerrainAt(pos) == kind ? TerrainKind.Open : kind;
         PaintSquare(pos, _stroke.Value);
+    }
+
+    /// <summary>One square covered or uncovered, drawn at once; like the terrain, the board is kept when the stroke ends.</summary>
+    private void PaintFog(GridPos pos, bool cover)
+    {
+        if (State is not { } state || state.Fog.Contains(pos) == cover)
+            return;
+        Board.PaintFog(pos, cover);
+        State = Board.State;
+        _strokeChanged = true;
     }
 
     /// <summary>One square of the stroke, drawn at once; the board is kept and the table told when the stroke ends.</summary>
@@ -364,6 +564,11 @@ public sealed partial class DmBoardViewModel : ObservableObject
     /// <summary>The mouse, still down, went over another square: the stroke paints (or clears) it, never toggles it back.</summary>
     private void PaintOn(GridPos pos)
     {
+        if (SelectedTool.Fog is { } cover)
+        {
+            PaintFog(pos, cover);
+            return;
+        }
         if (State is not { } state || _stroke is not { } stroke || SelectedTool.Kind is null)
             return;
         if (state.TerrainAt(pos) == stroke)
@@ -393,6 +598,40 @@ public sealed partial class DmBoardViewModel : ObservableObject
             TokenSheet = creature is null ? null : SheetFor(creature, () => SelectedToken);
         OnPropertyChanged(nameof(CanRename));
         OnPropertyChanged(nameof(HasTokenSheet));
+        OnPropertyChanged(nameof(CanPortray));
+        OnPropertyChanged(nameof(HasTokenPortrait));
+    }
+
+    // --- A creature's portrait ------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Keeps a picture from this PC (its path) as the portrait every token of a creature wears, or takes it away (null path);
+    /// gives why not. Set by the table; a remote DM's goes up to the host's PC first.
+    /// </summary>
+    public Func<string, string?, Task<string?>>? CreaturePortrait { get; set; }
+
+    /// <summary>The chosen token is a creature (a character wears the portrait on their sheet).</summary>
+    public bool CanPortray => SelectedToken is { Side: not TokenSide.Party } && CreaturePortrait is not null;
+
+    /// <summary>The chosen token wears a portrait.</summary>
+    public bool HasTokenPortrait => SelectedToken is { } token && Board.FindPortrait?.Invoke(token) is not null;
+
+    [RelayCommand]
+    private Task ChooseTokenPortraitAsync(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? Task.CompletedTask : ChangeTokenPortraitAsync(path);
+
+    [RelayCommand]
+    private Task ClearTokenPortraitAsync() => ChangeTokenPortraitAsync(null);
+
+    private async Task ChangeTokenPortraitAsync(string? path)
+    {
+        if (SelectedToken is not { Side: not TokenSide.Party } token || CreaturePortrait is null)
+            return;
+        Status = path is null ? "Sacando el retrato…" : "Poniendo el retrato…";
+        var why = await CreaturePortrait(ImageStudio.CreatureOf(token), path);
+        Status = why ?? (path is null ? "Listo: esa criatura vuelve a mostrar sus iniciales." : "Listo: todas las fichas de esa criatura llevan el retrato.");
+        Board.RefreshPictures();
+        OnPropertyChanged(nameof(HasTokenPortrait));
     }
 
     // --- Names --------------------------------------------------------------------------------------------------------------
@@ -580,7 +819,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
             _hurtCharacter(new SheetChange(member.Name) { HitPoints = hurt.HitPoints });
             return;
         }
-        var line = hurt.HitPoints == 0 ? $"{token.Name} cae." : null;
+        var line = hurt.HitPoints == 0 && !Unseen(state, token) ? $"{token.Name} cae." : null;
         Set(BoardEdits.Update(state, token.Id, _ => hurt), line);
     }
 
@@ -620,22 +859,25 @@ public sealed partial class DmBoardViewModel : ObservableObject
     {
         if (!Ready(out var state))
             return;
-        var rolled = new List<string>();
+        var rolled = new List<BoardToken>();
         var party = _party();
         foreach (var token in state.Tokens.Where(t => t.Initiative is null))
         {
             var bonus = party.FirstOrDefault(c => BoardBlock.IsFor(token, c.Name))?.Initiative ?? MonsterFor(token)?.Initiative ?? 0;
             var total = _roller.RollDie(20) + bonus;
             state = BoardEdits.Update(state, token.Id, t => t with { Initiative = total });
-            rolled.Add($"{token.Name} {total}");
+            rolled.Add(token);
         }
         if (rolled.Count == 0)
         {
             Status = "Todos tienen iniciativa. Para cambiar una, elegí la ficha y escribila.";
             return;
         }
-        Status = null;
-        Set(state, "Iniciativa: " + string.Join(", ", rolled) + ".");
+        // Whoever waits in the fog rolls too, but the table does not hear of them.
+        var told = rolled.Where(t => !Unseen(state, t)).Select(t => $"{t.Name} {state.Tokens.First(x => x.Id == t.Id).Initiative}").ToList();
+        var hidden = rolled.Count - told.Count;
+        Status = hidden > 0 ? $"Tiraste también para {hidden} en la niebla: los jugadores no los ven en la iniciativa." : null;
+        Set(state, told.Count == 0 ? null : "Iniciativa: " + string.Join(", ", told) + ".");
     }
 
     [RelayCommand]
@@ -645,7 +887,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
             return;
         var next = BoardEdits.NextTurn(state);
         var turn = next.Tokens.FirstOrDefault(t => t.Id == next.Turn);
-        Set(next, turn is null ? null : $"Ronda {next.Round} · turno de {turn.Name}.");
+        Set(next, turn is null ? null : Unseen(next, turn) ? $"Ronda {next.Round} · turno de alguien que no ven." : $"Ronda {next.Round} · turno de {turn.Name}.");
     }
 
     /// <summary>A token dragged by the DM: anywhere, at any time.</summary>

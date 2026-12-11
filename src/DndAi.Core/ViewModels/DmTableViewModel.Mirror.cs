@@ -27,6 +27,12 @@ public sealed partial class DmTableViewModel
 
     private readonly Dictionary<string, string> _portraitVersions = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// One portrait file at a time on this PC: a sync bringing a portrait from the host and this DM keeping the one they just
+    /// sent would otherwise write the same file at once (Windows refuses the second), and the newest must be written last.
+    /// </summary>
+    private readonly SemaphoreSlim _portraitFiles = new(1, 1);
+
     private bool _syncing;
     private bool _syncAgain;
 
@@ -70,6 +76,22 @@ public sealed partial class DmTableViewModel
             }
         }
         await SyncAsync();
+        await BringBoardPictureAsync();
+    }
+
+    /// <summary>The board's picture is on the host's PC: this DM's app brings it before drawing it.</summary>
+    private async Task BringBoardPictureAsync()
+    {
+        if (_remote is null || BoardEditor.State?.Background is not { } key || _images.PathOf(key) is not null)
+            return;
+        try
+        {
+            if (await _remote.FetchAsync(key, cancellationToken: _remote.Stopping) is not null)
+                BoardEditor.Board.RefreshPictures();
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>The host's table has something new: lines, the players' requests, characters, portraits.</summary>
@@ -178,13 +200,24 @@ public sealed partial class DmTableViewModel
         {
             if (_portraitVersions.GetValueOrDefault(name) == file || file.Split('|') is not [var key, _])
                 continue;
-            if (await _remote!.FetchAsync(key, Path.Combine(_remote.Folder, key), _remote.Stopping) is null)
-                continue;
+            await _portraitFiles.WaitAsync(_remote!.Stopping);
+            try
+            {
+                if (await _remote.FetchAsync(key, Path.Combine(_remote.Folder, key), _remote.Stopping) is null)
+                    continue;
+            }
+            finally
+            {
+                _portraitFiles.Release();
+            }
             _portraitVersions[name] = file;
             changed = true;
         }
         if (changed)
+        {
             _images.ShowOwnPortraits(Party);
+            BoardEditor.Board.RefreshPictures();
+        }
     }
 
     /// <summary>A line of this DM's goes to the host's table, which keeps it and shows it to the players.</summary>
@@ -259,7 +292,57 @@ public sealed partial class DmTableViewModel
             var answer = await _remote.SendAsync(new LobbyDmCommand("portrait", Image: key, Character: sheet.Character.Name), _remote.Stopping);
             if (answer.Error is { } error)
                 return error;
-            sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, bytes);
+            await _portraitFiles.WaitAsync(_remote.Stopping);
+            try
+            {
+                sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, bytes);
+            }
+            finally
+            {
+                _portraitFiles.Release();
+            }
+            BoardEditor.Board.RefreshPictures();
+            return null;
+        }
+        catch (ImageImportException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            return $"No pude subir la imagen: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// A portrait the DM brings for a creature's tokens (or takes away, with no path): kept on the host's PC, which shows it to the
+    /// players, and here.
+    /// </summary>
+    private async Task<string?> SendCreaturePortraitAsync(string creature, string? path)
+    {
+        try
+        {
+            var bytes = path is null ? null : ImageFiles.Read(path);
+            string? key = null;
+            if (bytes is not null && (key = await _remote!.UploadAsync(bytes, _remote.Stopping)) is null)
+                return "No pude subir la imagen.";
+            var answer = await _remote!.SendAsync(new LobbyDmCommand("creature-portrait", Image: key, Name: creature), _remote.Stopping);
+            if (answer.Error is { } error)
+                return error;
+            var name = ImageStudio.CreaturePortraitName(creature);
+            await _portraitFiles.WaitAsync(_remote.Stopping);
+            try
+            {
+                if (bytes is null)
+                    _images.RemoveOwnPortrait(name);
+                else
+                    _images.SetOwnPortrait(name, bytes);
+            }
+            finally
+            {
+                _portraitFiles.Release();
+            }
+            BoardEditor.Board.RefreshPictures();
             return null;
         }
         catch (ImageImportException ex)
@@ -281,7 +364,7 @@ public sealed partial class DmTableViewModel
         var waiting = ChatImageViewModel.ForFile(Path.Combine(_remote!.Folder, "dibujando.png"), title);
         waiting.Status = "Dibujando en la PC del anfitrión…";
         Image = waiting;
-        var (path, error) = await _remote.DrawAsync(prompt, title, _remote.Stopping);
+        var (path, error) = await _remote.DrawAsync(prompt, title, _remote.Stopping, map: ImageIsMap);
         if (path is null)
         {
             waiting.Status = null;

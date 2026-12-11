@@ -174,6 +174,15 @@ public sealed class ImageStudio
     }
 
     /// <summary>Keeps a picture someone brought for the chat; returns it to show.</summary>
+    /// <summary>A picture of this campaign by its file name ("1a2b3c4d.png", "subido-….jpg"), or null when there is none.</summary>
+    public string? PathOf(string fileName)
+    {
+        if (ReferenceEquals(this, None) || !Core.Images.ImageFiles.FileName().IsMatch(fileName))
+            return null;
+        var path = System.IO.Path.Combine(_folder, fileName);
+        return File.Exists(path) ? path : null;
+    }
+
     public ChatImageViewModel SaveUpload(byte[] bytes, string caption)
     {
         var file = Core.Images.ImageFiles.SaveUpload(_folder, bytes);
@@ -196,6 +205,26 @@ public sealed class ImageStudio
         static string First(string n) => n.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? n;
         return _portraits.Where(p => First(p.Key) == wanted || p.Key == First(wanted)).Select(p => p.Value).LastOrDefault();
     }
+
+    /// <summary>
+    /// The name a creature's portrait is kept under (as an own portrait), so every token of that creature ("Trasgo 1",
+    /// "Trasgo 2") wears it. A token with no creature from the bestiary goes by its own name.
+    /// </summary>
+    public static string CreaturePortraitName(string creature) => "criatura " + creature.Trim();
+
+    /// <summary>The creature a token's portrait goes with: its bestiary creature, or its name.</summary>
+    public static string CreatureOf(Combat.BoardToken token) => token.Creature is { Length: > 0 } creature ? creature : token.Name;
+
+    /// <summary>
+    /// A board token's face on this PC: its character's portrait or any portrait with its name ("Goblin 2" takes the goblin's),
+    /// else the one the DM brought for its creature. Null for its initials.
+    /// </summary>
+    public string? TokenPortrait(Combat.BoardToken token) =>
+        PortraitOf(token.Name)?.ImagePath
+        ?? (token.Side != Combat.TokenSide.Party ? OwnPortraitOf(CreaturePortraitName(CreatureOf(token)))?.ImagePath : null);
+
+    /// <summary>Takes a character's or creature's own portrait away.</summary>
+    public void RemoveOwnPortrait(string name) => Core.Images.ImageFiles.RemoveOwnPortrait(_folder, name);
 
     /// <summary>
     /// The portraits a scene is drawn from. A portrait that was asked for but not drawn yet is drawn first, so the

@@ -14,9 +14,18 @@ public partial class CombatBoardView : UserControl
     }
 
     // The human DM's editor paints the square clicked; the layer keeps the mouse until the button is let go, so a quick
-    // stroke paints every square it crosses, even past a token or off the map and back.
+    // stroke paints every square it crosses, even past a token or off the map and back. With the ruler or an area on, the
+    // press starts it instead, at the exact spot (an area snaps to a corner or an edge).
     private void OnCellMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (DataContext is CombatBoardViewModel { HasTool: true } measuring)
+        {
+            var at = e.GetPosition(CellLayer);
+            measuring.PointerDown(at.X / CombatBoardViewModel.CellSize, at.Y / CombatBoardViewModel.CellSize);
+            CellLayer.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         if (sender is FrameworkElement { DataContext: BoardCellViewModel cell } && DataContext is CombatBoardViewModel { TakesCellClicks: true } board)
         {
             board.ClickCell(cell.Col, cell.Row);
@@ -36,6 +45,11 @@ public partial class CombatBoardView : UserControl
             return;
         }
         var at = e.GetPosition(CellLayer);
+        if (board.HasTool)
+        {
+            board.PointerMove(at.X / CombatBoardViewModel.CellSize, at.Y / CombatBoardViewModel.CellSize);
+            return;
+        }
         if (at.X < 0 || at.Y < 0)
             return;
         board.DragCell((int)(at.X / CombatBoardViewModel.CellSize), (int)(at.Y / CombatBoardViewModel.CellSize));
@@ -46,7 +60,10 @@ public partial class CombatBoardView : UserControl
         if (CellLayer.IsMouseCaptured)
             CellLayer.ReleaseMouseCapture();
         else if (DataContext is CombatBoardViewModel board)
+        {
             board.EndStroke();
+            board.PointerUp();
+        }
     }
 
     private void OnCellLayerMouseUp(object sender, MouseButtonEventArgs e)
@@ -55,11 +72,15 @@ public partial class CombatBoardView : UserControl
             CellLayer.ReleaseMouseCapture();
     }
 
-    // Letting go anywhere (or the window losing the mouse) ends the stroke, which the DM's editor then keeps once.
+    // Letting go anywhere (or the window losing the mouse) ends the stroke, which the DM's editor then keeps once, or leaves
+    // the ruler or the area where it was.
     private void OnCellLayerLostCapture(object sender, MouseEventArgs e)
     {
         if (DataContext is CombatBoardViewModel board)
+        {
             board.EndStroke();
+            board.PointerUp();
+        }
     }
 
     // Dragging a token: it follows the mouse, then snaps to the square it was dropped on.

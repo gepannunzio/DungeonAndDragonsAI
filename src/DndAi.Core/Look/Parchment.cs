@@ -100,37 +100,9 @@ public static class Parchment
         }
     }
 
-    /// <summary>Smooth value noise in [−1, 1] on a lattice of <paramref name="cells"/> per side, repeating on the tile.</summary>
-    private static double Noise(double x, double y, int cells, int seed)
-    {
-        var step = (double)Size / cells;
-        var fx = x / step;
-        var fy = y / step;
-        var x0 = (int)Math.Floor(fx);
-        var y0 = (int)Math.Floor(fy);
-        var tx = Smooth(fx - x0);
-        var ty = Smooth(fy - y0);
-        double At(int cx, int cy) => Hash(((cx % cells) + cells) % cells, ((cy % cells) + cells) % cells, seed) * 2 - 1;
-        var top = Lerp(At(x0, y0), At(x0 + 1, y0), tx);
-        var bottom = Lerp(At(x0, y0 + 1), At(x0 + 1, y0 + 1), tx);
-        return Lerp(top, bottom, ty);
-    }
+    private static double Noise(double x, double y, int cells, int seed) => TileNoise.Value(x, y, cells, seed, Size);
 
-    /// <summary>A repeatable number in [0, 1) for a point.</summary>
-    private static double Hash(int x, int y, int seed)
-    {
-        unchecked
-        {
-            var h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
-            h = (h ^ (h >> 13)) * 1274126177u;
-            h ^= h >> 16;
-            return (h & 0xFFFFFF) / (double)0x1000000;
-        }
-    }
-
-    private static double Smooth(double t) => t * t * (3 - 2 * t);
-
-    private static double Lerp(double a, double b, double t) => a + (b - a) * t;
+    private static double Hash(int x, int y, int seed) => TileNoise.Hash(x, y, seed);
 
     private static byte Clamp(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
 }

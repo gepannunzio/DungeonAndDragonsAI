@@ -107,7 +107,13 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
-        Board = new CombatBoardViewModel(IsPlayers, SetMoveLine);
+        // Fog of war: the party sees what its characters see on the board Claude runs (a setting turns it off).
+        Board = new CombatBoardViewModel(IsPlayers, SetMoveLine)
+        {
+            FindPicture = Images.PathOf, FogMode = _settings().BoardFog ? Combat.BoardFogMode.Sight : Combat.BoardFogMode.None,
+            // A token wears the portrait with its name: the character's own, or one the DM drew (an enemy's too).
+            FindPortrait = Images.TokenPortrait,
+        };
         for (var i = 0; i < campaign.Transcript.Count; i++)
         {
             // Level ups made in the app go back in where they were made.
@@ -286,7 +292,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         UpdateVisibleParty();
         Board.RecheckControl();
         // A joined player may have brought a portrait for their character.
-        Images.ShowOwnPortraits(Party);
+        if (Images.ShowOwnPortraits(Party))
+            Board.RefreshPictures();
         if (Table is { } table)
         {
             if (!ReferenceEquals(Images, ImageStudio.None))
@@ -445,7 +452,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         if (update is not null)
         {
             var wasFighting = Board.State is not null;
-            Board.Apply(update);
+            Board.Apply(update, live: live);
+            // The fight's map picture goes with it; a fight that starts takes the one drawn just before it.
+            if (update.Ended)
+                _boardMap = null;
+            else if (!wasFighting)
+                ShowBoardMap();
             SyncHitPoints();
             OnPropertyChanged(nameof(InputPrompt));
             // A fight just started: drums (replayed replies stay quiet).
@@ -503,7 +515,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
                 sheet.Portrait = portrait;
         }
         foreach (var image in images)
+        {
             WatchScene(image);
+            WatchPortrait(image);
+        }
+        if (images.LastOrDefault(i => i.Request.Kind == ImageKind.Map) is { } map)
+            UseBoardMap(map);
         if (narration.Length > 0 || images.Count > 0)
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules, Appear = live && !_liveShown });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
@@ -595,6 +612,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             if (sheet.IsCompanion || (Table is not null && !MyCharacters().Contains(sheet)))
                 return Task.FromResult<string?>("Solo podés cambiar el retrato de tu personaje.");
             sheet.Portrait = Images.SetOwnPortrait(sheet.Character.Name, Core.Images.ImageFiles.Read(path));
+            Board.RefreshPictures();
             PublishToLobby();
             return Task.FromResult<string?>(null);
         };

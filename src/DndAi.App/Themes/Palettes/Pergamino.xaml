@@ -21,12 +21,24 @@
     <SolidColorBrush x:Key="WaterBrush" Color="#7FA6B5" />
     <SolidColorBrush x:Key="DoorBrush" Color="#8C5A2B" />
     <SolidColorBrush x:Key="HazardBrush" Color="#B5523A" />
+    <!-- Fog of war: smoke where nothing is seen (drawn as a texture by TerrainLook), a dark wash where the party saw before -->
+    <SolidColorBrush x:Key="FogBrush" Color="#4B4238" />
+    <SolidColorBrush x:Key="FogExploredBrush" Color="#73291F16" />
     <SolidColorBrush x:Key="PartyTokenBrush" Color="#3E6B5C" />
     <SolidColorBrush x:Key="EnemyTokenBrush" Color="#8E2A1B" />
     <SolidColorBrush x:Key="NeutralTokenBrush" Color="#7A6E5B" />
     <SolidColorBrush x:Key="TokenTextBrush" Color="#FBF3DF" />
     <SolidColorBrush x:Key="TokenStrokeBrush" Color="#2A1C0E" />
     <SolidColorBrush x:Key="HitPointsBrush" Color="#3E6B5C" />
+    <!-- A blow or hit points back on a board token: its flash and the number that rises over it -->
+    <SolidColorBrush x:Key="DamageBrush" Color="#C0321F" />
+    <SolidColorBrush x:Key="HealBrush" Color="#6FA14A" />
+    <SolidColorBrush x:Key="DamageTextBrush" Color="#9E2414" />
+    <SolidColorBrush x:Key="HealTextBrush" Color="#3D6B22" />
+    <!-- The ruler and the areas of effect laid on the board: vermilion ink over the squares, lapis for the measure -->
+    <SolidColorBrush x:Key="AreaFillBrush" Color="#47C0471F" />
+    <SolidColorBrush x:Key="AreaStrokeBrush" Color="#A3341A" />
+    <SolidColorBrush x:Key="RulerBrush" Color="#2B4C8C" />
     <!-- The hit points bar as the character is hurt: at half or less, and at a quarter or less -->
     <SolidColorBrush x:Key="HitPointsWoundedBrush" Color="#A8741E" />
     <SolidColorBrush x:Key="HitPointsCriticalBrush" Color="#A3301C" />

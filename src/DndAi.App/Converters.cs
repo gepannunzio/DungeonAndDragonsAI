@@ -132,6 +132,61 @@ public sealed class ImageFileConverter : IValueConverter
 }
 
 /// <summary>
+/// A small picture (a token's portrait, its face in the initiative strip) decoded once per file, version and width, and shared
+/// by every place that draws it: the board is rebuilt on every change, and a portrait is a big file to decode again each time.
+/// The parameter is the decoded width in pixels (96 by default). The file is never locked.
+/// </summary>
+public sealed class ThumbnailConverter : IValueConverter
+{
+    private static readonly Dictionary<(string Path, long Stamp, int Width), BitmapSource> Cache = [];
+
+    /// <summary>Enough for a big table's faces; past it the cache starts over.</summary>
+    private const int MaxCached = 200;
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string { Length: > 0 } path)
+            return null;
+        var width = parameter is string text && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pixels) && pixels > 0 ? pixels : 96;
+        long stamp;
+        try
+        {
+            var file = new System.IO.FileInfo(path);
+            if (!file.Exists)
+                return null;
+            stamp = file.LastWriteTimeUtc.Ticks;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+        if (Cache.TryGetValue((path, stamp, width), out var cached))
+            return cached;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            image.UriSource = new Uri(path);
+            image.DecodePixelWidth = width;
+            image.EndInit();
+            image.Freeze();
+            if (Cache.Count >= MaxCached)
+                Cache.Clear();
+            Cache[(path, stamp, width)] = image;
+            return image;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or NotSupportedException or UriFormatException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>
 /// The width the full sheet is drawn at: the room it has (its scroll viewer's width less the scroll bar, at most the
 /// parameter, 1500) times the zoom. Values: the scroll viewer's ActualWidth, then the zoom level.
 /// </summary>
@@ -170,6 +225,29 @@ public sealed class DieSizeConverter : IValueConverter
         <= 4 => 50.0,
         _ => 40.0,
     };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Path markup the board's view model writes ("M 0,0 L 40,0 ... Z") as a geometry to draw; nothing for null or bad text.</summary>
+public sealed class GeometryTextConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string { Length: > 0 } text)
+            return null;
+        try
+        {
+            var geometry = System.Windows.Media.Geometry.Parse(text);
+            if (geometry.CanFreeze && !geometry.IsFrozen)
+                geometry.Freeze();
+            return geometry;
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
