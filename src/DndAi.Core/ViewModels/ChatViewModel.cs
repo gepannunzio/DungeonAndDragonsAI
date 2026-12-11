@@ -452,7 +452,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         if (update is not null)
         {
             var wasFighting = Board.State is not null;
-            Board.Apply(update);
+            Board.Apply(update, live: live);
             // The fight's map picture goes with it; a fight that starts takes the one drawn just before it.
             if (update.Ended)
                 _boardMap = null;

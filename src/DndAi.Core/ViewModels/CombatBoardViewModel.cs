@@ -29,6 +29,14 @@ public sealed record BoardLabel(string Text, double Offset);
 /// <summary>One entry of the map legend. <see cref="Brush"/> names the theme brush to draw its swatch with.</summary>
 public sealed record LegendItem(string Label, string Brush, bool IsToken = false);
 
+/// <summary>The flash over a token after a live change.</summary>
+public enum TokenPulse
+{
+    None,
+    Hurt,
+    Heal,
+}
+
 public sealed partial class BoardTokenViewModel : ObservableObject
 {
     private readonly Func<BoardToken, string?>? _findPortrait;
@@ -109,6 +117,40 @@ public sealed partial class BoardTokenViewModel : ObservableObject
 
     /// <summary>On the DM's board: the players do not see it, under the fog. Drawn faint.</summary>
     public bool IsFogged { get; init; }
+
+    // --- How a change just made (live, never a replay) left it: the board animates it once ---------------------------------
+
+    /// <summary>Where it was drawn before the change, in pixels from where it is now: it slides over from there.</summary>
+    public double SlideX { get; init; }
+
+    /// <inheritdoc cref="SlideX" />
+    public double SlideY { get; init; }
+
+    public bool Slides => SlideX != 0 || SlideY != 0;
+
+    /// <summary>It was not on the board before the change (it came in, or out of the fog): it pops in.</summary>
+    public bool Appears { get; init; }
+
+    /// <summary>The hit points the change took (negative) or gave back, floated over it once; null when unknown or the same.</summary>
+    public int? HitPointsChange { get; init; }
+
+    public bool HasHitPointsChange => HitPointsChange is not null;
+
+    /// <summary>"−7" or "+5".</summary>
+    public string? HitPointsChangeText => HitPointsChange switch
+    {
+        > 0 and var gained => $"+{gained}",
+        < 0 and var lost => $"\u2212{-lost}",
+        _ => null,
+    };
+
+    public bool IsHealing => HitPointsChange > 0;
+
+    /// <summary>The change left it at 0 hit points.</summary>
+    public bool JustFell { get; init; }
+
+    /// <summary>The flash over it after the change: a blow (or a fall), hit points back, or none.</summary>
+    public TokenPulse Pulse => JustFell || HitPointsChange < 0 ? TokenPulse.Hurt : HitPointsChange > 0 ? TokenPulse.Heal : TokenPulse.None;
 
     /// <summary>Where the token is drawn: the DM's square, or where the player just dragged it.</summary>
     [ObservableProperty]
@@ -443,7 +485,11 @@ public sealed partial class CombatBoardViewModel : ObservableObject
     /// The fog the host sent with the board (a joined player's app): the board comes stripped of the rest. Null works it out
     /// by <see cref="FogMode"/>.
     /// </param>
-    public void Apply(BoardUpdate update, FogView? fog = null)
+    /// <param name="live">
+    /// A change made now (a reply that just came in, the DM's hand, the host's new board), not a replay: the tokens show how it
+    /// changed them (they slide, pop in, float their hit points) and a blow or a healing sounds.
+    /// </param>
+    public void Apply(BoardUpdate update, FogView? fog = null, bool live = false)
     {
         _moveLines.Clear();
         Notice = null;
@@ -502,14 +548,45 @@ public sealed partial class CombatBoardViewModel : ObservableObject
                 RowLabels.Add(new BoardLabel((row + 1).ToString(), row * CellSize));
         }
 
+        // The tokens as they were drawn, to show how this change moved and hurt them. Only a change on the same map: a new
+        // place, or a fight that starts, just shows.
+        var before = new Dictionary<string, BoardTokenViewModel>();
+        var animate = live && State is not null && sameSize;
+        if (animate)
+        {
+            foreach (var shown in Tokens)
+                before.TryAdd(shown.Id, shown);
+        }
+        var hurt = false;
+        var healed = false;
         Tokens.Clear();
         foreach (var token in state.Tokens)
         {
             var seen = Fog?.Shows(token) != false;
             // The players' boards leave out whoever stands in the fog; the DM's draws them faint.
-            if (seen || IsDm)
-                Tokens.Add(new BoardTokenViewModel(token, _isPlayers(token), IsTurn(state, token), PortraitOf) { IsFogged = !seen });
+            if (!seen && !IsDm)
+                continue;
+            var was = before.GetValueOrDefault(token.Id);
+            var change = was?.Token.HitPoints is { } old && token.HitPoints is { } now && now != old ? now - old : (int?)null;
+            var fell = was is { IsDown: false } && token.HitPoints is <= 0;
+            // From where it was drawn: a token the player dragged is already where the change puts it.
+            var from = was?.Pos ?? token.Pos;
+            Tokens.Add(new BoardTokenViewModel(token, _isPlayers(token), IsTurn(state, token), PortraitOf)
+            {
+                IsFogged = !seen,
+                SlideX = (from.Col - token.Pos.Col) * CellSize,
+                SlideY = (from.Row - token.Pos.Row) * CellSize,
+                Appears = animate && was is null,
+                HitPointsChange = change,
+                JustFell = fell,
+            });
+            hurt |= change < 0 || fell;
+            healed |= change > 0;
         }
+        if (hurt)
+            Audio.Sfx.Play(Audio.SoundEffect.Hit);
+        else if (healed)
+            Audio.Sfx.Play(Audio.SoundEffect.Heal);
         Initiative.Clear();
         foreach (var token in state.InitiativeOrder)
         {

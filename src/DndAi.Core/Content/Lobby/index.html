@@ -191,6 +191,16 @@ h3.lab { margin: 14px 0 4px; }
 #map .tok.down { opacity: .45; }
 #map .tok.mine { cursor: pointer; }
 #map .tok.picked { outline: 3px dashed var(--accent); outline-offset: 2px; }
+/* A change the DM just made: tokens slide from their old square, shake when hurt, and float the hit points lost or got back */
+#map .tok.slide { transition: left .35s ease-out, top .35s ease-out; }
+#map .tok.hit { animation: tokhit .36s linear; }
+#map .tok .hpchange { position: absolute; left: 50%; top: -16px; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+  font-size: 13px; font-weight: 700; color: #9e2414; background: #f8f0dc; border: 1px solid #9e2414; border-radius: 8px; padding: 0 5px;
+  animation: hprise 1.6s ease-out forwards; }
+#map .tok .hpchange.heal { color: #3d6b22; border-color: #3d6b22; }
+@keyframes tokhit { 0%, 100% { translate: 0 0; } 15% { translate: -4px 0; } 40% { translate: 4px 0; } 65% { translate: -3px 0; } 85% { translate: 2px 0; } }
+@keyframes hprise { 0% { opacity: 0; margin-top: 4px; } 10% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; margin-top: -26px; } }
+@media (prefers-reduced-motion: reduce) { #map .tok.slide { transition: none; } #map .tok.hit { animation: none; } #map .tok .hpchange { display: none; } }
 #boardNote { font-size: 13px; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
 
 /* Rolls at the table, as they happen: a dark tray card like a virtual tabletop's */
@@ -498,11 +508,32 @@ h3.lab { margin: 14px 0 4px; }
     return null;
   }
 
+  // How the DM's last change moved and hurt each token (by id), shown once by the next drawing.
+  var motion = {};
+  function changesOf(before, after, dragged) {
+    var found = {};
+    if (!before || !after || before.width !== after.width || before.height !== after.height) return found;
+    var old = {};
+    before.tokens.forEach(function (t) { old[t.id] = t; });
+    after.tokens.forEach(function (t) {
+      var o = old[t.id]; if (!o) return;
+      var from = dragged[t.id] || parseSquare(o.square), to = parseSquare(t.square), m = {};
+      if (from && to && (from.col !== to.col || from.row !== to.row)) m.from = from;
+      if (o.hitPoints != null && t.hitPoints != null && o.hitPoints !== t.hitPoints) m.change = t.hitPoints - o.hitPoints;
+      if (!(o.hitPoints != null && o.hitPoints <= 0) && t.hitPoints != null && t.hitPoints <= 0) m.fell = true;
+      if (m.from || m.change || m.fell) found[t.id] = m;
+    });
+    return found;
+  }
+
   function renderBoard(b) {
     var key = JSON.stringify(b);
     // A board that appears (the DM shows it, or a combat starts) opens big; the player can make it a line again.
     if (b && !board) boardMin = false;
-    if (key !== boardKey) { boardKey = key; board = b; moved = {}; picked = null; moveLines = {}; $("boardNote").textContent = ""; }
+    if (key !== boardKey) {
+      motion = changesOf(board, b, moved);
+      boardKey = key; board = b; moved = {}; picked = null; moveLines = {}; $("boardNote").textContent = "";
+    }
     $("board").classList.toggle("hidden", !board);
     $("board").classList.toggle("min", boardMin);
     $("boardToggle").textContent = boardMin ? "Abrir tablero" : "Minimizar";
@@ -542,7 +573,17 @@ h3.lab { margin: 14px 0 4px; }
       var initials = words.length > 1 && /^\d+$/.test(last) ? words[0][0].toUpperCase() + last : words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase() : t.name.slice(0, 2);
       var b = el("button", "tok " + t.side + (isTurn(t) ? " turn" : "") + (t.hitPoints != null && t.hitPoints <= 0 ? " down" : "") + (isMine(t) ? " mine" : "") + (picked === t ? " picked" : ""), initials);
       var size = Math.max(1, Math.min(4, t.size || 1));
-      b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px";
+      var m = motion[t.id];
+      if (m && m.from) {
+        // From its old square to the new one.
+        b.style.left = (m.from.col * cell) + "px"; b.style.top = (m.from.row * cell) + "px";
+        b.classList.add("slide");
+        (function (b, p) { requestAnimationFrame(function () { requestAnimationFrame(function () { b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px"; }); }); })(b, p);
+      } else {
+        b.style.left = (p.col * cell) + "px"; b.style.top = (p.row * cell) + "px";
+      }
+      if (m && (m.change < 0 || m.fell)) b.classList.add("hit");
+      if (m && m.change) b.appendChild(el("span", "hpchange" + (m.change > 0 ? " heal" : ""), (m.change > 0 ? "+" : "\u2212") + Math.abs(m.change)));
       if (size > 1) { b.style.width = (size * cell - 6) + "px"; b.style.height = (size * cell - 6) + "px"; }
       b.title = t.name + (t.hitPoints != null ? " · " + t.hitPoints + " PV" : "") + (t.armorClass != null ? " · CA " + t.armorClass : "") + (t.conditions && t.conditions.length ? " · " + t.conditions.join(", ") : "");
       b.addEventListener("click", function (e) {
@@ -556,6 +597,8 @@ h3.lab { margin: 14px 0 4px; }
       });
       map.appendChild(b);
     });
+    // Shown once: drawing again (picking a token, a resize) does not play it again.
+    motion = {};
   }
 
   function moveTo(t, col, row) {

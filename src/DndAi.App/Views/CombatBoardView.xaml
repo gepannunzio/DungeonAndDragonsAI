@@ -191,11 +191,18 @@
                             <Style TargetType="ContentPresenter">
                                 <Setter Property="Canvas.Left" Value="{Binding Left}" />
                                 <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                                <!-- A token with a number rising over it comes above its neighbours -->
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasHitPointsChange}" Value="True">
+                                        <Setter Property="Panel.ZIndex" Value="1" />
+                                    </DataTrigger>
+                                </Style.Triggers>
                             </Style>
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid x:Name="Token" Width="{Binding Span}" Height="{Binding Span}" Background="Transparent"
+                                <!-- A change made now shows on it once: it slides from its old square, pops in, shakes when hurt (see Motion.Token) -->
+                                <Grid x:Name="Token" Width="{Binding Span}" Height="{Binding Span}" Background="Transparent" app:Motion.Token="{Binding}"
                                       MouseLeftButtonDown="OnTokenMouseDown" MouseMove="OnTokenMouseMove" MouseLeftButtonUp="OnTokenMouseUp">
                                     <Grid.ToolTip>
                                         <StackPanel>
@@ -216,6 +223,14 @@
                                     <Rectangle VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="4,0,0,1" Height="3"
                                                Width="{Binding HitPointsBarWidth}" Fill="{DynamicResource HitPointsBrush}"
                                                Visibility="{Binding HasHitPointsBar, Converter={StaticResource BoolToVisibility}}" />
+                                    <!-- A blow (red) or hit points back (green): a flash over it -->
+                                    <Ellipse Margin="4,3,4,7" Opacity="0" IsHitTestVisible="False" app:Motion.Pulse="{Binding Pulse}" />
+                                    <!-- The hit points it just lost or got back, rising over it -->
+                                    <Border x:Name="Change" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="-12,-10,-12,0" Padding="5,0,5,1"
+                                            CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource DamageTextBrush}" Background="{DynamicResource RaisedBackground}"
+                                            Visibility="Collapsed" IsHitTestVisible="False" app:Motion.FloatUp="{Binding HitPointsChangeText}">
+                                        <TextBlock x:Name="ChangeText" Text="{Binding HitPointsChangeText}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource DamageTextBrush}" />
+                                    </Border>
                                 </Grid>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding Side}" Value="Party">
@@ -226,6 +241,10 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsTurn}" Value="True">
                                         <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsHealing}" Value="True">
+                                        <Setter TargetName="Change" Property="BorderBrush" Value="{DynamicResource HealTextBrush}" />
+                                        <Setter TargetName="ChangeText" Property="Foreground" Value="{DynamicResource HealTextBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding HasPortrait}" Value="True">
                                         <Setter TargetName="Letters" Property="Visibility" Value="Collapsed" />

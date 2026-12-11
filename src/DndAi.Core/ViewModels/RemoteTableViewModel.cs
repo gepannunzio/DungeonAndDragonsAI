@@ -860,7 +860,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
                 _tokenPortraits[token.Id] = (portrait, token.PortraitVersion);
         }
         // The host sends the fog with the board, already stripped of what the party does not see.
-        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false), board?.ReadFog());
+        Board.Apply(board is null ? Combat.BoardUpdate.End : new Combat.BoardUpdate(board.ToState(), false), board?.ReadFog(), live);
         UpdateBoardRows(board);
         // This player's character just got the turn.
         var myTurn = Seat is { } seat && Board.State is { Turn: { } turn } state

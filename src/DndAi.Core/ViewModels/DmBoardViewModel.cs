@@ -84,7 +84,7 @@ public sealed partial class DmBoardViewModel : ObservableObject
         _selectedTool = Tools[0];
         _selectedDifficulty = Difficulties[1];
         if (saved is not null && BoardBlock.Parse(saved, null) is { State: { } state })
-            Show(state);
+            Show(state, live: false);
         FilterMonsters();
         RefreshMaps();
     }
@@ -120,12 +120,13 @@ public sealed partial class DmBoardViewModel : ObservableObject
         RefreshMaps();
     }
 
-    private void Show(BoardState? state)
+    /// <param name="live">A change made now (not the board the table opens with): the tokens show how it changed them.</param>
+    private void Show(BoardState? state, bool live = true)
     {
         var selected = SelectedToken?.Id;
         var target = AttackTarget?.Id;
         State = state;
-        Board.Apply(state is null ? BoardUpdate.End : new BoardUpdate(state, false));
+        Board.Apply(state is null ? BoardUpdate.End : new BoardUpdate(state, false), live: live);
         Tokens.Clear();
         TokenRows.Clear();
         foreach (var token in state?.InitiativeOrder ?? [])
