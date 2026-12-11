@@ -58,7 +58,7 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
     };
 }
 
-public sealed partial class ChatViewModel : ObservableObject, ISheetHost
+public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmersivePage
 {
     private readonly IDungeonMasterFactory _dmFactory;
     private readonly Func<Settings.AppSettings> _settings;
@@ -103,6 +103,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         _dmFactory = dmFactory;
         _roller = roller ??= new DiceRoller();
         Dice = new DiceTrayViewModel(roller, AppendToInput, delay);
+        Immersive = new ImmersiveViewModel(Dice);
         // The sheets start as the party was made; replaying the DM's replies below brings them to where the game is.
         Party = new(campaign.Party.Select(c => new CharacterSheetViewModel(c)));
         _selectedMember = Party.FirstOrDefault(p => !p.IsCompanion) ?? Party.FirstOrDefault();
@@ -159,6 +160,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         UpdateVisibleParty();
         RefreshLevelUps();
         ShowRecap();
+        ShowCover(delay ?? (t => Task.Delay(t)));
     }
 
     /// <summary>The characters the players can take: the ones the player controls; the DM's companions stay with the DM.</summary>
@@ -675,6 +677,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
 
     public DiceTrayViewModel Dice { get; }
 
+    /// <summary>F11: only the story, the board and the input box, with the sheet and the dice in a corner.</summary>
+    public ImmersiveViewModel Immersive { get; }
+
     /// <summary>The party's sheets. A player of the online room can add a character during play; none is ever taken out.</summary>
     public ObservableCollection<CharacterSheetViewModel> Party { get; }
 
@@ -782,6 +787,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         Input = "";
         Suggestions = [];
         Recap = null;
+        Cover = null;
         await RunAsync((dm, live) => Send(dm, text, live), echo: text);
     }
 

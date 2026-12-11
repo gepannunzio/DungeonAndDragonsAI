@@ -14,9 +14,49 @@ public partial class MainWindow : Window
         InitializeComponent();
         // Closing the window closes an open lobby, so the other players' pages say so.
         Closing += (_, _) => _ = ViewModel.ShutdownAsync();
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is MainViewModel old)
+                old.PropertyChanged -= OnViewModelChanged;
+            if (e.NewValue is MainViewModel model)
+                model.PropertyChanged += OnViewModelChanged;
+        };
     }
 
     private MainViewModel ViewModel => (MainViewModel)DataContext;
+
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsImmersive))
+            SetFullScreen(ViewModel.IsImmersive);
+    }
+
+    /// <summary>How the window was before the immersive mode took the whole screen; null while it is not immersive.</summary>
+    private (WindowStyle Style, ResizeMode Resize, WindowState State)? _beforeFullScreen;
+
+    /// <summary>The immersive mode covers the whole screen, the taskbar too; leaving it puts the window back as it was.</summary>
+    private void SetFullScreen(bool on)
+    {
+        if (on)
+        {
+            if (_beforeFullScreen is not null)
+                return;
+            _beforeFullScreen = (WindowStyle, ResizeMode, WindowState);
+            // A window maximized with its frame keeps out of the taskbar: it goes back to normal first, then fills the screen.
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+        else if (_beforeFullScreen is { } before)
+        {
+            _beforeFullScreen = null;
+            WindowState = WindowState.Normal;
+            WindowStyle = before.Style;
+            ResizeMode = before.Resize;
+            WindowState = before.State == WindowState.Minimized ? WindowState.Normal : before.State;
+        }
+    }
 
     private CampaignSummary? Selected => CampaignList.SelectedItem as CampaignSummary;
 

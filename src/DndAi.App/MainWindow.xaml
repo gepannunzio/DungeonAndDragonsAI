@@ -94,6 +94,9 @@
     </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Key="B" Modifiers="Control" Command="{Binding ToggleSidebarCommand}" />
+        <!-- Immersive mode: the story fills the screen (F11), Esc gives the window back -->
+        <KeyBinding Key="F11" Command="{Binding ToggleImmersiveCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding ExitImmersiveCommand}" />
     </Window.InputBindings>
 
     <Grid>
@@ -112,6 +115,9 @@
                 <Style TargetType="Border">
                     <Setter Property="Width" Value="248" />
                     <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsImmersive}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding IsSidebarHidden}" Value="True">
                             <DataTrigger.EnterActions>
                                 <BeginStoryboard>
@@ -287,7 +293,8 @@
         </Border>
 
         <!-- The handle that hides and shows the sidebar (also Ctrl+B) -->
-        <Border Grid.Column="1" Width="20" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Column="1" Width="20" Background="{DynamicResource SidebarBackground}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0"
+                Visibility="{Binding IsImmersive, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
             <Button Command="{Binding ToggleSidebarCommand}" VerticalAlignment="Top" Margin="0,22,0,0" Padding="0,10" BorderThickness="0"
                     FontSize="15" Foreground="{DynamicResource MutedTextBrush}">
                 <Button.Style>

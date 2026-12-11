@@ -42,6 +42,49 @@ public sealed partial class ChatViewModel
     [RelayCommand]
     private void CloseRecap() => Recap = null;
 
+    /// <summary>How long the chapter's cover stays before it goes away by itself.</summary>
+    public static readonly TimeSpan CoverDuration = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The chapter's cover: shown over the chat for a few seconds when a campaign that already started opens again (with the
+    /// visual effects on), like the first page of a new chapter. Null when there is none.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCover))]
+    private ChapterCover? _cover;
+
+    public bool HasCover => Cover is not null;
+
+    private void ShowCover(Func<TimeSpan, Task> delay)
+    {
+        if (!Campaign.HasStarted || _notebookStore is not { } store || !_settings().VisualEffects)
+            return;
+        var sessions = store.Read(Campaign.Id, NotebookSection.Sessions);
+        var played = PreviouslyOn.EntryCount(sessions);
+        var last = Campaigns.CampaignSummary.SessionTitle(sessions);
+        var cover = new ChapterCover(Title, played > 0 ? $"Sesión {played + 1}" : "La historia continúa", Scene?.ImagePath,
+            last is null ? null : $"La última vez: {last}");
+        Cover = cover;
+        _ = CloseCoverLaterAsync(cover, delay);
+    }
+
+    private async Task CloseCoverLaterAsync(ChapterCover cover, Func<TimeSpan, Task> delay)
+    {
+        await delay(CoverDuration);
+        if (ReferenceEquals(Cover, cover))
+            await CloseCoverAsync();
+    }
+
+    /// <summary>A click, or the time, puts the cover away; then, with the DM's replies read aloud, the voice reads «Previamente en…».</summary>
+    [RelayCommand]
+    private Task CloseCoverAsync()
+    {
+        if (Cover is null)
+            return Task.CompletedTask;
+        Cover = null;
+        return Recap is { } text ? Narrator.ReadNewAsync($"{RecapTitle}.\n\n{text}") : Task.CompletedTask;
+    }
+
     /// <summary>The DM's voice reads the recap, even with replies not read aloud.</summary>
     [RelayCommand]
     private Task ListenRecapAsync() => Recap is { } text
@@ -105,3 +148,6 @@ public sealed partial class ChatViewModel
         return member.Character;
     }
 }
+
+/// <summary>The first page of a chapter: the campaign's name, the session about to be played and the last one, over the newest scene.</summary>
+public sealed record ChapterCover(string Title, string Chapter, string? Scene, string? Last);

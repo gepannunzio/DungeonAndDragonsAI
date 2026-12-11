@@ -111,6 +111,19 @@
         <GradientStop Color="#00E8B84A" Offset="1" />
     </RadialGradientBrush>
     <SolidColorBrush x:Key="FallTextBrush" Color="#F3E6D0" />
+    <!-- A chapter's cover when a campaign opens again: dark leather (under the newest scene), shaded toward the foot, with light letters -->
+    <RadialGradientBrush x:Key="CoverBrush" Center="0.5,0.4" GradientOrigin="0.5,0.4" RadiusX="0.8" RadiusY="0.8">
+        <GradientStop Color="#FF4A3020" Offset="0" />
+        <GradientStop Color="#FF2A1A10" Offset="0.7" />
+        <GradientStop Color="#FF180E08" Offset="1" />
+    </RadialGradientBrush>
+    <LinearGradientBrush x:Key="CoverShadeBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#40140C06" Offset="0" />
+        <GradientStop Color="#60140C06" Offset="0.45" />
+        <GradientStop Color="#E0140C06" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="CoverTextBrush" Color="#F3E6C8" />
+    <SolidColorBrush x:Key="CoverGoldBrush" Color="#E0B850" />
     <!-- The soft shadow under a campaign's card on the home page -->
     <DropShadowEffect x:Key="CardShadow" ShadowDepth="3" Direction="270" BlurRadius="12" Color="#3A2410" Opacity="0.28" />
 </ResourceDictionary>
