@@ -60,6 +60,12 @@ public sealed record SheetSlotRow(string Label, IReadOnlyList<SheetSlotPip> Pips
 /// <summary>One spell slot: full while it is there to spend.</summary>
 public sealed record SheetSlotPip(bool Spent);
 
+/// <summary>A spell on the sheet: its name as stored (what opens its card) and the Spanish one, with the comma after it.</summary>
+public sealed record SheetSpell(string Name, string Display);
+
+/// <summary>The sheet's spells of one level: "Trucos", "1.º"... or "Otros".</summary>
+public sealed record SheetSpellGroup(string Label, IReadOnlyList<SheetSpell> Spells);
+
 /// <summary>A magic item as the sheet shows it: name, "Objeto maravilloso · Raro · sintonizado", and what it does.</summary>
 public sealed record SheetMagicItem(string Name, string Detail, string Description)
 {
@@ -288,8 +294,60 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public string Equipment => Character.Equipment;
 
-    /// <summary>Save DC and attack, then the spells by level, in Spanish.</summary>
+    private readonly List<SheetHistoryEntry> _history = [];
+    private IReadOnlyList<SheetHistoryGroup>? _historyGroups;
+
+    /// <summary>What the game changed on this sheet, newest first: rebuilt by replaying the campaign, or sent by the host.</summary>
+    public IReadOnlyList<SheetHistoryEntry> History => _history;
+
+    /// <summary>The history by session, for the sheet's «Cambios» tab.</summary>
+    public IReadOnlyList<SheetHistoryGroup> HistoryGroups => _historyGroups ??= SheetHistory.Groups(_history);
+
+    public bool HasHistory => _history.Count > 0;
+
+    /// <summary>Notes what changed since <paramref name="before"/>; nothing when the sheet is the same.</summary>
+    public void Remember(Character before, string why, int session, DateTimeOffset when)
+    {
+        var change = SheetChange.Describe(before, Character);
+        if (change.Length == 0)
+            return;
+        _history.Insert(0, new SheetHistoryEntry(change, why.Trim(), session, when));
+        if (_history.Count > SheetHistory.MaxEntries)
+            _history.RemoveAt(_history.Count - 1);
+        HistoryChanged();
+    }
+
+    /// <summary>The history as the host sent it, for a joined player's sheet.</summary>
+    public void SetHistory(IReadOnlyList<SheetHistoryEntry>? entries)
+    {
+        entries ??= [];
+        if (entries.SequenceEqual(_history))
+            return;
+        _history.Clear();
+        _history.AddRange(entries.Take(SheetHistory.MaxEntries));
+        HistoryChanged();
+    }
+
+    private void HistoryChanged()
+    {
+        _historyGroups = null;
+        OnPropertyChanged(nameof(History));
+        OnPropertyChanged(nameof(HistoryGroups));
+        OnPropertyChanged(nameof(HasHistory));
+    }
+
+    /// <summary>Save DC and attack, then the spells by level, in Spanish (the lobby page's lines).</summary>
     public IReadOnlyList<string> Spells => SrdSpells.SheetLines(Character);
+
+    /// <summary>"CD 13 · ataque +5 (INT)"; null for a class that does not cast.</summary>
+    public string? SpellcastingLine => Character.Spells.Count > 0 ? SrdSpells.CastingLine(Character) : null;
+
+    /// <summary>The spells by level, each one a link to its card.</summary>
+    public IReadOnlyList<SheetSpellGroup> SpellBook => SrdSpells.Groups(Character)
+        .Select(g => new SheetSpellGroup(g.Label, g.Spells
+            .Select((s, i) => new SheetSpell(s.Name, s.Display + (i < g.Spells.Count - 1 ? "," : "")))
+            .ToList()))
+        .ToList();
 
     public bool HasSpells => Character.Spells.Count > 0;
 

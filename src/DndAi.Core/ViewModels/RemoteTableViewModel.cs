@@ -21,7 +21,7 @@ public sealed record RequestedRoll(LobbyRollRequest Request, SheetRoll? Roll)
 /// In the host's online room the table also waits for the host to pick a campaign, lets this player make a character
 /// for a new one (or for a saved one with no character left for them), and pick one of a saved campaign's characters.
 /// </summary>
-public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable, ISheetHost, IImmersivePage
+public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDisposable, ISheetHost, IImmersivePage, ISpellCardsHost
 {
     private readonly Notes.NotesStore? _notesStore;
     private CampaignSettings? _creation;
@@ -64,6 +64,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             FindPicture = BoardPicture,
             FindPortrait = TokenPortrait,
         };
+        // The party's region map, as the host shows it: its picture comes from the host's PC once.
+        Region.FindPicture = BoardPicture;
         SheetEditor = new SheetEditorViewModel(EditOnHostAsync, "Se lo mandaste al DM: tu hoja cambia cuando lo apruebe.");
         _selectedPlayerTopic = PlayerTopics[0];
         _lobby = lobby;
@@ -83,6 +85,9 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
 
     /// <summary>How big the full sheet is drawn.</summary>
     public SheetZoomViewModel SheetZoom { get; }
+
+    /// <summary>The card a spell on the sheet opens, translated by Claude on this PC.</summary>
+    public SpellCardsViewModel SpellCards { get; } = new();
 
     /// <summary>The party's journal, as the host's DM keeps it.</summary>
     public JournalViewModel Journal { get; } = new();
@@ -196,7 +201,10 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             (command, ct) => _lobby.DmAsync(_token, command, ct),
             (key, ct) => _lobby.ImageAsync(_token, key, ct),
             (bytes, ct) => _lobby.UploadAsync(_token, "chat", bytes, ct),
-            _imageFolder, Path.Combine(_imageFolder, "cuaderno-dm"));
+            _imageFolder, Path.Combine(_imageFolder, "cuaderno-dm"))
+        {
+            Typing = (on, channel) => _lobby.TypingAsync(_token, on, channel, _stop.Token),
+        };
         _dmLink = link;
         try
         {
@@ -206,6 +214,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             var table = _dmFactory?.Invoke(campaign, link) ?? new DmTableViewModel(campaign, delay: _trayDelay, sheetZoom: SheetZoom,
                 images: new ImageStudio(null, () => new Settings.AppSettings(), link.Folder), notes: _notesStore,
                 notebook: new Notebook.NotebookStore(link.NotebookRoot), remote: link);
+            table.SpellCards.Translator ??= SpellCards.Translator;
             DmTable = table;
             IsLoadingDm = false;
             await table.StartRemoteAsync();
@@ -473,6 +482,39 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
     /// <summary>Who is at the table, such as "Anfitrión (Bram) · Ana (Lira)".</summary>
     [ObservableProperty]
     private string _players = "";
+
+    /// <summary>The same people, each with whether their app or page is there right now (the green dot).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<LobbyPerson> _people = [];
+
+    private TypingSignal? _typingSignal;
+
+    /// <summary>Tells the table this player is writing, and where.</summary>
+    private TypingSignal Typing => _typingSignal ??= new TypingSignal((on, channel) => _lobby.TypingAsync(_token, on, channel, _stop.Token));
+
+    /// <summary>Who writes where this player can see it, as the last view said.</summary>
+    private IReadOnlyList<LobbyTyping>? _typingSeen;
+
+    /// <summary>The selected channel as the table names it: null for the table, the DM's, or the character a whisper goes to.</summary>
+    private string? TypingChannel => SelectedChannel?.Kind switch
+    {
+        RemoteChannelKind.Dm => LobbyHost.DmChannel,
+        RemoteChannelKind.Whisper => SelectedChannel.With,
+        _ => null,
+    };
+
+    /// <summary>«Lira (Ana) está escribiendo…» in the channel open now; null when nobody writes there.</summary>
+    public string? TypingLine => TypingText.In(_typingSeen, TypingChannel);
+
+    partial void OnInputChanged(string value) => SignalTyping();
+
+    private void SignalTyping()
+    {
+        if (Seat is null || IsEnded)
+            Typing.Stop();
+        else
+            Typing.Typed(Input, TypingChannel);
+    }
 
     [ObservableProperty]
     private bool _dmBusy;
@@ -805,6 +847,12 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         DmBusy = view.DmBusy;
         HostStatus = view.Status;
         Players = string.Join(" · ", view.Players);
+        People = view.People ?? view.Players.Select(p => new LobbyPerson(p, true)).ToList();
+        _typingSeen = view.Typing;
+        OnPropertyChanged(nameof(TypingLine));
+        if (_dmLink is { } dmLink)
+            dmLink.People = People.Where(p => p.Name != view.You + " (DM)").ToList();
+        DmTable?.ShowTyping(view.Typing, People);
         Queued = view.Queued.Select(q => $"{q.Speaker}: {q.Text}").ToList();
         PendingRolls = view.PendingRolls ?? [];
         IsHumanDm = view.HumanDm;
@@ -815,12 +863,16 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         History.AddTable(view.Rolls, r => r.Roller == me);
         _edition = view.Edition ?? RulesEdition.Classic2014;
         SheetEditor.Edition = _edition;
+        SpellCards.Edition = _edition;
         UpdateChannels(view);
         Journal.Load(view.Journal, speak);
+        Region.Show(view.Region?.ToMap() ?? Story.RegionMap.Empty, quietly: !speak);
+        Region.SetUnplaced(Journal.Entries);
         Cast.Hint(view.Voices);
         UpdateEntries(view.Entries, speak && view.Dm is null);
         UpdateDm(view.Dm, view.Rolls);
         UpdateSheet(state.Character, live: speak);
+        Sheet?.SetHistory(view.Sheet?.History);
         LevelUpReady = view.Sheet?.LevelUpReady ?? false;
         UpdateRequests(view.RollRequests);
         // Something written just reached this player's sheet: it comes sealed over the chat.

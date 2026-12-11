@@ -80,7 +80,14 @@ public sealed partial class DiceTrayViewModel : ObservableObject
 
     /// <summary>Every die of the roll, each with its own shape: random while tumbling, then what fell.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanShowSolids))]
     private IReadOnlyList<DieFace> _faces = [new DieFace(20, "20")];
+
+    /// <summary>
+    /// The dice can be drawn as 3D solids landing on their number (<see cref="DieSolid"/>): not a d100, nor a total typed in
+    /// for several dice, which are drawn flat.
+    /// </summary>
+    public bool CanShowSolids => DieSolid.CanShow(Faces);
 
     /// <summary>How the last roll landed: a natural 20 or 1 on a lone d20 gets its effect. Plain while rolling.</summary>
     [ObservableProperty]

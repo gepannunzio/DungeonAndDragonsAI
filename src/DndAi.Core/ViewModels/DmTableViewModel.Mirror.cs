@@ -77,6 +77,7 @@ public sealed partial class DmTableViewModel
         }
         await SyncAsync();
         await BringBoardPictureAsync();
+        await BringRegionPictureAsync();
     }
 
     /// <summary>The board's picture is on the host's PC: this DM's app brings it before drawing it.</summary>
@@ -364,7 +365,7 @@ public sealed partial class DmTableViewModel
         var waiting = ChatImageViewModel.ForFile(Path.Combine(_remote!.Folder, "dibujando.png"), title);
         waiting.Status = "Dibujando en la PC del anfitrión…";
         Image = waiting;
-        var (path, error) = await _remote.DrawAsync(prompt, title, _remote.Stopping, map: ImageIsMap);
+        var (path, error) = await _remote.DrawAsync(prompt, title, _remote.Stopping, PictureKind);
         if (path is null)
         {
             waiting.Status = null;

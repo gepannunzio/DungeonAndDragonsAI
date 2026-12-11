@@ -26,7 +26,7 @@
                     <views:DiceTrayView DataContext="{Binding Dice}" />
                 </Border>
                 <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding SelectedMember}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
-                                      RollCommand="{Binding RollFromSheetCommand}" />
+                                      RollCommand="{Binding RollFromSheetCommand}" SpellCards="{Binding SpellCards}" />
             </DockPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -125,6 +125,11 @@
                 <Button DockPanel.Dock="Right" Command="{Binding Journal.OpenCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce">
                     <app:IconLabel Icon="{StaticResource IconJournal}" Content="{Binding Journal.ButtonText}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Region.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El mapa de la región, con los lugares que el grupo conoce"
+                        Visibility="{Binding Region.HasMap, Converter={StaticResource BoolToVisibility}}">
+                    <app:IconLabel Icon="{StaticResource IconCompass}" Content="{Binding Region.ButtonText}" />
                 </Button>
                 <Button DockPanel.Dock="Right" Command="{Binding Gallery.OpenCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Galería: las escenas y los retratos de la campaña">
@@ -245,6 +250,20 @@
                                 <DockPanel Margin="0,2">
                                     <Button DockPanel.Dock="Right" Content="Sacar" Style="{StaticResource ChipButton}" CommandParameter="{Binding}"
                                             Command="{Binding DataContext.KickCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                    <Ellipse Width="8" Height="8" Margin="0,0,7,0" VerticalAlignment="Center" StrokeThickness="1">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="Transparent" />
+                                                <Setter Property="Stroke" Value="{DynamicResource MutedTextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Connected}" Value="True">
+                                                        <Setter Property="Fill" Value="{DynamicResource OnlineBrush}" />
+                                                        <Setter Property="Stroke" Value="{DynamicResource OnlineBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
                                     <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}">
                                         <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" />
                                         <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource MutedTextBrush}" />
@@ -320,6 +339,9 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <!-- Who else at the open table is writing -->
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TypingLine}" Style="{StaticResource MutedText}" FontSize="12" FontStyle="Italic" Margin="2,0,0,4"
+                       Visibility="{Binding TypingLine, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             <Button DockPanel.Dock="Right" Content="Enviar" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Padding="26,0" MinHeight="52"
                     Command="{Binding SendCommand}" VerticalAlignment="Bottom" />
             <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}"
@@ -640,6 +662,9 @@
             </Border>
         </DockPanel>
     </Grid>
+
+    <!-- The region map: the land the party travels, with the places it knows -->
+    <views:RegionMapOverlay DataContext="{Binding Region}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- Dramatic moments: a fall to 0 hit points, a level up, the victory music (off with the visual effects) -->
     <views:DramaOverlay DataContext="{Binding Drama}" Grid.ColumnSpan="2" Panel.ZIndex="12" />

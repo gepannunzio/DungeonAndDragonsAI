@@ -54,12 +54,18 @@ En la pestaña **Actions** del repositorio, abrí la última corrida verde del w
   - **Abrir**.
   - **Renombrar** (también F2): cambia solo el nombre que ves en la lista. La partida y el DM siguen igual.
   - **Exportar para compartir…**: guarda la campaña en un archivo `.dndai` para pasársela a un amigo (ver abajo).
+  - **Libro de la campaña…**: guarda la historia como un libro para leer, imprimir o pasar en PDF (ver abajo).
   - **Borrar** (también Supr).
 - **Importar…** (arriba de la lista): suma una campaña que te pasaron.
 - **Compartir una campaña con amigos**:
   - **Exportar** arma un archivo `.dndai` con la campaña (configuración, grupo, la conversación con el DM o la mesa, mapas y criaturas propias), sus imágenes y el cuaderno del DM. **Tus notas personales no van.** Ojo: el archivo trae la historia y el cuaderno, con los secretos del DM.
-  - **Importar…** pregunta si la seguís **desde donde quedó** o la empezás **desde el principio** (el mismo mundo, los mismos personajes como se crearon y el mismo plan del cuaderno, sin lo que pasó). La campaña entra como una nueva (si ya tenés una con ese nombre, se llama «… (importada)») y se abre.
+  - **Importar…** pregunta si la seguís **desde donde quedó** o la empezás **desde el principio** (el mismo mundo, los mismos personajes como se crearon y el mismo plan del cuaderno, sin lo que pasó; el mapa de la región de un DM humano vuelve con sus lugares ocultos y sin mostrar). La campaña entra como una nueva (si ya tenés una con ese nombre, se llama «… (importada)») y se abre.
   - Si la siguen desde donde quedó con Claude Code, el primer mensaje le pasa al DM lo que pasó hasta ahí, porque la sesión de Claude Code quedó en la otra PC. Una campaña creada con la API key necesita una API key en la PC que la importa (el motor de cada campaña no cambia).
+- **Libro de la campaña**: la historia contada como un libro, en una sola página web que la app guarda donde le digas y abre en tu navegador. Lo arma la app en tu PC (no le pregunta nada a Claude, no gasta tu plan) y lleva adentro las imágenes y las letras, así que se ve igual en cualquier PC y se puede mandar como un solo archivo.
+  - Trae una **portada** (el nombre, las fechas, la primera escena dibujada y el grupo), **Los protagonistas** (cada personaje con su retrato, raza, clase y nivel como quedó, y el comienzo de su historia; los compañeros que juega el DM dicen «compañero del grupo»), el **Índice**, un **capítulo por sesión** y, si el DM llevó el diario, **Lo que el grupo sabe** (misiones, personas y lugares).
+  - Las sesiones se cuentan igual que en los **Cambios** de la hoja: una pausa de 3 horas o más, o **Terminar sesión**, empieza la siguiente. Cada capítulo lleva el número en romanos, el título de su primera escena y el día; adentro va lo que contó el DM (con la letra capital, los nombres de quien habla en rojo y los separadores de escena), lo que dijo y tiró cada jugador, las escenas dibujadas con su título y las cartas.
+  - Solo entra **lo que vio toda la mesa**: en una campaña que dirige una persona quedan afuera los canales privados con el DM, los susurros y las tiradas ocultas; en una campaña con Claude donde se sumaron otros jugadores, una carta para un solo personaje queda en su hoja (si jugaste solo, entran todas). Las notas de la app, los movimientos del tablero, las áreas medidas y el cuaderno del DM nunca entran.
+  - Para imprimirlo o guardarlo en PDF: **Ctrl+P** en el navegador. Cada capítulo empieza en una hoja nueva.
 - **El aspecto**: la app es un manuscrito. El papel tiene fibras y manchas de pergamino (la app las dibuja sola, no descarga nada), los bordes de la ventana se oscurecen como a la luz de una vela, los botones principales son sellos de lacre que brillan en dorado al pasar el mouse, la pestaña elegida lleva una cinta de marcador, las barras de desplazamiento son finas y los botones llevan íconos dibujados (de game-icons.net) en lugar de emojis. La luz de vela y los demás efectos se apagan en **Configuración → Apariencia → Efectos visuales**.
 - La primera vez que abrís la app sin servidor de salas, te ofrece **Jugar online con tus amigos** (ver [A distancia](#132-a-distancia-cada-uno-con-su-app)). Si tocás **Ahora no**, no te lo vuelve a preguntar.
 
@@ -163,19 +169,24 @@ Si la campaña empieza en un nivel mayor que 1, cada personaje (a mano o hecho p
 
 **Diario del grupo**: el botón **Diario** de arriba abre lo que el grupo sabe hasta ahora, en tres columnas: **Misiones** (las abiertas primero, con su estado: Abierta, Cumplida o Fallida), **Personas** y **Lugares**, cada una con una nota corta. Lo escribe el DM a medida que juegan (solo lo que los personajes vieron o saben, nunca sus secretos), y cuando anota algo nuevo el botón dice **Diario •** hasta que lo abrís. Se arma de nuevo al abrir la campaña. Lo ven también los jugadores que se unen: en la app con el mismo botón, en el navegador al final del dorso de la hoja. En una mesa con DM humano no hay diario (podés usar el cuaderno).
 
+**Mapa de la región**: cuando el viaje lo pide (salen de la ciudad, llegan a una comarca nueva), el DM dibuja la región vista desde arriba, como un mapa de viaje, y aparece el botón **Mapa** (con una brújula) arriba del chat; dice **Mapa •** cuando hay algo nuevo hasta que lo abrís. Los lugares del diario que el DM ubica quedan marcados con un sello de lacre y su nombre (pasá el mouse para leer su nota; la lista de la derecha los tiene todos), y la tierra lejos de los lugares que conocen se ve borrosa, como sin explorar. Los lugares del diario que todavía no tienen sitio en el mapa aparecen abajo de la lista. Un mapa nuevo (otra región) empieza sin marcas. Necesita las imágenes activadas para dibujarse; mientras tanto dice que se está dibujando. **Esc** o **← Volver a la partida** lo cierran. Lo ven también los jugadores que se unen con la app (no en el navegador).
+
 **Sugerencias de acciones**: si tildás **Sugerencias** (arriba del cuadro donde escribís), el DM termina cada respuesta con dos a cuatro ideas cortas de qué podría hacer tu personaje. Tocás una y queda escrita en el cuadro (delante de lo que ya tenías, por ejemplo una tirada) para que la cambies o la mandes; nada se envía solo, y podés hacer cualquier otra cosa. Vienen apagadas; el tilde queda guardado para todas las campañas. Son para jugar solo: con la mesa abierta a otros jugadores el DM no las escribe y la casilla no aparece.
 
 ---
 
 ## 6. La hoja de personaje
 
-En el chat, **Hoja completa** abre la hoja de papel **en una ventana aparte**, con los dados al costado: la podés llevar a un segundo monitor y seguir jugando en la ventana principal. Se cierra con la ✕ de la ventana, y la próxima vez se abre donde la dejaste (mientras la app esté abierta). Si ya está abierta, **Hoja completa** la trae al frente. Tiene tres pestañas:
+En el chat, **Hoja completa** abre la hoja de papel **en una ventana aparte**, con los dados al costado: la podés llevar a un segundo monitor y seguir jugando en la ventana principal. Se cierra con la ✕ de la ventana, y la próxima vez se abre donde la dejaste (mientras la app esté abierta). Si ya está abierta, **Hoja completa** la trae al frente. Tiene tres pestañas, y una cuarta cuando la hoja ya cambió:
 
 - **Hoja**: atributos, salvaciones, habilidades (★ marca la pericia), ataques con sus tiradas, CA, velocidad, puntos de vida, dados de golpe, salvaciones de muerte, inspiración, monedas, equipo, conjuros (con tu CD y tu bonificador de ataque), rasgos, competencias e idiomas, y retrato.
 - **Historia**: la historia y la personalidad del personaje, y las notas que te dio el DM.
 - **Notas**: tus notas de la campaña, todas las que quieras, con la letra del chat. **+ Nueva nota** suma una arriba de la lista; cada una tiene su título y la buscás con el buscador (busca en los títulos y en el texto). **Borrar nota** la saca, y la podés recuperar hasta que borres otra. Se guardan solas un segundo después de que dejás de escribir. Quedan en tu PC y **el DM no las lee**. (Si tenías notas de antes, quedan como una nota llamada «Notas».)
+- **Cambios** (aparece con el primer cambio): todo lo que le pasó a la hoja, lo más nuevo arriba y agrupado por sesión («Sesión 3 · 12 de diciembre»). Cada línea dice qué cambió («PV 12 → 7 (−5)», «po 0 → 25 (+25)», «+ Cuerda de cáñamo») y por qué, en cursiva («Mordida del lobo»). Con Claude de DM, el porqué lo escribe él; el daño o la curación que llega por el tablero dice «En combate» y una subida de nivel, «Subida de nivel». Una sesión nueva empieza después de **Terminar sesión** o cuando pasan tres horas sin jugar. La lista se arma de nuevo al abrir la campaña (guarda los últimos 300 cambios por personaje), y los jugadores que se unen ven la de su personaje (los últimos 60).
 
 **Tocá cualquier número para preparar su tirada** en la bandeja de dados; se tira con **Tirar**.
+
+**Tocá un conjuro para leer qué hace.** Se abre su tarjeta arriba de la hoja: el nombre en castellano y en inglés, la escuela y el nivel, el tiempo de lanzamiento, el alcance, los componentes y la duración, y el texto del SRD de la edición de la campaña (los conjuros de invocación traen la ficha de la criatura). La primera vez que abrís un conjuro, Claude lo traduce al castellano en tu PC (dice «Traduciendo con Claude…» unos segundos; mientras tanto ves el texto en inglés) y la traducción queda guardada: las próximas veces, y en cualquier campaña o mesa, se abre ya traducida. Si Claude no está disponible en tu PC, la tarjeta queda en inglés con **Traducir con Claude** para probar de nuevo. Un conjuro que no está en el SRD (uno inventado, o de un manual) lo dice: preguntale a tu DM. Se cierra con **Cerrar**, Esc o un clic afuera. Funciona igual en la hoja del DM humano y en la del jugador que se une desde su app (cada uno con su Claude); la página del navegador no tiene tarjetas.
 
 **De un vistazo**: la barra de los puntos de vida es verde, se pone ocre a la mitad o menos y roja a un cuarto o menos (el número también pasa a tinta roja). Las salvaciones de muerte son tres corazones para los éxitos y tres calaveras para los fallos, que se pintan al marcarse. La inspiración es un sello de lacre rojo cuando el DM te la da, y un contorno punteado cuando no tenés. Los **espacios de conjuro** están arriba de los conjuros: un circulito azul por cada espacio que te queda y uno vacío por cada uno gastado (pasá el mouse para ver «te quedan 3 de 4»); los del brujo dicen «Pacto». Cuando el DM cambia un número (PV, PV temporales, CA, velocidad, dados de golpe, experiencia o monedas), se reescribe con un brillo dorado que dura unos segundos, para que veas qué cambió. El brillo se apaga con los efectos visuales.
 
@@ -199,6 +210,7 @@ El DM nunca te cambia el nivel por su cuenta: lo da con la experiencia o con un 
 
 - **Desde la hoja**: tocás un número (una habilidad, una salvación, un ataque) y la bandeja queda lista con esos dados y su bonificador («Lista: Bram, Sigilo»). Podés cambiar la ventaja o el modificador, y la tirada se hace solo con **Tirar**. Lo mismo pasa con las tiradas que pide el DM, las fichas de criaturas y, en el navegador, la hoja y los botones de dados (llenan la caja y se tira con **Tirar**). Si elegís otro dado a mano, la tirada preparada se descarta.
 - **Bandeja de dados**: elegís dados y modificador, y los ves rodar. **Cada dado tiene su forma** (d4 triángulo, d6 cuadrado, d8 rombo, d10 cometa, d12 pentágono, d20 hexágono) y van todos juntos en la bandeja (hasta 10). Con ventaja o desventaja ruedan dos d20 y el que no cuenta queda tenue. **Un 20 natural** en un d20 brilla dorado y late; **un 1 natural** se raja y tiembla.
+- **Dados en 3D**: con los efectos visuales prendidos, los dados de la bandeja son sólidos de verdad (tetraedro, cubo, octaedro, el d10 de diez caras, dodecaedro e icosaedro), de hueso con los números en tinta roja: giran y saltan mientras ruedan y caen mostrándote su número, derecho. El 20 natural se vuelve dorado, el 1 natural se oscurece y el dado que no cuenta queda transparente. El d100 y un total que escribiste para varios dados se ven planos. Se apagan en **Configuración → Apariencia → Dados en 3D** (y con **Efectos visuales**); las tiradas de los demás, arriba del chat, son siempre planas.
 - **Historial de tiradas**: debajo de la bandeja, **Historial de tiradas** despliega las de esta sesión, la más nueva arriba, con la hora, quién tiró y el total. Filtrás **Todas**, **Mías** o **20 y 1 naturales**, y **Limpiar** lo vacía (las tiradas siguen en el chat). En una mesa con otros junta las tuyas y las que podés ver de los demás; tus tiradas van en otro color.
 - **Dados reales**: podés cargar el resultado de tus propios dados.
 
@@ -255,6 +267,7 @@ El DM pone una imagen debajo de su respuesta cuando llegan a un lugar importante
 - En **Configuración → Imágenes** elegís tu placa (NVIDIA u otra), probás una imagen y podés hacer que se dibujen solas.
 - Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos.
 - **Mapas**: al empezar una pelea, el DM puede pedir el lugar visto desde arriba; se dibuja en formato apaisado y va debajo del tablero (ver [Tablero de combate](#8-tablero-de-combate)). No es una escena: no cambia la imagen de arriba del chat ni la tapa de la campaña.
+- **Mapa de la región**: cuando el grupo sale de viaje, el DM puede dibujar la comarca vista desde arriba (costas, ríos, bosques, caminos y pueblos, sin letras). Tampoco es una escena: va al botón **Mapa** (ver [Jugar con Claude como DM](#5-jugar-con-claude-como-dm)).
 - **Retratos**: al empezar, el DM le da un retrato a cada personaje del grupo. Aparece en la hoja (con el botón del **retrato** para dibujarlo), y las escenas donde está ese personaje lo usan de referencia para que salga igual.
 - **Retrato propio**: en la hoja, **Imagen propia** pone una imagen de tu PC (PNG o JPG, hasta 3 MB) como retrato de ese personaje. Gana sobre el de Claude y las escenas la usan de referencia. **✕ Sacar la imagen** vuelve al anterior. Un jugador unido lo hace solo con su propio personaje, desde su app; al anfitrión le llega y la mesa ve la nota.
 - Tocá una imagen para abrirla en grande.
@@ -324,7 +337,7 @@ Con la mesa abierta **sos un jugador más**: hablás, tirás, movés y ves la ho
 1. En el chat de una campaña tocá **Abrir lobby**, elegí **En la misma red (LAN)** y con qué personaje jugás vos, y tocá **Abrir lobby** de nuevo.
 2. La app muestra una dirección (por ejemplo `http://192.168.0.12:5180/?c=K7QM2X`) y un código de seis letras. La primera vez, Windows puede preguntar si la app usa la red: aceptá para **redes privadas**.
 3. Los demás, en el mismo Wi-Fi, abren esa dirección en el navegador del celular o la PC, ponen su nombre y eligen personaje.
-4. Cada uno ve el chat, su hoja (con tiradas en un clic), una fila de dados, el tablero en vivo (con **Minimizar** / **Abrir tablero**) y sus propias notas, varias con título (**+ Nueva**, **Borrar** y la lista para elegir), guardadas en su navegador.
+4. Cada uno ve el chat, su hoja (con tiradas en un clic; al dorso, sus cartas, el diario y **Cambios en la hoja**, los últimos cambios con su sesión y su motivo), una fila de dados, el tablero en vivo (con **Minimizar** / **Abrir tablero**) y sus propias notas, varias con título (**+ Nueva**, **Borrar** y la lista para elegir), guardadas en su navegador.
 5. En el panel del lobby ves quién está y podés **Sacar** a alguien. **Cerrar lobby**, salir de la campaña o cerrar la app lo terminan. Si alguien cierra la página, vuelve a entrar con el mismo nombre y recupera su personaje.
 
 ### 13.2 A distancia (cada uno con su app)
@@ -350,11 +363,13 @@ Para que cada uno arme su propio personaje:
 
 ### 13.4 Cómo se juega en la mesa
 
+- **Quién está y quién escribe**: arriba de la mesa ves a todos con un punto verde si su app (o su página) está conectada ahora, y un punto vacío si se fue o se le cortó (pasa a los 45 segundos sin noticias). En tu panel de la mesa ves lo mismo. Mientras alguien escribe, abajo del chat dice «Lira (Ana) está escribiendo…» (o «Lira (Ana) y Bram están escribiendo…»); se borra cuando manda el mensaje, cuando vacía el cuadro o cuando deja de escribir unos segundos.
 - Las tiradas las hace tu PC y todos ven el dado rodar, con el nombre de quien tira. Viajan solas al DM con el próximo mensaje de quien tiró (si no tiene nada que agregar, toca Enviar).
 - Lo que escribe cada uno va al DM apenas está libre, con su nombre ("Lira (Ana): abro la puerta"). Si el DM está pensando, el mensaje espera al turno siguiente.
 - Cada uno actúa solo por su personaje, y el DM resuelve cada personaje solo con lo que dijo y tiró su jugador.
 - En combate, cada uno mueve su ficha en su turno (en la app arrastrándola, en el navegador tocando la ficha y después la casilla).
 - Tu PC revisa cada personaje que llega: nivel, puntos de vida y atributos posibles, nombres sin repetir y textos sin pedidos fuera del juego.
+- **Mapa de la región**: cuando el DM dibuja o muestra uno, en la app aparece el botón **Mapa** con los lugares que el grupo conoce (la imagen la trae tu app de la PC del anfitrión). En el navegador no se ve.
 - **Subir de nivel**: cuando le toca a un personaje (experiencia o un nivel que dio el DM), su jugador ve **Subir de nivel** debajo de su hoja. En la app elige paso a paso y toca **Subir de nivel**; en el navegador, el botón lo sube con lo recomendado (PV promedio, la mejora que más le sirve a su clase y la subclase del SRD). Lo aplica tu PC, que revisa que le toque y lo que eligió, y el DM se entera con el próximo mensaje. Vos subís el tuyo y los que nadie tomó.
 
 ---
@@ -372,6 +387,8 @@ Si al crear la campaña elegís **Yo soy el DM (Claude me asiste)**, vos dirigí
 - **Un canal por personaje**: privado entre vos y ese jugador.
 - **Susurros**: lo que los jugadores se dicen entre ellos. Vos lo leés, pero ahí no escribís.
 
+Mientras escribís, el jugador de ese canal ve «El DM está escribiendo…» (en Mesa, todos); y vos ves «Lira (Ana) está escribiendo…» debajo del canal donde te escribe un jugador (Mesa o el suyo). Un susurro que se está escribiendo solo lo ve el que lo va a recibir. Arriba, los jugadores sentados tienen su punto verde mientras su app está conectada.
+
 Con el **clip** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próximo mensaje, en Mesa o en el canal de un personaje; los jugadores también, en Mesa o en su canal con vos (en los susurros no). Las pestañas con mensajes nuevos muestran cuántos. Cada jugador tiene en su app **Mesa**, **DM (privado)** y un **susurro** por cada otro jugador sentado.
 
 ### 14.2 Tiradas
@@ -387,7 +404,8 @@ Con el **clip** mandás una imagen de tu PC (PNG o JPG, hasta 3 MB) con tu próx
 - **Objetos mágicos**: con la hoja en edición aparece el recuadro **Objetos mágicos** (arriba del equipo). Buscá en **Buscar en el SRD** (en castellano o en inglés, como «bolsa» o «cloak»), elegilo en la lista y tocá **Agregar**: trae el nombre en castellano, el tipo, la rareza, si requiere sintonización y la descripción del SRD (en inglés; podés reescribirla). **+ Escribir uno propio** agrega uno en blanco. Tildá **Sintonizado** cuando el personaje se sintoniza (como mucho 3 a la vez); la hoja muestra «Sintonizados: 1 de 3». **✕** lo saca.
 - **Armas y ataques**: en edición, el recuadro **Ataques y conjuros** muestra cada arma con su nombre, **Mág.** (bonificador mágico, se suma al ataque y al daño), **Ataq.**, **Daño** (como «1d8+3»), **Tipo** y una línea de notas (alcance, propiedades, «+1d6 fuego»). Lo que no cambies sigue calculándose solo (si sube la Fuerza, sube el ataque). **+ Agregar ataque** suma uno a mano (si el nombre es de un arma del SRD, como «Daga de plata», arranca con sus números); **✕** saca un arma de la hoja y **Recalcular las armas** borra los cambios a mano y vuelve a las armas del equipo.
 - Cada jugador puede hacer lo mismo con la suya («Editar mi hoja»), pero su cambio **espera tu aprobación** en **Cambios de hoja pedidos** (**Aprobar** o **Rechazar**). Si cerrás la campaña antes de decidir, los pedidos se pierden.
-- Todo cambio queda anotado en el canal privado de ese personaje («📝 Lira (Ana) cambia la hoja de Lira (aprobado por el DM): po 0 → 40»).
+- Todo cambio queda anotado en el canal privado de ese personaje («📝 Lira (Ana) cambia la hoja de Lira (aprobado por el DM): po 0 → 40 (+40)»).
+- **Motivo**: al editar, junto a **Guardar cambios** está el recuadro **Motivo** (opcional, hasta 120 letras) para decir por qué cambia («Flecha envenenada»). Queda en la pestaña **Cambios** de la hoja, que ves vos y ve el jugador. El jugador también puede escribir el suyo: te llega con el pedido («… (motivo: Vendí la gema)») y, si lo aprobás, queda como «Lo pidió Lira (Ana): Vendí la gema». El descanso largo se anota solo como «Descanso largo».
 - **Descanso largo**: debajo de la hoja elegida, **Descanso largo** (ese personaje) o **Todo el grupo**. Deja los PV al máximo, saca los PV temporales, devuelve los dados de golpe (todos con las reglas 5.5e; con las de 5e, la mitad del nivel, al menos uno), devuelve todos los espacios de conjuro y borra las salvaciones de muerte. La Mesa lo anuncia y cada cambio queda en el canal de su personaje, como cualquier cambio de hoja. Los usos de rasgos los lleva cada jugador.
 
 ### 14.4 Tablero
@@ -407,6 +425,14 @@ Debajo del mapa están todas las fichas con PV, CA, iniciativa y estados. Las fi
 
 En la app del jugador, el tablero que mostrás **se le abre grande** sobre el chat (salvo que esté leyendo una respuesta de Claude). Con **▾ Minimizar tablero** vuelve al chat y le queda una barra arriba con la ronda y el turno; **Abrir tablero** lo abre otra vez.
 
+**Mapa de la región** (botón **Mapa**, con la brújula, al lado de **Tablero**): el mapa de viaje de la campaña, aparte del tablero de combate.
+
+- **Elegir imagen…** pone una imagen de tu PC (PNG o JPG); también podés pedírsela a Claude (ver [Claude te asiste](#146-claude-te-asiste)). Una imagen nueva se lleva los lugares de la anterior. Arriba le ponés el **título**.
+- **Doble clic** en el mapa marca un lugar ahí: empieza **oculto** (sello hueco, «oculto» en la lista) y queda elegido para que le escribas el nombre y una nota (Enter guarda). **Arrastralo** para moverlo. **El grupo lo conoce** lo muestra a los jugadores; **Quitar el lugar** lo saca.
+- **Niebla**: los jugadores ven nítida solo la tierra alrededor de los lugares que conocen; el resto se ve borroso. Vos lo ves todo, apenas velado.
+- Los jugadores **no ven el mapa hasta que tildás «Mostrar el mapa a los jugadores»** (arriba dice si lo ven o no). Cuando lo ven, les aparece el botón **Mapa** en la app (no en el navegador), con **Mapa •** cuando marcás un lugar nuevo como conocido; nunca reciben los lugares ocultos.
+- Queda guardado con la campaña. Si dirige otro jugador desde su app, lo prepara él y tu PC lo revisa antes de mostrarlo.
+
 ### 14.5 Fichas de criaturas
 
 - Están **en castellano**: el nombre, el tipo y los tipos de daño los trae la app; los rasgos y acciones los traduce **Claude una sola vez por criatura** y quedan guardados en tu PC. Si una aparece sola al buscar, tocá «Traducir con Claude».
@@ -421,7 +447,7 @@ Botón **Claude** arriba. Elegís el tema y preguntás:
 - **Reglas**: responde con los fragmentos de las reglas de la campaña.
 - **Narración y PNJ**: un borrador para leer o lo que dice un PNJ.
 - **Resumen de la sesión**: lee solo la Mesa (nunca los canales privados ni tus tiradas ocultas).
-- **Imagen**: Claude escribe el pedido al motor (en inglés) y, si tenés las imágenes activadas, la dibuja. «Volver a dibujar» la dibuja otra vez. Marcando **«Es un mapa para el tablero»**, Claude la describe como un mapa de combate y se dibuja vista desde arriba, sin nadie; después **«Usar de fondo del tablero»** la pone debajo de la grilla del mapa que armaste (primero armá el mapa).
+- **Imagen**: Claude escribe el pedido al motor (en inglés) y, si tenés las imágenes activadas, la dibuja. «Volver a dibujar» la dibuja otra vez. Marcando **«Es un mapa para el tablero»**, Claude la describe como un mapa de combate y se dibuja vista desde arriba, sin nadie; después **«Usar de fondo del tablero»** la pone debajo de la grilla del mapa que armaste (primero armá el mapa). Marcando **«Es un mapa de la región»**, la describe como un mapa de viaje (costas, ríos, bosques, caminos y pueblos, sin letras) y **«Usar de mapa de la región»** la vuelve el mapa de la región y lo abre para que marques los lugares.
 
 La respuesta la ves solo vos y **la podés cambiar antes de usarla**:
 
@@ -461,7 +487,7 @@ Está ordenada por secciones; se ve una a la vez.
 
 | Sección | Qué tiene |
 |---|---|
-| Apariencia | La letra de la hoja y la del chat, **el tamaño del chat** (14 a 28 puntos) y **Efectos visuales** (prendidos: la luz de vela en los bordes, las cartas que se despliegan, los momentos dramáticos, la portada del capítulo, los fundidos, las fichas que se mueven, tiemblan y muestran los PV en el tablero, y la lluvia, la nieve o las brasas que se mueven y los relámpagos de una tormenta). La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
+| Apariencia | La letra de la hoja y la del chat, **el tamaño del chat** (14 a 28 puntos) y **Efectos visuales** (prendidos: la luz de vela en los bordes, las cartas que se despliegan, los momentos dramáticos, la portada del capítulo, los fundidos, las fichas que se mueven, tiemblan y muestran los PV en el tablero, y la lluvia, la nieve o las brasas que se mueven y los relámpagos de una tormenta) y, con ellos, **Dados en 3D** (los dados de la bandeja giran y caen en su número; prendido). La app tiene un solo estilo, **Pergamino iluminado**. Los cambios se ven al instante; **Guardar** los deja fijos. |
 | Voz, música y sonidos | La voz del DM (voz, velocidad, probar, apagar) y **una voz distinta para cada personaje que habla** (prendida); la música de la escena (encender, volumen, bajarla mientras habla el DM); los efectos de sonido (encender, volumen); los avisos en la barra de tareas. |
 | Imágenes | Placa de video, **Probar las imágenes**, dibujar solas. |
 | Dungeon Master | Motor (Claude Code o API), modelo (Opus 5.5 por defecto, Sonnet 5.5 o Haiku 5.5), ruta a `claude.exe`, API key (aplican a las campañas nuevas), **mostrar la respuesta del DM mientras la escribe**, **sugerir acciones al final de cada respuesta** (apagada; es la misma casilla **Sugerencias** del chat) y **niebla de guerra en el tablero** (prendida; vale desde la próxima vez que abrís la campaña), que aplican a todas. |
@@ -492,6 +518,7 @@ Todo queda en tu PC, en `%AppData%\DndAi`:
 | `cuadernos` | El cuaderno del DM de cada campaña. |
 | `mesas-imagenes` | Las imágenes que te mandó el anfitrión de una mesa. |
 | `criaturas` | Las traducciones de las fichas de criaturas. |
+| `conjuros` | Las traducciones de las tarjetas de conjuros (`conjuros-es.json`). Si lo borrás, Claude los traduce de nuevo cuando los abras. |
 | `srd`, `reglas-2024` | Las reglas que lee el DM (5e; 5.5e con `srd-5.2` y tus `manuales`). |
 | `claude-code` | Lo que necesita Claude Code para cada campaña (su carpeta de trabajo). |
 | `supertonic`, `piper` | Las voces. |
@@ -513,6 +540,7 @@ Todo queda en tu PC, en `%AppData%\DndAi`:
 | Los amigos no entran por LAN | Que estén en el mismo Wi-Fi, y aceptá el permiso de Windows para **redes privadas**. |
 | Un PDF no se importa | Si es escaneado (fotos de páginas) no tiene texto. Usá uno con texto, o un .md / .txt. |
 | Las imágenes tardan mucho | Con menos de 6 GB de placa tardan más. Desactivá «Dibujar sola» y dibujá solo las que quieras. |
+| No aparece el botón **Mapa** | Con Claude, aparece cuando el DM dibuja la región (con las imágenes activadas en **Configuración → Imágenes**). Con DM humano, el DM lo tiene siempre y los jugadores lo ven cuando tilda **Mostrar el mapa a los jugadores**. En el navegador no se ve. |
 | La respuesta del DM no aparece en vivo, llega entera | Revisá **Configuración → Dungeon Master → Mostrar la respuesta del DM mientras la escribe**. Si tu `claude` es muy viejo y no sabe mandarla en vivo, la app la pide entera sola; actualizá Claude Code. |
 | No se oyen los dados ni los avisos | **Configuración → Voz, música y sonidos → Los efectos de sonido** (prendidos y con volumen). Fijate también el volumen de la app en el mezclador de Windows. |
 | La app no titila en la barra de tareas | Solo titila si está detrás de otras ventanas, y con **Los avisos** prendidos. |

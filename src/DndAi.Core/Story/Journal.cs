@@ -38,6 +38,13 @@ public sealed record JournalEntry(JournalKind Kind, string Name, string Note, Qu
 
     [JsonIgnore]
     public bool IsOpenQuest => Kind == JournalKind.Quest && Status == QuestStatus.Open;
+
+    /// <summary>
+    /// Where a place is on the party's region map (<see cref="RegionMap"/>), as the block said: <c>"map": [x, y]</c>. The journal
+    /// itself keeps no pins; the map takes them.
+    /// </summary>
+    [JsonIgnore]
+    public RegionPin? Pin { get; init; }
 }
 
 /// <summary>
@@ -92,7 +99,10 @@ public static partial class JournalBlock
                 "failed" or "fallida" => QuestStatus.Failed,
                 _ => QuestStatus.Open,
             };
-            yield return new JournalEntry(kind, entryName, Text(item, "note", JournalEntry.MaxNote) ?? "", kind == JournalKind.Quest ? status : QuestStatus.Open);
+            yield return new JournalEntry(kind, entryName, Text(item, "note", JournalEntry.MaxNote) ?? "", kind == JournalKind.Quest ? status : QuestStatus.Open)
+            {
+                Pin = kind == JournalKind.Place ? RegionPin.Read(item) : null,
+            };
         }
     }
 
@@ -130,8 +140,10 @@ public sealed class Journal
     public int Apply(IEnumerable<JournalEntry> entries)
     {
         var changed = 0;
-        foreach (var entry in entries)
+        foreach (var given in entries)
         {
+            // A place's pin goes to the region map, not the journal.
+            var entry = given with { Pin = null };
             var index = _entries.FindIndex(e => e.Kind == entry.Kind && Same(e.Name, entry.Name));
             if (index < 0)
             {

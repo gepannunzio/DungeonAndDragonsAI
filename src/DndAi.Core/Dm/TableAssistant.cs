@@ -29,6 +29,9 @@ public enum AssistantTopic
 
     /// <summary>For the DM: a creature's stat block in Spanish, as JSON in the same shape it came (<see cref="Combat.CreatureTranslator"/>).</summary>
     Translate,
+
+    /// <summary>For anyone with a sheet: a spell's card in Spanish, as JSON in the same shape it came (<see cref="Characters.SpellTranslator"/>).</summary>
+    TranslateSpell,
 }
 
 /// <param name="Scene">The latest lines of the table the asker can see, oldest first.</param>
@@ -121,6 +124,11 @@ public static class AssistantPrompt
             "with the terms of the official Spanish 5e books: tirada de salvación, CD, ventaja, acción adicional, reacción, alcance, " +
             "impacto, daño cortante...). Keep every number, die and the order of everything. Reply with ONLY one JSON object with the same " +
             "keys, the same number of attacks and traits in the same order: {\"name\":...,\"kind\":...,\"attacks\":[...],\"traits\":[{\"name\":...,\"text\":...}]}.",
+        AssistantTopic.TranslateSpell =>
+            "Translate the D&D spell in the reference into Spanish (neutral game Spanish with the terms of the official Spanish 5e books: " +
+            "tirada de salvación, CD, ventaja, acción adicional, reacción, concentración, ataque de conjuro, daño de fuego...; distances stay " +
+            "in feet as \"pies\"). Keep every number and die, and the text's paragraphs and lists in plain text. Reply with ONLY one JSON object " +
+            "with the same keys: {\"name\":...,\"castingTime\":...,\"range\":...,\"components\":...,\"duration\":...,\"text\":...}.",
         _ => "",
     };
 

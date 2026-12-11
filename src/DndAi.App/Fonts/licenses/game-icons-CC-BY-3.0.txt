@@ -7,7 +7,7 @@ Attribution 3.0 Unported license (CC BY 3.0): https://creativecommons.org/licens
 
 Icons made by Lorc: magnifying-glass, scroll-unfurled, lightning-helix, doorway, gears, quill-ink, campfire, moon,
 light-bulb, open-book, tied-scroll, wax-seal, treasure-map, padlock, conversation, crystal-ball, drama-masks,
-crossed-swords, laurels, skull-crossed-bones, glass-heart, quill, trophy.
+crossed-swords, laurels, skull-crossed-bones, glass-heart, quill, trophy, compass.
 
 Icons made by Delapouite: notebook, meeple-group, wireframe-globe, night-sleep, upgrade, speaker, paint-brush,
 dice-twenty-faces-twenty, paper-clip, all-seeing-eye, sparkles, portrait, wood-frame, large-paint-brush, photo-camera.

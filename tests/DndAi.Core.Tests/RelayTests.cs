@@ -537,6 +537,17 @@ internal sealed class FakeRemoteLobby(LobbyHost host) : IRemoteLobby
         return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
     }
 
+    /// <summary>Every "writing" signal the app sent, in order.</summary>
+    public List<(bool On, string? Channel)> TypingSent { get; } = [];
+
+    public Task TypingAsync(string token, bool on, string? channel = null, CancellationToken cancellationToken = default)
+    {
+        Check();
+        TypingSent.Add((on, channel));
+        var result = Host.Typing(token, on, channel);
+        return result.Ok ? Task.CompletedTask : throw new LobbyException(result.Error!);
+    }
+
     public Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default)
     {
         Check();

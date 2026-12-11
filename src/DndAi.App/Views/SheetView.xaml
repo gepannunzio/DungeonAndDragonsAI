@@ -796,13 +796,33 @@
                             </StackPanel>
                             <TextBox DockPanel.Dock="Top" Text="{Binding Editor.SpellsText, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource SheetTextInput}" MinHeight="90" MaxHeight="260"
                                      ToolTip="Uno por línea, en castellano o en inglés como el SRD; también podés escribir uno que no esté" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" />
-                            <ItemsControl ItemsSource="{Binding Spells}" Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding}" Style="{StaticResource SheetHand}" FontSize="15" LineHeight="21" TextWrapping="Wrap" Margin="0,0,0,3" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <!-- Save DC and attack, then the spells by level: each name opens its card (what it does, in Spanish) -->
+                            <StackPanel Visibility="{Binding Editor.IsEditing, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert, FallbackValue=Visible}">
+                                <TextBlock Text="{Binding SpellcastingLine}" Style="{StaticResource SheetHand}" FontSize="15" LineHeight="21" Margin="0,0,0,3"
+                                           Visibility="{Binding SpellcastingLine, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                                <ItemsControl ItemsSource="{Binding SpellBook}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,3">
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding Label, StringFormat={}{0}:}" Style="{StaticResource SheetHand}" FontSize="15" Margin="0,0,6,0" />
+                                                <ItemsControl ItemsSource="{Binding Spells}" Focusable="False">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Style="{StaticResource SpellLink}" Content="{Binding Display}" CommandParameter="{Binding Name}"
+                                                                    Command="{Binding SpellCards.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </DockPanel>
                     </Border>
                     <Border Style="{StaticResource SheetBox}" Margin="0,8,0,0" Padding="10,6">

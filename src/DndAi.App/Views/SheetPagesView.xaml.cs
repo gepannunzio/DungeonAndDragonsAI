@@ -9,7 +9,14 @@ public partial class SheetPagesView : UserControl
 {
     /// <summary>The character whose sheet and story are shown (a <see cref="CharacterSheetViewModel"/>).</summary>
     public static readonly DependencyProperty SheetProperty =
-        DependencyProperty.Register(nameof(Sheet), typeof(object), typeof(SheetPagesView));
+        DependencyProperty.Register(nameof(Sheet), typeof(object), typeof(SheetPagesView), new PropertyMetadata(null, OnSheetChanged));
+
+    /// <summary>Another character's sheet with no changes yet hides the «Cambios» tab: back to the sheet if it was open.</summary>
+    private static void OnSheetChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SheetPagesView { ChangesTab.IsChecked: true } view && e.NewValue is not CharacterSheetViewModel { HasHistory: true })
+            view.SheetTab.IsChecked = true;
+    }
 
     /// <summary>The player's notes for this campaign (a <see cref="Core.Notes.NotesViewModel"/>).</summary>
     public static readonly DependencyProperty NotesProperty =
@@ -27,6 +34,16 @@ public partial class SheetPagesView : UserControl
     {
         get => GetValue(EditorProperty);
         set => SetValue(EditorProperty, value);
+    }
+
+    /// <summary>The spells' cards (a <see cref="SpellCardsViewModel"/>): a click on a spell opens its card over the sheet.</summary>
+    public static readonly DependencyProperty SpellCardsProperty =
+        DependencyProperty.Register(nameof(SpellCards), typeof(object), typeof(SheetPagesView));
+
+    public object? SpellCards
+    {
+        get => GetValue(SpellCardsProperty);
+        set => SetValue(SpellCardsProperty, value);
     }
 
     public static readonly DependencyProperty ZoomProperty =
@@ -70,9 +87,24 @@ public partial class SheetPagesView : UserControl
         e.Handled = true;
     }
 
-    /// <summary>Ctrl + «+», «−» and «0», as in a browser.</summary>
+    /// <summary>A click on the shade around a spell's card closes it.</summary>
+    private void OnSpellShadeDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, sender) || SpellCards is not SpellCardsViewModel cards)
+            return;
+        cards.CloseCommand.Execute(null);
+        e.Handled = true;
+    }
+
+    /// <summary>Ctrl + «+», «−» and «0», as in a browser; Esc closes a spell's card.</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && SpellCards is SpellCardsViewModel { HasCard: true } cards)
+        {
+            cards.CloseCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         if (Zoom is null || (Keyboard.Modifiers & ModifierKeys.Control) == 0)
             return;
         var command = e.Key switch

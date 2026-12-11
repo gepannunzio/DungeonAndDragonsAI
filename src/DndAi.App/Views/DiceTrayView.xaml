@@ -1,12 +1,14 @@
 <UserControl x:Class="DndAi.App.Views.DiceTrayView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:DndAi.App.Views">
     <!-- The dice tray, the same for the host and for a player who joined. DataContext is a DiceTrayViewModel. -->
     <StackPanel>
         <TextBlock Text="DADOS" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
         <!--
             The dice, each with its own shape: they tumble (leaning this way and that) while IsRolling and bounce when they land.
-            A natural 20 shines and pulses; a natural 1 cracks and shakes.
+            A natural 20 shines and pulses; a natural 1 cracks and shakes. With the visual effects and «Dados en 3D» on, dice that can
+            show what fell are 3D solids that spin and land on their number (Dice3DView); the rest stay flat.
         -->
         <Grid x:Name="Dice" MinHeight="76" RenderTransformOrigin="0.5,0.5" Margin="0,0,0,8">
             <Grid.RenderTransform>
@@ -69,8 +71,23 @@
                     </Style.Triggers>
                 </Style>
             </Grid.Style>
+            <Grid Visibility="{DynamicResource Dice3DVisibility}">
+                <views:Dice3DView Faces="{Binding Faces}" IsRolling="{Binding IsRolling}"
+                                  Visibility="{Binding CanShowSolids, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
             <ItemsControl ItemsSource="{Binding Faces}" ItemTemplate="{StaticResource DieFaceTemplate}" HorizontalAlignment="Center" VerticalAlignment="Center"
                           Focusable="False">
+                <!-- Flat when the 3D dice are off, or when these dice cannot show what fell (a d100, a total typed in) -->
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Setter Property="Visibility" Value="{DynamicResource Dice2DVisibility}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CanShowSolids}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel HorizontalAlignment="Center" />

@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ManualLibrary? _manuals;
     private readonly ITableAssistantFactory? _assistants;
     private readonly Combat.CreatureTranslationStore _creatureTranslations;
+    private readonly Characters.SpellTranslator _spellTranslator;
     private readonly Notebook.NotebookStore? _notebooks;
 
     public MainViewModel(
@@ -59,12 +60,16 @@ public sealed partial class MainViewModel : ObservableObject
         Lobby.IRelayDeployer? relayDeployer = null,
         ITableAssistantFactory? assistants = null,
         Combat.CreatureTranslationStore? creatureTranslations = null,
-        Notebook.NotebookStore? notebooks = null)
+        Notebook.NotebookStore? notebooks = null,
+        Characters.SpellTranslationStore? spellTranslations = null)
     {
         _notebooks = notebooks;
         _creatureTranslations = creatureTranslations ?? new Combat.CreatureTranslationStore(Combat.CreatureTranslationStore.DefaultFolder);
         _relayDeployer = relayDeployer;
         _assistants = assistants ?? generators as ITableAssistantFactory;
+        // One translator for every screen: a spell is asked once on this PC, whoever opens it.
+        _spellTranslator = new Characters.SpellTranslator(AskClaudeAsync,
+            spellTranslations ?? new Characters.SpellTranslationStore(Characters.SpellTranslationStore.DefaultFolder));
         _manuals = manuals;
         _ambienceSource = ambienceSource;
         _music = music;
@@ -169,6 +174,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         if (oldValue is IImmersivePage old)
             old.Immersive.IsOn = false;
+        if (newValue is ISpellCardsHost cards)
+            cards.SpellCards.Translator ??= _spellTranslator;
         IsImmersive = false;
         _ = Leave(oldValue);
     }
@@ -375,6 +382,48 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return $"No pude guardar el archivo: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Writes the campaign as a book (<see cref="CampaignBook"/>): one HTML page with its chapters, pictures and the
+    /// given fonts inside, for the browser to print or save as PDF. Made on this PC, without Claude. Returns what went
+    /// wrong, or null once the file is written.
+    /// </summary>
+    public async Task<string?> WriteCampaignBookAsync(CampaignSummary? summary, string path, IReadOnlyList<BookFont>? fonts = null)
+    {
+        if (summary is null)
+            return null;
+        try
+        {
+            var campaign = OpenCampaign(summary.Id) ?? await _store.LoadAsync(summary.Id);
+            if (campaign is null)
+                return "No encontré la campaña.";
+            var folder = ImageFolder(campaign.Id);
+            var book = CampaignBook.Read(campaign, folder);
+            // The pictures are read (and made smaller) away from the screen's thread: a long campaign has many.
+            var html = await Task.Run(() => CampaignBook.Html(book, BookPicture, fonts));
+            var temp = path + ".tmp";
+            await File.WriteAllTextAsync(temp, html, new System.Text.UTF8Encoding(false));
+            File.Move(temp, path, overwrite: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"No pude guardar el libro: {ex.Message}";
+        }
+    }
+
+    /// <summary>A picture for the book, made smaller when it is big; null leaves it out.</summary>
+    private static byte[]? BookPicture(string path)
+    {
+        try
+        {
+            return ImageFiles.Read(path);
+        }
+        catch (Exception ex) when (ex is ImageImportException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
         }
     }
 

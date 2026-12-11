@@ -70,6 +70,12 @@
                                 ToolTip="Cada campo de la hoja se vuelve un recuadro para escribir (la historia, en la pestaña Historia); el jugador lo ve en tu canal con él">
                             <app:IconLabel Icon="{StaticResource IconEdit}" Content="Editar la hoja" />
                         </Button>
+                        <!-- Why, for the sheet's history (optional) -->
+                        <TextBlock Text="Motivo:" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBox Text="{Binding Why, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,10,0" MaxLength="120" VerticalAlignment="Center"
+                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                 ToolTip="Opcional: qué lo causó («mordida del lobo», «descanso en la posada»). Queda en la pestaña Cambios de la hoja." />
                         <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                         <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
@@ -85,7 +91,7 @@
                     <views:DiceTrayView DataContext="{Binding Dice}" />
                 </Border>
                 <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding SelectedMember}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
-                                      RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" />
+                                      RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" SpellCards="{Binding SpellCards}" />
             </DockPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -121,11 +127,26 @@
                             ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha.">
                         <app:IconLabel Icon="{StaticResource IconMap}" Content="Tablero" />
                     </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding Region.OpenCommand}"
+                            ToolTip="El mapa de la región: elegís la imagen, marcás los lugares y decidís cuáles conoce el grupo. Los jugadores lo ven cuando se lo mostrás.">
+                        <app:IconLabel Icon="{StaticResource IconCompass}" Content="Mapa" />
+                    </Button>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
                                VerticalAlignment="Bottom" Margin="16,0,0,4" />
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                 </DockPanel>
-                <TextBlock Text="{Binding Players}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Players}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding HasPeople, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                <!-- Who is at the table, a green dot for each one whose app is there now -->
+                <ItemsControl ItemsSource="{Binding People}" ItemTemplate="{StaticResource PersonChip}" Focusable="False" Margin="0,4,0,0"
+                              Visibility="{Binding HasPeople, Converter={StaticResource BoolToVisibility}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
                 <!-- Someone in the room runs the game from their app; the host plays from theirs -->
                 <TextBlock Text="Para que dirija otro jugador de la sala: clic derecho en su nombre en la sala online (barra lateral) → «🎭 Darle el rol de DM»."
                            Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
@@ -176,6 +197,9 @@
         <!-- Input -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock DockPanel.Dock="Top" Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" Margin="0,0,0,6" />
+            <!-- Who else is writing in the channel open now -->
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TypingLine}" Style="{StaticResource MutedText}" FontSize="12" FontStyle="Italic" Margin="2,0,0,4"
+                       Visibility="{Binding TypingLine, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             <!-- A picture Claude drew or one from this PC, going with this message -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasAttachedImage, Converter={StaticResource BoolToVisibility}}">
                 <Image DockPanel.Dock="Left" Source="{Binding AttachedImage.ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="90" MaxWidth="160" Stretch="Uniform" />
@@ -537,6 +561,9 @@
                 <CheckBox Content="Es un mapa para el tablero (el lugar visto desde arriba, sin nadie)" IsChecked="{Binding ImageIsMap}" Margin="220,6,0,0"
                           Foreground="{DynamicResource TextBrush}" Visibility="{Binding IsImageTopic, Converter={StaticResource BoolToVisibility}}"
                           ToolTip="Claude lo describe como un mapa de combate y se dibuja visto desde arriba; después lo ponés de fondo del tablero" />
+                <CheckBox Content="Es un mapa de la región (la comarca vista desde arriba, como un mapa de viaje)" IsChecked="{Binding ImageIsRegion}"
+                          Margin="220,4,0,0" Foreground="{DynamicResource TextBrush}" Visibility="{Binding IsImageTopic, Converter={StaticResource BoolToVisibility}}"
+                          ToolTip="Claude lo describe como un mapa de viaje, con costas, ríos, bosques y pueblos; después lo usás de mapa de la región y marcás los lugares" />
                 <TextBlock Text="{Binding AssistantStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,8,0,0"
                            Visibility="{Binding AssistantStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             </StackPanel>
@@ -550,6 +577,9 @@
                     <Button DockPanel.Dock="Left" Content="Usar de fondo del tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
                             Command="{Binding UseImageAsBackgroundCommand}" Visibility="{Binding IsImageAnswer, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="La pone debajo de la grilla del mapa que armaste; los jugadores la ven cuando les mostrás el tablero" />
+                    <Button DockPanel.Dock="Left" Content="Usar de mapa de la región" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
+                            Command="{Binding UseImageAsRegionCommand}" Visibility="{Binding IsImageAnswer, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="La vuelve el mapa de la región (los lugares marcados en el mapa anterior se van); los jugadores lo ven cuando se lo mostrás" />
                     <Button DockPanel.Dock="Right" Content="Repartir" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
                             Command="{Binding HandOutCommand}" ToolTip="Va a la pestaña Historia de la hoja de quien elegiste (o de todos), también en la app de cada jugador" />
                     <ComboBox DockPanel.Dock="Right" Width="170" Margin="8,0,0,0" ItemsSource="{Binding HandoutTargets}" SelectedItem="{Binding HandoutTarget}"
@@ -733,6 +763,9 @@
 
     <!-- Every picture of the table, one of them big -->
     <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
+
+    <!-- The region map the DM prepares and shows: the picture, the places, which ones the party knows -->
+    <views:RegionMapOverlay DataContext="{Binding Region}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- The DM's notebook, over the table -->
     <Grid Grid.ColumnSpan="2" Panel.ZIndex="10" Background="{DynamicResource DeskBrush}"

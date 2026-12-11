@@ -55,7 +55,7 @@ public static class UiFonts
 
 /// <summary>Everything that sets the app's look: the theme, and the fonts the player chose over it.</summary>
 public sealed record Appearance(string Theme, string SheetFont = UiFonts.ThemeDefault, string ChatFont = UiFonts.ThemeDefault,
-    double ChatFontSize = Appearance.DefaultChatFontSize, bool Effects = true)
+    double ChatFontSize = Appearance.DefaultChatFontSize, bool Effects = true, bool Dice3D = true)
 {
     public const double DefaultChatFontSize = 18;
 
@@ -65,7 +65,10 @@ public sealed record Appearance(string Theme, string SheetFont = UiFonts.ThemeDe
 
     public static Appearance From(AppSettings settings) =>
         new(UiThemes.ById(settings.Theme).Id, UiFonts.ById(settings.SheetFont).Id, UiFonts.ById(settings.ChatFont).Id,
-            ClampChatFontSize(settings.ChatFontSize), settings.VisualEffects);
+            ClampChatFontSize(settings.ChatFontSize), settings.VisualEffects, settings.Dice3D);
+
+    /// <summary>The tray's dice are 3D solids: they need the visual effects too.</summary>
+    public bool SolidDice => Effects && Dice3D;
 
     /// <summary>A size the chat can use; anything odd in the settings file falls back to the usual one.</summary>
     public static double ClampChatFontSize(double size) =>

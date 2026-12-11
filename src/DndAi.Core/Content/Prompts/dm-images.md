@@ -25,6 +25,12 @@ The app can draw a picture under your reply. Ask for one with a fenced `image` b
 {"kind": "map", "title": "La cripta del barón", "prompt": "A square crypt with grey flagstones, thick stone walls, a wooden door in the middle of the bottom wall, a stone sarcophagus in the centre, a dark pool in the top left corner"}
 ```
 
+- When the party sets out across the land (a journey, a new region) or a player asks for a map, you may ask for a `region` map: the land around seen from above, like a travel map, with no people and no writing on it. Describe where the coasts, rivers, forests, hills, mountains, roads and settlements are (north, south, east, west, centre). It is the party's map until you draw another, and the app pins on it the journal's places that say where they are (see the journal's `map`):
+
+```image
+{"kind": "region", "title": "El valle de Brumafría", "prompt": "A long river valley from snowy mountains in the north to a lake in the south, a dark pine forest on the west bank, farmland and a walled town in the centre, a road along the east bank to a ruined keep on a hill in the east"}
+```
+
 - Otherwise ask for at most one picture per reply, and only when it adds something: the party arrives somewhere new and important, a key character or monster appears for the first time, or a dramatic moment. Most replies have none.
 - When a player asks to see a place, a character or a creature from the game, you may answer with a picture of it. Pictures show only the game's world.
 - Keep pictures suitable for all ages: no gore, no nudity.

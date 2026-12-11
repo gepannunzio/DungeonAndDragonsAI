@@ -58,6 +58,7 @@ public static class LobbyRpc
                 "join" => Join(id, host.Join(body.Name, body.Code, body.Seat)),
                 "state" => await StateAsync(id, host, body, cancellationToken),
                 "say" => Line(id, host.Say(body.Token, body.Text, body.Private ?? false, body.Whisper, body.Image)),
+                "typing" => Line(id, host.Typing(body.Token, body.On ?? false, body.Channel)),
                 "upload" => Uploaded(id, host.Upload(body.Token, body.Purpose, body.Offset ?? 0, body.Total ?? 0, body.Data)),
                 "image" => Image(id, host.ImageChunk(body.Token, body.Text, body.Offset ?? 0)),
                 "roll" => Rolled(id, host.Roll(body.Token, body.Expression, body.Label, body.Mode ?? Dice.RollMode.Normal, body.Private ?? false, body.RequestId)),
@@ -172,7 +173,9 @@ public static class LobbyRpc
         int? Total = null,
         string? Data = null,
         LobbyDmCommand? Dm = null,
-        LobbyCreationCommand? Creation = null);
+        LobbyCreationCommand? Creation = null,
+        bool? On = null,
+        string? Channel = null);
 
     private sealed record UploadAnswer(string? Key);
 
@@ -232,6 +235,13 @@ public interface IRemoteLobby : IAsyncDisposable
 
     /// <summary>A whisper to another player's character at a table a person runs; the DM reads it too.</summary>
     Task WhisperAsync(string token, string text, string to, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// This player started (or stopped) writing, so the others see «… está escribiendo…». <paramref name="channel"/> is null for
+    /// the table, <see cref="LobbyHost.DmChannel"/> to the DM alone, or the character a whisper goes to (the DM: the character
+    /// whose private channel it is).
+    /// </summary>
+    Task TypingAsync(string token, bool on, string? channel = null, CancellationToken cancellationToken = default);
 
     /// <summary>A picture the DM shared (a file name the view gave), in pieces as the room server's frames allow; null when it is gone.</summary>
     Task<byte[]?> ImageAsync(string token, string key, CancellationToken cancellationToken = default);
@@ -365,6 +375,14 @@ public sealed class RelayRemoteLobby : IRemoteLobby
             request["since"] = s;
         // A request for news is held by the host for up to the poll timeout.
         return Read<RemoteState>(await _client.CallAsync(request, LobbyRpc.PollTimeout + CallTimeout, cancellationToken));
+    }
+
+    public async Task TypingAsync(string token, bool on, string? channel = null, CancellationToken cancellationToken = default)
+    {
+        var request = new JsonObject { ["op"] = "typing", ["token"] = token, ["on"] = on };
+        if (channel is not null)
+            request["channel"] = channel;
+        await _client.CallAsync(request, CallTimeout, cancellationToken);
     }
 
     public async Task SayAsync(string token, string text, bool toDm = false, CancellationToken cancellationToken = default, string? image = null)

@@ -610,6 +610,39 @@
         <Setter Property="FontWeight" Value="Bold" />
     </Style>
 
+    <!-- A spell's name on the sheet, in pen: underlined under the mouse, it opens the spell's card. -->
+    <Style x:Key="SpellLink" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource PenBrush}" />
+        <Setter Property="FontFamily" Value="{DynamicResource SheetFont}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Margin" Value="0,0,5,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="ToolTip" Value="Ver qué hace" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <TextBlock x:Name="LinkText" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent" />
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="LinkText" Property="TextDecorations" Value="Underline" />
+                            <Setter Property="Foreground" Value="{DynamicResource MarkBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="LinkText" Property="TextDecorations" Value="Underline" />
+                        </Trigger>
+                        <!-- A sheet without cards (the new campaign's preview) keeps the names as plain text -->
+                        <Trigger Property="Command" Value="{x:Null}">
+                            <Setter Property="Cursor" Value="Arrow" />
+                            <Setter Property="ToolTip" Value="{x:Null}" />
+                            <Setter TargetName="LinkText" Property="TextDecorations" Value="{x:Null}" />
+                            <Setter Property="Foreground" Value="{DynamicResource PenBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- A field on paper: the player's answer in pen. -->
     <Style x:Key="PaperTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="Background" Value="{DynamicResource PaperAltBrush}" />
@@ -850,6 +883,37 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+
+    <!-- Someone at the table: a green dot while their app or page is there, a hollow one when it went quiet (a LobbyPerson) -->
+    <DataTemplate x:Key="PersonChip">
+        <StackPanel Orientation="Horizontal" Margin="0,0,12,2" ToolTipService.InitialShowDelay="300">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="ToolTip" Value="Sin conexión" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Online}" Value="True">
+                            <Setter Property="ToolTip" Value="Conectado" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <Ellipse Width="8" Height="8" Margin="0,0,5,0" VerticalAlignment="Center" StrokeThickness="1">
+                <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                        <Setter Property="Fill" Value="Transparent" />
+                        <Setter Property="Stroke" Value="{DynamicResource MutedTextBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Online}" Value="True">
+                                <Setter Property="Fill" Value="{DynamicResource OnlineBrush}" />
+                                <Setter Property="Stroke" Value="{DynamicResource OnlineBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Ellipse.Style>
+            </Ellipse>
+            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
+        </StackPanel>
+    </DataTemplate>
 
     <!-- A spell level's slots (a SheetSlotRow): the level and a lapis circle per slot, hollow once it is spent. -->
     <DataTemplate x:Key="SpellSlotRowTemplate">

@@ -134,6 +134,12 @@ public sealed class LobbyServer : ILobbyServer
             var body = await Read<SayBody>(context);
             return Answer(_host.Say(context.Request.Headers[TokenHeader].ToString(), body?.Text));
         });
+        // Starts or stops «… está escribiendo…» for the others.
+        app.MapPost("/api/typing", async (HttpContext context) =>
+        {
+            var body = await Read<TypingBody>(context);
+            return Answer(_host.Typing(context.Request.Headers[TokenHeader].ToString(), body?.On ?? false));
+        });
         app.MapPost("/api/roll", async (HttpContext context) =>
         {
             var body = await Read<RollBody>(context);
@@ -170,6 +176,8 @@ public sealed class LobbyServer : ILobbyServer
     private sealed record JoinBody(string? Name, string? Code, string? Seat);
 
     private sealed record SayBody(string? Text);
+
+    private sealed record TypingBody(bool? On);
 
     private sealed record RollBody(string? Expression, string? Label, Dice.RollMode? Mode = null);
 

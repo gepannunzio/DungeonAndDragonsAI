@@ -32,7 +32,8 @@ public sealed record LobbySnapshot(
     LobbyBoard? Board = null,
     LobbyAmbience? Ambience = null,
     IReadOnlyList<Story.JournalEntry>? Journal = null,
-    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null)
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null,
+    LobbyRegion? Region = null)
 {
     /// <summary>The page shows the latest lines only; the whole story stays in the host's app.</summary>
     public const int MaxEntries = 200;
@@ -55,7 +56,7 @@ public sealed record LobbySnapshot(
         return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters,
             LobbyBoard.From(chat.Board.State, fog: chat.Board.Fog, portraits: chat.Board.FindPortrait),
             LobbyAmbience.From(chat.Mood), chat.Journal.IsEmpty ? null : chat.Journal.Entries.TakeLast(300).ToList(),
-            chat.Cast.Genders is { Count: > 0 } voices ? voices : null);
+            chat.Cast.Genders is { Count: > 0 } voices ? voices : null, chat.RegionForPlayers());
     }
 }
 
@@ -184,7 +185,19 @@ public sealed record LobbyView(
     LobbyDmView? Dm = null,
     LobbyCreationView? Creation = null,
     IReadOnlyList<Story.JournalEntry>? Journal = null,
-    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null);
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null,
+    IReadOnlyList<LobbyPerson>? People = null,
+    IReadOnlyList<LobbyTyping>? Typing = null,
+    LobbyRegion? Region = null);
+
+/// <summary>
+/// The party's region map on the wire: the picture (a file of the host's, which the "image" op brings), its title, the places
+/// the players know with their pins, and whether what is far from them is faded.
+/// </summary>
+public sealed record LobbyRegion(string Picture, string Title, IReadOnlyList<Story.RegionPlace> Places, bool Fog)
+{
+    public Story.RegionMap ToMap() => new() { Picture = Picture, Title = Title, Places = Places, Fog = Fog, Shown = true };
+}
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);
@@ -245,7 +258,8 @@ public sealed record LobbySheet(
     long? PortraitVersion = null,
     IReadOnlyList<string>? Proficiencies = null,
     bool LevelUpReady = false,
-    IReadOnlyList<LobbySlots>? SpellSlots = null)
+    IReadOnlyList<LobbySlots>? SpellSlots = null,
+    IReadOnlyList<SheetHistoryEntry>? History = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -263,7 +277,9 @@ public sealed record LobbySheet(
         PortraitFile(s), PortraitFile(s) is null ? null : VersionOf(s.Portrait!.ImagePath!),
         s.HasProficiencies ? s.ProficiencyLines : null,
         s.LevelUpReady,
-        s.HasSpellSlots ? s.SpellSlots.Select(r => new LobbySlots(r.Label, r.Total, r.Used)).ToList() : null);
+        s.HasSpellSlots ? s.SpellSlots.Select(r => new LobbySlots(r.Label, r.Total, r.Used)).ToList() : null,
+        // What the game changed on the sheet and why, the latest ones.
+        s.HasHistory ? s.History.Take(SheetHistory.MaxShared).ToList() : null);
 
     private static string? PortraitFile(CharacterSheetViewModel s) =>
         s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;

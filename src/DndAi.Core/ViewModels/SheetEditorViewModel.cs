@@ -364,6 +364,10 @@ public sealed partial class SheetEditorViewModel : ObservableObject
     [ObservableProperty]
     private string _addItem = "";
 
+    /// <summary>What caused the change («mordida del lobo», «vendió la gema»), for the sheet's history; optional.</summary>
+    [ObservableProperty]
+    private string _why = "";
+
     [ObservableProperty]
     private string? _removeItem;
 
@@ -471,6 +475,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             AttackRows.Clear();
         AddItem = "";
         RemoveItem = null;
+        Why = "";
         OnPropertyChanged(nameof(HasCharacter));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(MaxHitPointsText));
@@ -624,6 +629,7 @@ public sealed partial class SheetEditorViewModel : ObservableObject
             Backstory = Text(Backstory, c.Backstory),
             MagicItems = magicItems.SequenceEqual(c.MagicItems) ? null : magicItems,
             AttackEdits = attackEdits.SequenceEqual(c.AttackEdits) ? null : attackEdits,
+            Why = Why.Trim() is { Length: > 0 } why ? why : null,
         };
         return SheetChange.Describe(c, change.ApplyTo(c)).Length == 0 ? null : change;
     }
@@ -636,6 +642,11 @@ public sealed partial class SheetEditorViewModel : ObservableObject
         if (AddItem.Trim().Length > MaxItemLength)
         {
             Status = $"El objeto es demasiado largo (máximo {MaxItemLength} caracteres).";
+            return;
+        }
+        if (Why.Trim().Length > SheetChange.MaxWhy)
+        {
+            Status = $"El motivo es demasiado largo (máximo {SheetChange.MaxWhy} caracteres).";
             return;
         }
         if (CheckRows() is { } problem)

@@ -58,7 +58,7 @@ public sealed record ChatEntry(ChatAuthor Author, string Text)
     };
 }
 
-public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmersivePage
+public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmersivePage, ISpellCardsHost
 {
     private readonly IDungeonMasterFactory _dmFactory;
     private readonly Func<Settings.AppSettings> _settings;
@@ -90,6 +90,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         _notebookStore = notebook;
         Notebook = new NotebookViewModel(notebook, campaign);
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
+        SpellCards = new SpellCardsViewModel { Edition = campaign.Settings.Edition };
         _save = save;
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         Campaign = campaign;
@@ -114,11 +115,15 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             // A token wears the portrait with its name: the character's own, or one the DM drew (an enemy's too).
             FindPortrait = Images.TokenPortrait,
         };
+        Region.FindPicture = Images.PathOf;
+        // The sessions are counted on the way, for the sheets' history: a long pause, or the players ending one.
+        var ending = false;
         for (var i = 0; i < campaign.Transcript.Count; i++)
         {
             // Level ups made in the app go back in where they were made.
             ReplayLevelUps(i);
             var message = campaign.Transcript[i];
+            _sessions.Tick(message.Timestamp);
             if (message.Hidden)
                 continue;
             if (message.Role == MessageRole.User)
@@ -126,10 +131,16 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
                 Suggestions = [];
                 if (message.DisplayText.Length > 0)
                     Entries.Add(new ChatEntry(ChatAuthor.Player, message.DisplayText));
+                ending = message.ModelText.Contains(EndSessionNote, StringComparison.Ordinal);
             }
             else
             {
                 AddNarration(message.DisplayText);
+                if (ending && message.DisplayText.Length > 0)
+                {
+                    _sessions.Close();
+                    ending = false;
+                }
             }
         }
         ReplayLevelUps(campaign.Transcript.Count);
@@ -145,6 +156,12 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             hostSeat => new LobbyHost(Title, seats, roller: roller, hostSeat: hostSeat),
             lobbyServers, relays: lobbyRelays, seats: seats.Select(s => s.Name).ToList());
         Lobby.Changed += OnLobbyChanged;
+        Lobby.TypingChanged += OnTypingChanged;
+        _typing = new TypingSignal((on, channel) =>
+        {
+            Table?.HostTyping(on, channel);
+            return Task.CompletedTask;
+        });
         Entries.CollectionChanged += (_, _) => PublishToLobby();
         Board.PropertyChanged += (_, e) =>
         {
@@ -249,6 +266,8 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
     {
         Notes.Flush();
         Ambience.Stop();
+        _typing.Stop();
+        Lobby.TypingChanged -= OnTypingChanged;
         if (!_inRoom)
             return Lobby.CloseAsync();
         Lobby.Changed -= OnLobbyChanged;
@@ -284,6 +303,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         OnPropertyChanged(nameof(InputPrompt));
         OnPropertyChanged(nameof(HostSeatOptions));
         OnPropertyChanged(nameof(CanSuggest));
+        OnPropertyChanged(nameof(TypingLine));
         if (Table?.HostSeat is not null)
         {
             _hostSeatChosen = true;
@@ -420,6 +440,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
     /// <summary>How big the full sheet is drawn.</summary>
     public SheetZoomViewModel SheetZoom { get; }
 
+    /// <summary>The card a spell on the sheet opens.</summary>
+    public SpellCardsViewModel SpellCards { get; }
+
     /// <summary>The full paper sheet, shown over the chat.</summary>
     [ObservableProperty]
     private bool _isSheetOpen;
@@ -446,6 +469,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
     /// </summary>
     private string AddNarration(string text, bool live = false)
     {
+        // A live reply is said now; a replayed one at its message's time, which the replay already counted.
+        if (live)
+            _sessions.Tick(DateTimeOffset.UtcNow);
+        // The sheets as they were, for their history.
+        var before = Party.Select(p => (Sheet: p, p.Character)).ToList();
         // Who of the player's characters was standing before this reply, to mark the ones it leaves at 0 hit points.
         var standing = live ? MyCharacters().Where(c => c.MaxHitPoints > 0 && c.HitPoints > 0).ToList() : [];
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
@@ -459,6 +487,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             else if (!wasFighting)
                 ShowBoardMap();
             SyncHitPoints();
+            // Hit points the board changed went in the fight.
+            foreach (var (sheet, was) in before)
+                sheet.Remember(was, FightReason, _sessions.Number, _sessions.Last);
             OnPropertyChanged(nameof(InputPrompt));
             // A fight just started: drums (replayed replies stay quiet).
             if (live && !wasFighting && Board.State is not null)
@@ -496,7 +527,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         {
             if (Party.FirstOrDefault(p => SheetBlock.IsFor(change, p.Character)) is { } sheet)
             {
-                sheet.Update(change.ApplyTo(sheet.Character));
+                var was = sheet.Character;
+                sheet.Update(change.ApplyTo(was));
+                sheet.Remember(was, change.WhyText, _sessions.Number, _sessions.Last);
                 if (change.LevelUp)
                     GrantMilestone(sheet);
             }
@@ -521,6 +554,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         }
         if (images.LastOrDefault(i => i.Request.Kind == ImageKind.Map) is { } map)
             UseBoardMap(map);
+        TakeRegion(images, live);
         if (narration.Length > 0 || images.Count > 0)
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules, Appear = live && !_liveShown });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.
@@ -761,6 +795,22 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private string _input = "";
 
+    /// <summary>Tells the others at an open table that the host is writing.</summary>
+    private readonly TypingSignal _typing;
+
+    partial void OnInputChanged(string value)
+    {
+        if (Table is not null)
+            _typing.Typed(value);
+        else
+            _typing.Stop();
+    }
+
+    /// <summary>«Lira (Ana) está escribiendo…» while someone else at the open table writes; null otherwise.</summary>
+    public string? TypingLine => Table is { } table ? TypingText.In(table.TypingForHost(), null) : null;
+
+    private void OnTypingChanged() => OnPropertyChanged(nameof(TypingLine));
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
@@ -883,6 +933,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             {
                 _introductions.Clear();
                 _levelNotes.Clear();
+                // The session ends with the DM's reply to «Terminar sesión»: the next line starts another.
+                if (_endingSession)
+                    _sessions.Close();
                 _endingSession = false;
             }
         }

@@ -60,6 +60,18 @@ public sealed partial record SheetChange(string Name)
     /// <summary>The DM grants a level (a milestone): the player levels up in the app, which applies it and tells the DM.</summary>
     public bool LevelUp { get; init; }
 
+    public const int MaxWhy = 120;
+
+    /// <summary>
+    /// What caused it, in a few words ("mordida del lobo", "vendió la gema"), for the sheet's history: the DM's block says it,
+    /// and at a table a person runs the DM or the player who asks for the change may write it.
+    /// </summary>
+    public string? Why { get; init; }
+
+    /// <summary>The reason as the history shows it: one line, cut to <see cref="MaxWhy"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string WhyText => Why is { } why ? Cut(why.Replace('\n', ' '), MaxWhy) : "";
+
     // The rest of the sheet, changed by hand at a table a person runs (the DM's sheet block never sends these).
 
     public const int MaxText = 4000;
@@ -122,7 +134,7 @@ public sealed partial record SheetChange(string Name)
 
     /// <summary>Every text this change carries, for the input guard.</summary>
     public IEnumerable<string> Texts() =>
-        new[] { Race, Class, Subclass, Background, Alignment, Equipment, Features, Proficiencies, PersonalityTraits, Ideals, Bonds, Flaws, Backstory }
+        new[] { Race, Class, Subclass, Background, Alignment, Equipment, Features, Proficiencies, PersonalityTraits, Ideals, Bonds, Flaws, Backstory, Why }
             .OfType<string>().Concat(SkillProficiencies ?? []).Concat(Expertise ?? []).Concat(Spells ?? []).Concat(AddItems).Concat(RemoveItems)
             .Concat((MagicItems ?? []).SelectMany(i => new[] { i.Name, i.Kind, i.Rarity, i.Description }))
             .Concat((AttackEdits ?? []).SelectMany(e => new[] { e.Of, e.Name, e.Damage, e.DamageType, e.Notes }).OfType<string>());
@@ -318,6 +330,12 @@ public sealed partial record SheetChange(string Name)
             if (!EqualityComparer<T>.Default.Equals(a, b))
                 parts.Add($"{label} {a} → {b}");
         }
+        // Hit points, experience and coins say by how much too: "PV 12 → 8 (−4)".
+        void Count(string label, int a, int b)
+        {
+            if (a != b)
+                parts.Add($"{label} {a} → {b} ({(b > a ? "+" : "−")}{Math.Abs(b - a)})");
+        }
         Compare("nivel", before.Level, after.Level);
         if (before.Race != after.Race)
             parts.Add($"raza {Srd5e.RaceName(before.Race)} → {Srd5e.RaceName(after.Race)}");
@@ -350,20 +368,20 @@ public sealed partial record SheetChange(string Name)
         Text("vínculos", before.Bonds, after.Bonds);
         Text("defectos", before.Flaws, after.Flaws);
         Text("historia", before.Backstory, after.Backstory);
-        Compare("PV", before.HitPoints, after.HitPoints);
-        Compare("PV temporales", before.TemporaryHitPoints, after.TemporaryHitPoints);
+        Count("PV", before.HitPoints, after.HitPoints);
+        Count("PV temporales", before.TemporaryHitPoints, after.TemporaryHitPoints);
         Compare("dados de golpe usados", before.HitDiceUsed, after.HitDiceUsed);
         Compare("éxitos de muerte", before.DeathSaveSuccesses, after.DeathSaveSuccesses);
         Compare("fallos de muerte", before.DeathSaveFailures, after.DeathSaveFailures);
         parts.AddRange(SpellSlots.Describe(before, after));
         if (before.Inspiration != after.Inspiration)
             parts.Add(after.Inspiration ? "gana inspiración" : "usa la inspiración");
-        Compare("PX", before.Experience, after.Experience);
-        Compare("pc", before.Coins.Copper, after.Coins.Copper);
-        Compare("pp", before.Coins.Silver, after.Coins.Silver);
-        Compare("pe", before.Coins.Electrum, after.Coins.Electrum);
-        Compare("po", before.Coins.Gold, after.Coins.Gold);
-        Compare("ppt", before.Coins.Platinum, after.Coins.Platinum);
+        Count("PX", before.Experience, after.Experience);
+        Count("pc", before.Coins.Copper, after.Coins.Copper);
+        Count("pp", before.Coins.Silver, after.Coins.Silver);
+        Count("pe", before.Coins.Electrum, after.Coins.Electrum);
+        Count("po", before.Coins.Gold, after.Coins.Gold);
+        Count("ppt", before.Coins.Platinum, after.Coins.Platinum);
         DescribeMagicItems(before, after, parts);
         if (!before.AttackEdits.SequenceEqual(after.AttackEdits))
         {
@@ -482,6 +500,7 @@ public static partial class SheetBlock
             Unattune = Strings(item, "unattune"),
             WeaponBonuses = BonusesIn(item, "weapon_bonus"),
             LevelUp = item.TryGetProperty("level_up", out var up) && up.ValueKind == JsonValueKind.True,
+            Why = Str(item, "why") is { } why && why.Trim().Length > 0 ? why.Trim() : null,
         };
     }
 

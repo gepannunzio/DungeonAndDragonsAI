@@ -67,7 +67,7 @@ public sealed record AssistantTopicOption(AssistantTopic Topic, string Name, str
 /// a private channel with each character, every sheet, and the dice. The players sit at the online room; what they say and
 /// roll reaches this page through <see cref="LobbyHost.TakeTableEvents"/> and is kept in <see cref="Campaign.Table"/>.
 /// </summary>
-public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
+public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISpellCardsHost
 {
     private readonly Func<Campaign, Task>? _save;
     private readonly Func<AssistantRequest, CancellationToken, Task<string>>? _assistant;
@@ -99,6 +99,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         _images = images ?? ImageStudio.None;
         _selectedTopic = AssistantTopics[0];
         SheetZoom = sheetZoom ?? new SheetZoomViewModel();
+        SpellCards = new SpellCardsViewModel { Edition = campaign.Settings.Edition };
         Notes = new Notes.NotesViewModel(notes, Core.Notes.NotesStore.CampaignKey(campaign.Id));
         roller ??= new DiceRoller();
         _roller = roller;
@@ -155,6 +156,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
                 }
             };
         }
+        SetUpRegion();
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -163,11 +165,20 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         _selectedAsk = RollAsk.All[0];
         ShowChannel();
         Lobby = room;
+        _typing = new TypingSignal((on, channel) =>
+        {
+            // From the DM's own app, through the host; here, straight to the room.
+            if (_remote is { } link)
+                return link.TypingAsync(on, channel);
+            Table?.HostTyping(on, channel);
+            return Task.CompletedTask;
+        });
         if (remote is not null)
             StartMirror(remote);
         if (room is not null)
         {
             room.Changed += OnRoomChanged;
+            room.TypingChanged += OnTypingChanged;
             AttachRoom(roomSeats);
             FollowRemoteDm();
         }
@@ -263,6 +274,14 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         }
     }
 
+    /// <summary>The players at the table, each with whether their app is there right now (the green dot); empty shows <see cref="Players"/>.</summary>
+    public IReadOnlyList<LobbyPerson> People =>
+        _remote is not null ? _remote.People
+        : Table is { } table ? table.Participants.Where(p => p.Seat is not null).Select(p => new LobbyPerson($"{p.Name} ({p.Seat})", p.Connected)).ToList()
+        : [];
+
+    public bool HasPeople => People.Count > 0;
+
     public ObservableCollection<TableChannelViewModel> Channels { get; } = [];
 
     [ObservableProperty]
@@ -273,6 +292,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     {
         value ??= Channels[0];
         ShowChannel();
+        // Still writing, now somewhere else.
+        SignalTyping();
+        OnPropertyChanged(nameof(TypingLine));
     }
 
     /// <summary>The lines of the channel the DM is looking at.</summary>
@@ -331,6 +353,48 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private string _input = "";
+
+    /// <summary>Tells the players the DM is writing, in the channel open now (whispers are only read).</summary>
+    private readonly TypingSignal _typing;
+
+    partial void OnInputChanged(string value) => SignalTyping();
+
+    private void SignalTyping()
+    {
+        if ((Table is null && _remote is null) || SelectedChannel is null or { IsWhispers: true })
+            _typing.Stop();
+        else
+            _typing.Typed(Input, SelectedChannel.Seat);
+    }
+
+    /// <summary>Who writes to the DM in the channel open now: the table, or that character's private channel; the mirror gets it from its view.</summary>
+    private IReadOnlyList<LobbyTyping>? _remoteTyping;
+
+    /// <summary>«Lira (Ana) está escribiendo…» under the open channel; null when nobody writes there.</summary>
+    public string? TypingLine
+    {
+        get
+        {
+            if (SelectedChannel is null or { IsWhispers: true })
+                return null;
+            var typing = _remote is not null ? _remoteTyping : Table?.TypingForHost();
+            return TypingText.In(typing, SelectedChannel.Seat);
+        }
+    }
+
+    /// <summary>On the DM's own app: who writes and who is there, as the host's view for this DM says.</summary>
+    public void ShowTyping(IReadOnlyList<LobbyTyping>? typing, IReadOnlyList<LobbyPerson>? people = null)
+    {
+        _remoteTyping = typing;
+        OnPropertyChanged(nameof(TypingLine));
+        if (people is not null)
+        {
+            OnPropertyChanged(nameof(People));
+            OnPropertyChanged(nameof(HasPeople));
+        }
+    }
+
+    private void OnTypingChanged() => OnPropertyChanged(nameof(TypingLine));
 
     /// <summary>The DM's next rolls stay behind the screen: only the DM sees them.</summary>
     [ObservableProperty]
@@ -536,6 +600,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         if (description.Length == 0)
             return "No cambiaste nada.";
         sheet.Update(after);
+        sheet.Remember(before, HistoryWhy(change, by), _sessions.Tick(DateTimeOffset.UtcNow), _sessions.Last);
         var who = by == LobbyHost.DmSpeaker ? "El DM" : by;
         Post(new TableMessage
         {
@@ -565,6 +630,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         var description = SheetChange.Describe(sheet.Character, change.ApplyTo(sheet.Character));
         if (description.Length == 0)
             return;
+        // The player's reason goes with it, so the DM reads why before approving.
+        if (change.WhyText is { Length: > 0 } why)
+            description += $" (motivo: {why})";
         if (SheetRequests.Count >= MaxSheetRequests)
             SheetRequests.RemoveAt(0);
         SheetRequests.Add(new SheetRequest(sheet.Name, by, change with { Name = sheet.Name }, description));
@@ -635,15 +703,33 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         DeathSaveSuccesses = 0,
         DeathSaveFailures = 0,
         SpellSlotsUsed = SpellSlots.Rested(character),
+        Why = "Descanso largo",
     };
+
+    /// <summary>The sessions of this table, counted from its lines' times, for the sheets' history.</summary>
+    private readonly Story.SessionClock _sessions = new();
+
+    /// <summary>Why a sheet changed at this table: the reason written with it, and who asked for it when it was a player.</summary>
+    internal static string HistoryWhy(SheetChange change, string by) =>
+        by == LobbyHost.DmSpeaker || by.Length == 0 ? change.WhyText
+        : change.WhyText.Length > 0 ? $"Lo pidió {by}: {change.WhyText}" : $"Lo pidió {by}";
 
     /// <summary>What a saved line does to the sheets when the campaign opens again.</summary>
     private void Replay(TableMessage message)
     {
+        var session = _sessions.Tick(message.Timestamp);
         if (message is { Kind: TableMessageKind.Sheet, Sheet: { } change } && SheetOf(change.Name) is { } changed)
-            changed.Update(change.ApplyTo(changed.Character));
+        {
+            var was = changed.Character;
+            changed.Update(change.ApplyTo(was));
+            changed.Remember(was, HistoryWhy(change, message.Speaker), session, message.Timestamp);
+        }
         if (message is { Kind: TableMessageKind.LevelUp, NewSheet: { } next } && SheetOf(next.Name) is { } levelled)
+        {
+            var was = levelled.Character;
             levelled.Update(next);
+            levelled.Remember(was, ChatViewModel.LevelUpReason, session, message.Timestamp);
+        }
         if (message.Handout is { } handout)
             File(handout);
     }
@@ -769,7 +855,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         LevelUps.Remove(request);
         OnPropertyChanged(nameof(HasLevelUps));
         CloseLevelUp();
+        var was = sheet.Character;
         sheet.Update(proposal.Next);
+        sheet.Remember(was, ChatViewModel.LevelUpReason, _sessions.Tick(DateTimeOffset.UtcNow), _sessions.Last);
         Post(new TableMessage
         {
             Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.LevelUp, Channel = channel, NewSheet = proposal.Next, LevelUpChoice = choice,
@@ -905,7 +993,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         }
         var topic = SelectedTopic.Topic;
         Notebook.Save();
-        var question = topic == AssistantTopic.Image && ImageIsMap ? MapQuestion + Question.Trim() : Question.Trim();
+        var question = topic != AssistantTopic.Image ? Question.Trim()
+            : ImageIsMap ? MapQuestion + Question.Trim() : ImageIsRegion ? RegionQuestion + Question.Trim() : Question.Trim();
         var request = DmAssistantRequest(topic, question, SelectedChannel);
         IsAsking = true;
         AssistantStatus = "Claude está pensando...";
@@ -963,7 +1052,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
             return;
         }
         var title = Question.Trim();
-        Image = _images.Create(new ImageRequest(ImageIsMap ? ImageKind.Map : ImageKind.Scene,
+        Image = _images.Create(new ImageRequest(PictureKind,
             prompt.Length > ImageRequest.MaxPromptLength ? prompt[..ImageRequest.MaxPromptLength] : prompt, title.Length > 60 ? title[..60] : title), live: false);
         if (Image.GenerateCommand.CanExecute(null))
             _ = Image.GenerateCommand.ExecuteAsync(null);
@@ -978,8 +1067,30 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     [ObservableProperty]
     private bool _imageIsMap;
 
+    partial void OnImageIsMapChanged(bool value)
+    {
+        if (value)
+            ImageIsRegion = false;
+    }
+
+    /// <summary>The picture is the party's region map: the land from above, like a travel map, with no one and no writing on it.</summary>
+    [ObservableProperty]
+    private bool _imageIsRegion;
+
+    partial void OnImageIsRegionChanged(bool value)
+    {
+        if (value)
+            ImageIsMap = false;
+    }
+
+    /// <summary>The kind of picture the DM asks Claude for.</summary>
+    private ImageKind PictureKind => ImageIsMap ? ImageKind.Map : ImageIsRegion ? ImageKind.Region : ImageKind.Scene;
+
     /// <summary>What the DM's question becomes for Claude when the picture is a map.</summary>
     public const string MapQuestion = "Un mapa de combate visto desde arriba, sin personas ni criaturas, con el piso, las paredes, las puertas y los objetos en su lugar: ";
+
+    /// <summary>The same for a region map.</summary>
+    public const string RegionQuestion = "Un mapa de la región visto desde arriba, como un mapa de viaje, sin personas ni letras, con las costas, los ríos, los bosques, las montañas, los caminos y los pueblos en su lugar: ";
 
     /// <summary>Claude's picture goes under the board's map (one is needed first).</summary>
     [RelayCommand]
@@ -1117,6 +1228,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
 
     public SheetZoomViewModel SheetZoom { get; }
 
+    /// <summary>The card a spell on the sheet opens.</summary>
+    public SpellCardsViewModel SpellCards { get; }
+
     /// <summary>The DM's own notes, kept on this PC.</summary>
     public Notes.NotesViewModel Notes { get; }
 
@@ -1174,6 +1288,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     /// <summary>Keeps a line in this copy of the table and shows it in its channel.</summary>
     private void Show(TableMessage message)
     {
+        _sessions.Tick(message.Timestamp);
         Campaign.Table.Add(message);
         foreach (var channel in Channels.Where(c => c.Shows(message)))
         {
@@ -1231,7 +1346,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         var board = BoardEditor.IsShown ? BoardEditor.State : null;
         // What the DM covered with fog never leaves this PC.
         table.Publish(new LobbySnapshot(entries, sheets, false, null, characters,
-            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board), portraits: BoardEditor.Board.FindPortrait)));
+            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board), portraits: BoardEditor.Board.FindPortrait),
+            Region: RegionForPlayers()));
         PublishDm(table);
     }
 
@@ -1269,6 +1385,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         }
         ShowRolls(Table?.Rolls);
         OnPropertyChanged(nameof(Players));
+        OnPropertyChanged(nameof(People));
+        OnPropertyChanged(nameof(HasPeople));
         OnPropertyChanged(nameof(HasPlayers));
         SeatNewPlayers();
         FollowRemoteDm();
@@ -1368,6 +1486,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
     /// <summary>Leaving the campaign: the notes are saved, and the room waits for the next campaign.</summary>
     public async Task LeaveAsync()
     {
+        _typing.Stop();
         await StopHostPlayerAsync();
         if (Table is { } table)
         {
@@ -1379,6 +1498,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost
         if (Lobby is not null)
         {
             Lobby.Changed -= OnRoomChanged;
+            Lobby.TypingChanged -= OnTypingChanged;
             Lobby.DmRoleGiver = null;
             if (Table is { } room)
             {

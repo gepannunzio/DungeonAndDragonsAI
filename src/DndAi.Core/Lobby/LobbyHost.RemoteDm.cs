@@ -25,6 +25,7 @@ public sealed record LobbyDmView(long Version);
 /// <see cref="Hidden"/> hides its bonuses; <see cref="Channel"/> shows it to one character's player).</item>
 /// <item>"board": the board (<see cref="Text"/> a board block, or null when the fight ends; <see cref="Hidden"/> while the players do not see it).</item>
 /// <item>"library": the DM's own creatures and maps (<see cref="Text"/>, <see cref="RemoteDmLibrary"/>).</item>
+/// <item>"region": the party's region map (<see cref="Text"/> a <see cref="Story.RegionMap"/>'s JSON, its picture already brought up).</item>
 /// <item>"ask-roll": a <see cref="RollAsk"/> (<see cref="Kind"/>, <see cref="Name"/>) to <see cref="Channel"/>'s player, or everyone; <see cref="Private"/>.</item>
 /// <item>"portrait": the picture <see cref="Image"/>, which the DM brought, as <see cref="Character"/>'s portrait.</item>
 /// <item>"assist-raw": Claude on the host's PC (<see cref="Text"/> the <see cref="AssistantRequest"/>'s JSON: rules, narration,
@@ -265,7 +266,7 @@ public sealed partial class LobbyHost
     }
 
     /// <summary>The actions whose text is JSON, checked field by field by the host's table.</summary>
-    private static readonly HashSet<string> JsonActions = ["post", "fly", "board", "library", "assist-raw", "sync", "campaign"];
+    private static readonly HashSet<string> JsonActions = ["post", "fly", "board", "library", "region", "assist-raw", "sync", "campaign"];
 
     private static string? CheckDmText(LobbyDmCommand command)
     {

@@ -1,0 +1,237 @@
+<UserControl x:Class="DndAi.App.Views.RegionMapOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True" FocusVisualStyle="{x:Null}"
+             Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
+    <!-- The party's region map over a screen: the picture, its places, the land nobody explored faded. DataContext is a
+         RegionMapViewModel. The DM of a table a person runs also picks the picture, pins the places and shows it to the players. -->
+    <UserControl.Resources>
+        <!-- A place on the map: a wax seal on its spot and its name under it; the DM's hidden ones hollow, the chosen one ringed in gold.
+             The template is 240 wide and moved back by half, so the seal's middle sits on the place's point. -->
+        <DataTemplate x:Key="Pin">
+            <StackPanel Width="240" Cursor="Hand" Background="{x:Null}"
+                        MouseLeftButtonDown="OnPinDown" MouseMove="OnPinMove" MouseLeftButtonUp="OnPinUp" LostMouseCapture="OnPinLost"
+                        ToolTip="{Binding Note}" ToolTipService.IsEnabled="{Binding HasNote}">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform X="-120" Y="-13" />
+                </StackPanel.RenderTransform>
+                <Grid Width="26" Height="26" HorizontalAlignment="Center">
+                    <Ellipse x:Name="Halo" Width="40" Height="40" Margin="-7" Stroke="{DynamicResource GoldLightBrush}" StrokeThickness="3.5"
+                             Visibility="Collapsed" />
+                    <Ellipse x:Name="Seal" Fill="{DynamicResource SealBrush}" Stroke="{DynamicResource GoldBrush}" StrokeThickness="2.5" />
+                    <Ellipse x:Name="Core" Width="8" Height="8" Fill="{DynamicResource GoldLightBrush}" />
+                </Grid>
+                <Border x:Name="Label" HorizontalAlignment="Center" Margin="0,3,0,0" Padding="8,1,8,3" CornerRadius="3"
+                        Background="{DynamicResource PaperBrush}" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="1">
+                    <TextBlock x:Name="Name" Text="{Binding Name}" FontFamily="{DynamicResource DisplayFont}" FontSize="18" MaxWidth="222"
+                               Foreground="{DynamicResource InkBrush}" TextTrimming="CharacterEllipsis" />
+                </Border>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                    <Setter TargetName="Seal" Property="Fill" Value="{DynamicResource PaperBrush}" />
+                    <Setter TargetName="Seal" Property="StrokeDashArray" Value="2 1.4" />
+                    <Setter TargetName="Core" Property="Fill" Value="{DynamicResource SoftRuleBrush}" />
+                    <Setter TargetName="Name" Property="FontStyle" Value="Italic" />
+                    <Setter TargetName="Name" Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
+                    <Setter TargetName="Label" Property="Opacity" Value="0.85" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Halo" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Label" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A place in the side list: a click chooses it (its pin rings in gold) -->
+        <Style x:Key="PlaceRow" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Row" Background="Transparent" BorderBrush="{DynamicResource SoftRuleBrush}" BorderThickness="0,0,0,1"
+                                Padding="6,7,6,9">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SpeakingBrush}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource DeskBrush}">
+        <DockPanel Margin="24,16,24,20">
+            <Button DockPanel.Dock="Top" HorizontalAlignment="Left" Content="← Volver a la partida" Click="OnClose" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Padding="24,18">
+                <DockPanel>
+                    <!-- The heading -->
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconCompass}" Width="24" Height="24" Margin="0,0,10,0"
+                                  Fill="{DynamicResource GoldBrush}" />
+                            <TextBlock Text="{Binding Heading}" Style="{StaticResource DisplayText}" FontSize="26" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0"
+                                   Text="Lo que el grupo conoce de la región. La tierra que nadie exploró todavía se ve borrosa."
+                                   Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" Text="{Binding ShareText}"
+                                   Visibility="{Binding ShareText, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                    </StackPanel>
+
+                    <!-- The side column: the DM's tools, every place on the map, the journal's places that are on none yet -->
+                    <ScrollViewer DockPanel.Dock="Right" Width="310" Margin="22,0,0,0" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <StackPanel Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibility}}">
+                                <Button Content="Elegir imagen…" Click="OnChoosePicture" HorizontalAlignment="Left" Padding="14,6"
+                                        ToolTip="Una imagen de tu PC como mapa de la región (los lugares marcados en otra imagen se van con ella)" />
+                                <StackPanel IsEnabled="{Binding HasMap}">
+                                    <TextBlock Text="TÍTULO" Style="{StaticResource SectionTitle}" />
+                                    <TextBox Text="{Binding MapTitle, UpdateSourceTrigger=LostFocus}" KeyDown="OnBoxKeyDown" />
+                                    <CheckBox Content="Niebla: los jugadores ven solo la tierra alrededor de los lugares que conocen" IsChecked="{Binding FogOn}"
+                                              Margin="0,12,0,0" />
+                                    <CheckBox Content="Mostrar el mapa a los jugadores" IsChecked="{Binding ShownOn}" Margin="0,8,0,0" />
+                                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,10,0,0"
+                                               Text="Doble clic en el mapa para marcar un lugar: empieza oculto, y los jugadores lo ven cuando marcás «El grupo lo conoce». Arrastralo para moverlo." />
+                                </StackPanel>
+
+                                <!-- The chosen place -->
+                                <Border Margin="0,12,0,0" Padding="12,0,12,12" BorderBrush="{DynamicResource GoldBrush}" BorderThickness="1"
+                                        CornerRadius="{DynamicResource CardRadius}" Background="{DynamicResource RaisedBackground}"
+                                        Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel DataContext="{Binding SelectedPlace}">
+                                        <TextBlock Text="LUGAR ELEGIDO" Style="{StaticResource SectionTitle}" />
+                                        <TextBox x:Name="PlaceName" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" KeyDown="OnBoxKeyDown"
+                                                 ToolTip="El nombre del lugar (Enter para guardarlo)" />
+                                        <TextBlock Text="NOTA" Style="{StaticResource CaptionText}" Margin="0,10,0,4" />
+                                        <TextBox Text="{Binding Note, UpdateSourceTrigger=LostFocus}" KeyDown="OnBoxKeyDown" TextWrapping="Wrap"
+                                                 MinHeight="64" VerticalContentAlignment="Top" ToolTip="Lo que el grupo sabe del lugar (Enter para guardarla)" />
+                                        <CheckBox Content="El grupo lo conoce (los jugadores lo ven)" IsChecked="{Binding Known}" Margin="0,10,0,0" />
+                                        <Button Content="Quitar el lugar" Margin="0,10,0,0" HorizontalAlignment="Left" Padding="12,4"
+                                                Command="{Binding DataContext.RemovePlaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding HasPlaces, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="LUGARES" Style="{StaticResource SectionTitle}" Margin="0,16,0,2" />
+                                <ItemsControl ItemsSource="{Binding Places}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Style="{StaticResource PlaceRow}" Command="{Binding SelectCommand}">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Ellipse x:Name="Dot" DockPanel.Dock="Left" Width="11" Height="11" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                                 Fill="{DynamicResource SealBrush}" Stroke="{DynamicResource GoldBrush}" StrokeThickness="1" />
+                                                        <TextBlock DockPanel.Dock="Right" Text="oculto" FontSize="11" FontStyle="Italic" VerticalAlignment="Center"
+                                                                   Margin="8,0,0,0" Foreground="{DynamicResource MutedTextBrush}"
+                                                                   Visibility="{Binding IsHidden, Converter={StaticResource BoolToVisibility}}" />
+                                                        <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource DisplayFont}" FontSize="15" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Note}" FontFamily="{DynamicResource ChatFont}" FontSize="14" Margin="19,2,0,0"
+                                                               TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                                                               Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                                                    <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource PaperBrush}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <StackPanel Visibility="{Binding HasUnplaced, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="EN EL DIARIO, TODAVÍA SIN LUGAR EN EL MAPA" Style="{StaticResource SectionTitle}" Margin="0,18,0,4" />
+                                <ItemsControl ItemsSource="{Binding Unplaced}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,6,6" Padding="8,2,8,3" CornerRadius="3" BorderThickness="1"
+                                                    BorderBrush="{DynamicResource SoftRuleBrush}">
+                                                <TextBlock Text="{Binding}" FontFamily="{DynamicResource NarrationFont}" FontStyle="Italic" FontSize="14"
+                                                           Foreground="{DynamicResource TextBrush}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,2,0,0"
+                                           Text="El DM los ubica en el mapa cuando el grupo sabe dónde quedan." />
+                            </StackPanel>
+
+                            <TextBlock Text="{Binding Status}" Foreground="{DynamicResource NoticeBrush}" TextWrapping="Wrap" Margin="0,14,0,0"
+                                       Visibility="{Binding Status, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- The map -->
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460"
+                                    Visibility="{Binding ShowsEmptyHint, Converter={StaticResource BoolToVisibility}}">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconCompass}" Width="72" Height="72" HorizontalAlignment="Center"
+                                  Fill="{DynamicResource SoftRuleBrush}" />
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Center" Margin="0,16,0,0"
+                                       Text="Todavía no hay mapa. Elegí una imagen de tu PC con «Elegir imagen…», o pedísela a Claude en «Preguntarle a Claude» → Imagen, marcando «Es un mapa de la región»."
+                                       Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Center" Margin="0,16,0,0"
+                                       Text="Todavía no hay mapa de la región: el DM lo dibuja cuando el viaje lo pide."
+                                       Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460"
+                                    Visibility="{Binding IsWaiting, Converter={StaticResource BoolToVisibility}}">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource IconCompass}" Width="72" Height="72" HorizontalAlignment="Center"
+                                  Fill="{DynamicResource GoldBrush}" />
+                            <TextBlock Style="{StaticResource MutedText}" FontSize="14" TextAlignment="Center" Margin="0,16,0,0"
+                                       Text="El mapa se está dibujando, o viene en camino…" />
+                        </StackPanel>
+                        <Border BorderBrush="{DynamicResource GoldBrush}" BorderThickness="2" CornerRadius="3" Padding="4" Background="{DynamicResource PaperBrush}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Effect="{DynamicResource CardShadow}"
+                                Visibility="{Binding HasPicture, Converter={StaticResource BoolToVisibility}}">
+                            <Viewbox Stretch="Uniform" StretchDirection="Both">
+                                <Grid x:Name="MapSurface" Width="{Binding Width}" Height="{Binding Height}" Background="Transparent" ClipToBounds="True"
+                                      MouseLeftButtonDown="OnMapDown">
+                                    <Image Source="{Binding PicturePath, Converter={StaticResource ImageFile}}" Stretch="Fill"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <!-- The land nobody explored: faded under a wash of paper (half, for the DM) -->
+                                    <Image Source="{Binding Fog, Converter={StaticResource LightMapImage}}" Stretch="Fill" IsHitTestVisible="False"
+                                           RenderOptions.BitmapScalingMode="Linear"
+                                           Visibility="{Binding Fog, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
+                                    <ItemsControl ItemsSource="{Binding Places}" ItemTemplate="{StaticResource Pin}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <Canvas />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemContainerStyle>
+                                            <Style TargetType="ContentPresenter">
+                                                <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                                <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                                            </Style>
+                                        </ItemsControl.ItemContainerStyle>
+                                    </ItemsControl>
+                                </Grid>
+                            </Viewbox>
+                        </Border>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </DockPanel>
+    </Grid>
+</UserControl>

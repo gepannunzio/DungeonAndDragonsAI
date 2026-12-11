@@ -56,6 +56,9 @@ public sealed partial class LobbyViewModel : ObservableObject
     /// <summary>Someone joined or left, or a participant queued a message. Raised on the thread that opened the lobby.</summary>
     public event Action? Changed;
 
+    /// <summary>Someone at the table started or stopped writing (<see cref="LobbyHost.TypingForHost"/>), on the UI thread.</summary>
+    public event Action? TypingChanged;
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     [NotifyCanExecuteChangedFor(nameof(CloseCommand))]
@@ -365,6 +368,7 @@ public sealed partial class LobbyViewModel : ObservableObject
     {
         Host = host;
         host.Changed += OnHostChanged;
+        host.TypingChanged += OnHostTyping;
         Code = host.Code;
         IsStarting = false;
         IsOpen = true;
@@ -386,6 +390,7 @@ public sealed partial class LobbyViewModel : ObservableObject
         if (Host is not { } host)
             return;
         host.Changed -= OnHostChanged;
+        host.TypingChanged -= OnHostTyping;
         host.Close();
         _goingOnline?.Cancel();
         await CloseRelayAsync();
@@ -446,6 +451,14 @@ public sealed partial class LobbyViewModel : ObservableObject
             Host?.Kick(row.Id);
     }
 
+    private void OnHostTyping()
+    {
+        if (_context is { } context && SynchronizationContext.Current != context)
+            context.Post(_ => TypingChanged?.Invoke(), null);
+        else
+            TypingChanged?.Invoke();
+    }
+
     private void OnHostChanged()
     {
         if (_context is { } context && SynchronizationContext.Current != context)
@@ -482,6 +495,8 @@ public sealed partial class LobbyViewModel : ObservableObject
             while (!token.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(10), token);
+                // An app that closed mid-word stops showing as writing.
+                Host?.ExpireTyping();
                 Refresh();
             }
         }

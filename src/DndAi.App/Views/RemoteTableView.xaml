@@ -44,6 +44,12 @@
                                 ToolTip="Cambiás cualquier campo de tu hoja; el DM lo aprueba antes de que cambie">
                             <app:IconLabel Icon="{StaticResource IconEdit}" Content="Editar la hoja" />
                         </Button>
+                        <!-- Why, for the sheet's history (optional) -->
+                        <TextBlock Text="Motivo:" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBox Text="{Binding Why, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,10,0" MaxLength="120" VerticalAlignment="Center"
+                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                 ToolTip="Opcional: por qué lo pedís («vendí la gema»). El DM lo ve al aprobarlo y queda en la pestaña Cambios de la hoja." />
                         <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                         <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"
@@ -63,7 +69,7 @@
                     <views:DiceTrayView DataContext="{Binding Dice}" />
                 </Border>
                 <views:SheetPagesView Margin="0,10,0,0" Sheet="{Binding Sheet}" Notes="{Binding Notes}" Zoom="{Binding SheetZoom}"
-                                      RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" />
+                                      RollCommand="{Binding RollFromSheetCommand}" Editor="{Binding SheetEditor}" SpellCards="{Binding SpellCards}" />
             </DockPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -131,9 +137,22 @@
                 <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                         VerticalAlignment="Bottom" Command="{Binding Journal.OpenCommand}" ToolTip="Las personas, los lugares y las misiones que el grupo conoce"
                         Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                <!-- The region map, once the DM drew or showed one -->
+                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Bottom"
+                        Command="{Binding Region.OpenCommand}" ToolTip="El mapa de la región, con los lugares que el grupo conoce"
+                        Visibility="{Binding Region.HasMap, Converter={StaticResource BoolToVisibility}}">
+                    <app:IconLabel Icon="{StaticResource IconCompass}" Content="{Binding Region.ButtonText}" />
+                </Button>
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
-                    <TextBlock Text="{Binding Players, StringFormat='En la mesa: {0}'}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" />
+                    <!-- Who is at the table, a green dot for each one whose app is there now -->
+                    <ItemsControl ItemsSource="{Binding People}" ItemTemplate="{StaticResource PersonChip}" Focusable="False" Margin="0,4,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -179,6 +198,9 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <TextBlock Text="{Binding InputPrompt, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
             </DockPanel>
+            <!-- Who else is writing in the channel open now -->
+            <TextBlock DockPanel.Dock="Top" Text="{Binding TypingLine}" Style="{StaticResource MutedText}" FontSize="12" FontStyle="Italic" Margin="2,0,0,4"
+                       Visibility="{Binding TypingLine, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             <!-- A picture from this PC, going with this message -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasAttachedImage, Converter={StaticResource BoolToVisibility}}">
                 <Image DockPanel.Dock="Left" Source="{Binding AttachedImage.ImagePath, Converter={StaticResource ImageFile}}" MaxHeight="90" MaxWidth="160" Stretch="Uniform" />
@@ -497,6 +519,9 @@
     <!-- The pictures this player was shown, one of them big -->
     <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
+    <!-- The region map the DM shows: the land the party travels, with the places it knows -->
+    <views:RegionMapOverlay DataContext="{Binding Region}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
+
     <!-- A letter the DM just gave this player's character: sealed at the foot of the chat, unfolded when read -->
     <views:LetterOverlay DataContext="{Binding Letters}" Grid.ColumnSpan="2" Panel.ZIndex="10" />
 
@@ -580,7 +605,15 @@
                 <TextBlock Text="Esperando al anfitrión" Style="{StaticResource SectionTitle}" Margin="0,14,0,4" />
                 <TextBlock TextWrapping="Wrap" Style="{StaticResource MutedText}"
                            Text="Está eligiendo la campaña o armando una nueva. Cuando la abra, acá vas a elegir tu personaje o armar uno." />
-                <TextBlock Text="{Binding Players, StringFormat='En la sala: {0}'}" TextWrapping="Wrap" Style="{StaticResource MutedText}" FontSize="12" Margin="0,12,0,0" />
+                <TextBlock Text="EN LA SALA" Style="{StaticResource CaptionText}" Margin="0,12,0,0" />
+                <!-- Who is at the table, a green dot for each one whose app is there now -->
+                <ItemsControl ItemsSource="{Binding People}" ItemTemplate="{StaticResource PersonChip}" Focusable="False" Margin="0,4,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
                 <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,10,0,0"
                            Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
                 <Button Content="Salir de la sala" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,18,0,0" HorizontalAlignment="Left"

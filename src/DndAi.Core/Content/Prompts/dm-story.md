@@ -13,6 +13,11 @@ The players keep a journal in the app of what their characters know: the people 
 - Each entry is added, or replaces the entry with the same name, so write the whole note again when it changes. A quest's `status` is `open`, `done` or `failed`. Leave out the lists that did not change.
 - Only what the characters know or saw: never your secrets, a villain's plan they have not uncovered, or what lies ahead. Notes are one or two short sentences in the narration's language.
 - Not every reply: only for people, places and quests that matter. Leave out passers-by. Never mention the block itself.
+- When the party has a region map (a picture of kind `region`), a place on it can say where it is with `"map": [x, y]`: how far from the left edge and from the top, from 0 to 100, where you put it in the map's prompt. The app pins it on the map. A new region map starts with no pins, so give its places again:
+
+```journal
+{"places": [{"name": "Brumafría", "note": "Pueblo amurallado en el centro del valle.", "map": [50, 48]}]}
+```
 
 ## Voices
 
