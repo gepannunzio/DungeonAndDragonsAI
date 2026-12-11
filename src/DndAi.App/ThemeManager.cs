@@ -38,6 +38,9 @@ public static class ThemeManager
         ApplyTextures(resources, palette);
         // The visual effects: the candlelight at the window's edges (and the screens' banners, which read the settings).
         resources["EffectsVisibility"] = appearance.Effects ? Visibility.Visible : Visibility.Collapsed;
+        // The tray's dice: 3D solids with the effects and «Dados en 3D» on, else the flat faces.
+        resources["Dice3DVisibility"] = appearance.SolidDice ? Visibility.Visible : Visibility.Collapsed;
+        resources["Dice2DVisibility"] = appearance.SolidDice ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>The paper surfaces of the palette that get the parchment's grain, each with its own pattern.</summary>

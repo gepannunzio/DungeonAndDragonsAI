@@ -66,6 +66,9 @@
     <!-- A natural 20 and a natural 1 on the dice -->
     <SolidColorBrush x:Key="CriticalBrush" Color="#C8961E" />
     <SolidColorBrush x:Key="FumbleBrush" Color="#6E1A10" />
+    <!-- The tray's 3D dice: bone with numbers in red ink (a natural 20 turns gold, a natural 1 darkens) -->
+    <SolidColorBrush x:Key="DieBodyBrush" Color="#F1E4C4" />
+    <SolidColorBrush x:Key="DieInkBrush" Color="#8E2A1B" />
 
     <FontFamily x:Key="DisplayFont">pack://application:,,,/Fonts/#Cinzel</FontFamily>
     <FontFamily x:Key="NarrationFont">pack://application:,,,/Fonts/#EB Garamond</FontFamily>

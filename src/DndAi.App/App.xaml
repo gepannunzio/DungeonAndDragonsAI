@@ -21,6 +21,9 @@
             <sys:Double x:Key="ChatNoteFontSize">14</sys:Double>
             <!-- The visual effects (Configuración → Apariencia); ThemeManager sets it at startup and when the setting changes. -->
             <Visibility x:Key="EffectsVisibility">Visible</Visibility>
+            <!-- The tray's dice as 3D solids (the effects and «Dados en 3D» on) or flat; ThemeManager sets both with the setting. -->
+            <Visibility x:Key="Dice3DVisibility">Visible</Visibility>
+            <Visibility x:Key="Dice2DVisibility">Collapsed</Visibility>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

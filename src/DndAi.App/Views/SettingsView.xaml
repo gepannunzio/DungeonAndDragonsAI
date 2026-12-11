@@ -79,6 +79,9 @@
                     <CheckBox Content="Efectos visuales" IsChecked="{Binding VisualEffects}" FontSize="14" />
                     <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
                                Text="La luz de vela en los bordes, las cartas que se despliegan, la pantalla que pierde el color cuando caés a 0 puntos de golpe, los carteles de victoria y de subida de nivel, y los fundidos. Sin ellos la app se ve igual de pergamino, solo más quieta." />
+                    <CheckBox Content="Dados en 3D" IsChecked="{Binding Dice3D}" IsEnabled="{Binding VisualEffects}" FontSize="14" Margin="0,14,0,0" />
+                    <TextBlock Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Text="En la bandeja, los dados giran y caen mostrando su número, con su forma de verdad (d4 a d20). Van con los efectos visuales; el d100 y un total escrito a mano se ven planos." />
                 </StackPanel>
                 <StackPanel Visibility="{Binding ShowSound, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="LA VOZ DEL DM" Style="{StaticResource SectionTitle}" Margin="0,4,0,8" />

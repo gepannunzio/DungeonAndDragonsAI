@@ -80,6 +80,9 @@ public sealed record AppSettings
     /// </summary>
     public bool VisualEffects { get; init; } = true;
 
+    /// <summary>Whether the dice tray rolls 3D dice that tumble and land on their number (only with <see cref="VisualEffects"/>).</summary>
+    public bool Dice3D { get; init; } = true;
+
     /// <summary>Size of the chat's text, in points (the DM's narration; the rest scales with it).</summary>
     public double ChatFontSize { get; init; } = 18;
 

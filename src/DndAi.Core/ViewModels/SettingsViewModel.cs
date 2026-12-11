@@ -62,6 +62,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _soundEffectsVolume = Math.Clamp(settings.SoundEffectsVolume, 0, 1);
         _attentionAlerts = settings.AttentionAlerts;
         _visualEffects = settings.VisualEffects;
+        _dice3D = settings.Dice3D;
         _images = images;
         _testImagePath = testImagePath ?? Path.Combine(Path.GetTempPath(), "DndAi", "prueba-imagen.png");
         _imagesEnabled = settings.ImagesEnabled;
@@ -272,13 +273,20 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string ChatFontSizeText => $"{ChatFontSize:0} pt";
 
-    private Appearance CurrentAppearance => new(UiThemes.DefaultId, SheetFont.Id, ChatFont.Id, Appearance.ClampChatFontSize(ChatFontSize), VisualEffects);
+    private Appearance CurrentAppearance =>
+        new(UiThemes.DefaultId, SheetFont.Id, ChatFont.Id, Appearance.ClampChatFontSize(ChatFontSize), VisualEffects, Dice3D);
 
     /// <summary>The candlelight at the edges, letters that unfold, the dramatic moments; the player sees it change at once.</summary>
     [ObservableProperty]
     private bool _visualEffects;
 
     partial void OnVisualEffectsChanged(bool value) => _applyAppearance(CurrentAppearance);
+
+    /// <summary>The tray's dice tumble in 3D and land on their number (with the visual effects on).</summary>
+    [ObservableProperty]
+    private bool _dice3D;
+
+    partial void OnDice3DChanged(bool value) => _applyAppearance(CurrentAppearance);
 
     partial void OnSheetFontChanged(UiFont value) => _applyAppearance(CurrentAppearance);
 
@@ -421,6 +429,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             SoundEffectsVolume = Math.Clamp(SoundEffectsVolume, 0, 1),
             AttentionAlerts = AttentionAlerts,
             VisualEffects = VisualEffects,
+            Dice3D = Dice3D,
         });
         HasApiKey = _keys.GetApiKey() is not null;
         Status = "Guardado.";
