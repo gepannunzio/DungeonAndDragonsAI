@@ -506,17 +506,25 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
         foreach (var extra in images.Skip(1))
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, "") { Image = extra, Appear = live });
         foreach (var handout in handouts)
-            GiveHandout(handout);
+        {
+            var holders = GiveHandout(handout);
+            // A live one for this player's own character comes sealed over the chat (another player's goes to their app).
+            if (live && holders.Count > 0 && (handout.IsForEveryone || holders.Intersect(MyCharacters()).Any()))
+                Letters.Arrive(handout);
+        }
         if (live && handouts.Count > 0)
             Sfx.Play(SoundEffect.Letter);
         return narration;
     }
 
+    /// <summary>Something written the DM just gave this player's character, sealed over the chat until it is read.</summary>
+    public LetterTrayViewModel Letters { get; } = new();
+
     /// <summary>
     /// Files something written the DM gave in the story of who got it, and says so in the chat. Campaigns without sheets,
     /// or a name the party does not have, get the text in the chat instead, so nothing the DM wrote is lost.
     /// </summary>
-    private void GiveHandout(Handout handout)
+    private List<CharacterSheetViewModel> GiveHandout(Handout handout)
     {
         var holders = Party.Where(p => handout.IsFor(p.Character)).ToList();
         foreach (var sheet in holders)
@@ -526,6 +534,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost
             : new ChatEntry(ChatAuthor.System, handout.IsForEveryone
                 ? $"📜 El grupo recibe «{handout.Title}». Está en la Historia de cada hoja."
                 : $"📜 {holders[0].Name} recibe «{handout.Title}». Está en la Historia de su hoja."));
+        return holders;
     }
 
     /// <summary>The DM's pictures.</summary>

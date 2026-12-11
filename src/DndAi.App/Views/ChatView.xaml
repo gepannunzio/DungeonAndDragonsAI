@@ -562,6 +562,9 @@
         </DockPanel>
     </Grid>
 
+    <!-- A letter the DM just gave the player's character: sealed at the foot of the chat, unfolded when read -->
+    <views:LetterOverlay DataContext="{Binding Letters}" Panel.ZIndex="10" />
+
     <!-- The campaign's notebook and the DM's skills, over the chat -->
     <Grid Grid.ColumnSpan="2" Background="{DynamicResource DeskBrush}"
           Visibility="{Binding IsNotebookOpen, Converter={StaticResource BoolToVisibility}}">

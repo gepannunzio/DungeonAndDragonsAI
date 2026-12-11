@@ -113,6 +113,15 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 .atk { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px dotted #b3a07f; }
 .atk button { padding: 4px 8px; border-color: #8a7656; background: rgba(255,255,255,.3); color: var(--blue); }
 .hand { font-family: var(--serif); color: var(--blue); white-space: pre-wrap; margin: 4px 0 12px; }
+/* The DM's letters: aged paper folded in three, brown ink, a drop of red wax at the foot */
+.letter { position: relative; margin: 16px 0 26px; padding: 20px 22px 30px; border: 1px solid #b9a98c; border-radius: 2px; color: #3a2412;
+  background: radial-gradient(ellipse at 45% 40%, rgba(112,74,28,0) 55%, rgba(112,74,28,.13) 82%, rgba(96,58,20,.33) 100%),
+    linear-gradient(to bottom, transparent 33%, rgba(185,169,140,.35) 33.2%, transparent 33.6%, transparent 66.4%, rgba(185,169,140,.35) 66.6%, transparent 67%), #f8f0dc;
+  box-shadow: 0 2px 9px rgba(0,0,0,.28); }
+.letter h4 { margin: 0 0 10px; font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 21px; }
+.letter div { font-family: var(--serif); font-size: 16px; line-height: 1.6; white-space: pre-wrap; }
+.letter::after { content: ""; position: absolute; right: 22px; bottom: -14px; width: 44px; height: 44px; border-radius: 48% 52% 50% 47%;
+  background: radial-gradient(circle at 38% 32%, #a63a2a, #8e2a1b 55%, #6c1c11); box-shadow: 0 1px 4px rgba(0,0,0,.45); }
 .coins { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
 .coins span { font-family: var(--serif); color: var(--blue); }
 h3.lab { margin: 14px 0 4px; }
@@ -743,8 +752,14 @@ h3.lab { margin: 14px 0 4px; }
     text("Ideales", s.ideals);
     text("Vínculos", s.bonds);
     text("Defectos", s.flaws);
-    // What the DM gave this character to read (letters, inscriptions).
-    (s.handouts || []).forEach(function (h) { text("📜 " + h.title, h.text); });
+    // What the DM gave this character to read (letters, inscriptions), as letters.
+    if ((s.handouts || []).length) p.appendChild(el("h3", "lab", "Cartas y escritos del DM"));
+    (s.handouts || []).forEach(function (h) {
+      var letter = el("div", "letter");
+      letter.appendChild(el("h4", null, h.title));
+      letter.appendChild(el("div", null, h.text));
+      p.appendChild(letter);
+    });
   }
 
   // Handwritten notes on the back of the sheet, several with a title each, kept in this browser only (never sent to the host

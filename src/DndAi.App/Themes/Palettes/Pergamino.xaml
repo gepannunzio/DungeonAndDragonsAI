@@ -80,6 +80,16 @@
     </RadialGradientBrush>
     <!-- A thin scroll bar's thumb -->
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#8C7148" />
+    <!-- The DM's letters: an old printer's type, brown ink, and the paper darker at its edges -->
+    <FontFamily x:Key="LetterFont">pack://application:,,,/Fonts/#IM FELL English</FontFamily>
+    <SolidColorBrush x:Key="LetterInkBrush" Color="#3A2412" />
+    <RadialGradientBrush x:Key="LetterAgeBrush" Center="0.5,0.5" GradientOrigin="0.45,0.4" RadiusX="0.72" RadiusY="0.72">
+        <GradientStop Color="#00704A1C" Offset="0.55" />
+        <GradientStop Color="#22704A1C" Offset="0.82" />
+        <GradientStop Color="#55603A14" Offset="1" />
+    </RadialGradientBrush>
+    <!-- The room dims behind a letter that is open -->
+    <SolidColorBrush x:Key="LetterShadeBrush" Color="#A6201008" />
     <!-- The soft shadow under a campaign's card on the home page -->
     <DropShadowEffect x:Key="CardShadow" ShadowDepth="3" Direction="270" BlurRadius="12" Color="#3A2410" Opacity="0.28" />
 </ResourceDictionary>

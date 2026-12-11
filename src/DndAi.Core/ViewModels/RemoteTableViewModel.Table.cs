@@ -209,10 +209,10 @@ public sealed partial class RemoteTableViewModel
     }
 
     /// <summary>The handouts on this player's sheet, with their pictures once they are on this PC.</summary>
-    private void SetHandouts(IReadOnlyList<Handout>? handouts)
+    private IReadOnlyList<Handout> SetHandouts(IReadOnlyList<Handout>? handouts)
     {
         _handouts = handouts;
-        Sheet?.SetHandouts(handouts?.Select(h =>
+        var shown = (handouts ?? []).Select(h =>
         {
             if (h.Image is not { } key)
                 return h;
@@ -221,8 +221,15 @@ public sealed partial class RemoteTableViewModel
                 return h with { ImagePath = path };
             _ = FetchAsync(key);
             return h;
-        }).ToList());
+        }).ToList();
+        Sheet?.SetHandouts(handouts is null ? null : shown);
+        // A letter waiting over the chat gets its picture too.
+        Letters.Refresh(shown);
+        return shown;
     }
+
+    /// <summary>Something written the DM just gave this player's character, sealed over the chat until it is read.</summary>
+    public LetterTrayViewModel Letters { get; } = new();
 
     // --- Pictures this player brings -----------------------------------------------------------------------------------------
 

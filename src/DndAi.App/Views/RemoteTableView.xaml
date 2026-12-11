@@ -414,6 +414,9 @@
         </DockPanel>
     </Grid>
 
+    <!-- A letter the DM just gave this player's character: sealed at the foot of the chat, unfolded when read -->
+    <views:LetterOverlay DataContext="{Binding Letters}" Panel.ZIndex="10" />
+
     <!-- Rolls at the shared table, as they happen: over the chat and over the board, so everyone sees the dice roll -->
     <views:RollFeedView DataContext="{Binding RollFeed}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,150" Panel.ZIndex="5" />
 

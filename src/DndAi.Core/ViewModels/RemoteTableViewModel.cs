@@ -814,10 +814,15 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateSheet(state.Character, live: speak);
         LevelUpReady = view.Sheet?.LevelUpReady ?? false;
         UpdateRequests(view.RollRequests);
-        // Something written just reached this player's sheet.
-        if (speak && (view.Sheet?.Handouts?.Count ?? 0) > (_handouts?.Count ?? 0))
+        // Something written just reached this player's sheet: it comes sealed over the chat.
+        var before = _handouts?.Count ?? 0;
+        var handouts = SetHandouts(view.Sheet?.Handouts);
+        if (speak && handouts.Count > before)
+        {
             Audio.Sfx.Play(Audio.SoundEffect.Letter);
-        SetHandouts(view.Sheet?.Handouts);
+            foreach (var letter in handouts.Skip(before))
+                Letters.Arrive(letter);
+        }
         ShowPortrait(view.Sheet?.Portrait, view.Sheet?.PortraitVersion);
         OnPropertyChanged(nameof(CanAttachImage));
         _ = Ambience.SetMoodAsync(Core.Ambience.AmbienceLibrary.Mood(view.Ambience?.Mood));
