@@ -245,7 +245,8 @@ public sealed record LobbySheet(
     long? PortraitVersion = null,
     IReadOnlyList<string>? Proficiencies = null,
     bool LevelUpReady = false,
-    IReadOnlyList<LobbySlots>? SpellSlots = null)
+    IReadOnlyList<LobbySlots>? SpellSlots = null,
+    IReadOnlyList<SheetHistoryEntry>? History = null)
 {
     public static LobbySheet From(CharacterSheetViewModel s) => new(
         s.Name, s.Subtitle, s.Background, s.AlignmentName, s.ExperienceText,
@@ -263,7 +264,9 @@ public sealed record LobbySheet(
         PortraitFile(s), PortraitFile(s) is null ? null : VersionOf(s.Portrait!.ImagePath!),
         s.HasProficiencies ? s.ProficiencyLines : null,
         s.LevelUpReady,
-        s.HasSpellSlots ? s.SpellSlots.Select(r => new LobbySlots(r.Label, r.Total, r.Used)).ToList() : null);
+        s.HasSpellSlots ? s.SpellSlots.Select(r => new LobbySlots(r.Label, r.Total, r.Used)).ToList() : null,
+        // What the game changed on the sheet and why, the latest ones.
+        s.HasHistory ? s.History.Take(SheetHistory.MaxShared).ToList() : null);
 
     private static string? PortraitFile(CharacterSheetViewModel s) =>
         s.Portrait?.ImagePath is { } path && Images.ImageFiles.FileName().IsMatch(System.IO.Path.GetFileName(path)) ? System.IO.Path.GetFileName(path) : null;

@@ -177,7 +177,7 @@ public sealed class SessionTests : IDisposable
 
         var again = new DmTableViewModel(campaign);
         Assert.Equal(44, again.Party[0].Character.HitPoints);
-        Assert.Equal(new SheetChange("Lira") { HitPoints = 44, TemporaryHitPoints = 0, HitDiceUsed = 0, DeathSaveSuccesses = 0, DeathSaveFailures = 0 },
+        Assert.Equal(new SheetChange("Lira") { HitPoints = 44, TemporaryHitPoints = 0, HitDiceUsed = 0, DeathSaveSuccesses = 0, DeathSaveFailures = 0, Why = "Descanso largo" },
             DmTableViewModel.LongRestChange(campaign.Party[1], RulesEdition.Classic2014));
         // With the 2024 rules a long rest gives back every hit die.
         Assert.Equal(0, DmTableViewModel.LongRestChange(campaign.Party[0] with { HitDiceUsed = 4 }, RulesEdition.Revised2024).HitDiceUsed);

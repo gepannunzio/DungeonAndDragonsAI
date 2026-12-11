@@ -53,7 +53,9 @@ public sealed partial class ChatViewModel
             var levelUp = Campaign.LevelUps[_levelUpsReplayed++];
             if (SheetNamed(levelUp.Sheet.Name) is not { } sheet)
                 continue;
+            var was = sheet.Character;
             sheet.Update(levelUp.Sheet);
+            sheet.Remember(was, LevelUpReason, _sessions.Number, _sessions.Last);
             _milestones.Remove(sheet.Name);
             Entries.Add(new ChatEntry(ChatAuthor.System, LevelUpLine(levelUp)));
         }
@@ -146,7 +148,9 @@ public sealed partial class ChatViewModel
         var levelUp = new CampaignLevelUp { At = Campaign.Transcript.Count, Sheet = proposal.Next, Choice = choice, Rolled = rolled, Summary = proposal.Summary };
         Campaign.LevelUps.Add(levelUp);
         _levelUpsReplayed = Campaign.LevelUps.Count;
+        var was = sheet.Character;
         sheet.Update(proposal.Next);
+        sheet.Remember(was, LevelUpReason, _sessions.Tick(DateTimeOffset.UtcNow), _sessions.Last);
         _milestones.Remove(sheet.Name);
         Entries.Add(new ChatEntry(ChatAuthor.System, LevelUpLine(levelUp)));
         _levelNotes.Add(LevelUpNote(levelUp));

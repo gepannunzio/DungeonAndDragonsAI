@@ -70,6 +70,12 @@
                                 ToolTip="Cada campo de la hoja se vuelve un recuadro para escribir (la historia, en la pestaña Historia); el jugador lo ve en tu canal con él">
                             <app:IconLabel Icon="{StaticResource IconEdit}" Content="Editar la hoja" />
                         </Button>
+                        <!-- Why, for the sheet's history (optional) -->
+                        <TextBlock Text="Motivo:" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBox Text="{Binding Why, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,10,0" MaxLength="120" VerticalAlignment="Center"
+                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}"
+                                 ToolTip="Opcional: qué lo causó («mordida del lobo», «descanso en la posada»). Queda en la pestaña Cambios de la hoja." />
                         <Button Content="Guardar cambios" Style="{StaticResource PrimaryButton}" Padding="14,6" Command="{Binding ApplyCommand}"
                                 Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}" />
                         <Button Content="Descartar" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0" Command="{Binding StopEditingCommand}"

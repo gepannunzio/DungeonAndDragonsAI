@@ -826,6 +826,7 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         UpdateEntries(view.Entries, speak && view.Dm is null);
         UpdateDm(view.Dm, view.Rolls);
         UpdateSheet(state.Character, live: speak);
+        Sheet?.SetHistory(view.Sheet?.History);
         LevelUpReady = view.Sheet?.LevelUpReady ?? false;
         UpdateRequests(view.RollRequests);
         // Something written just reached this player's sheet: it comes sealed over the chat.

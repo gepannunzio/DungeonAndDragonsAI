@@ -9,7 +9,14 @@ public partial class SheetPagesView : UserControl
 {
     /// <summary>The character whose sheet and story are shown (a <see cref="CharacterSheetViewModel"/>).</summary>
     public static readonly DependencyProperty SheetProperty =
-        DependencyProperty.Register(nameof(Sheet), typeof(object), typeof(SheetPagesView));
+        DependencyProperty.Register(nameof(Sheet), typeof(object), typeof(SheetPagesView), new PropertyMetadata(null, OnSheetChanged));
+
+    /// <summary>Another character's sheet with no changes yet hides the «Cambios» tab: back to the sheet if it was open.</summary>
+    private static void OnSheetChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SheetPagesView { ChangesTab.IsChecked: true } view && e.NewValue is not CharacterSheetViewModel { HasHistory: true })
+            view.SheetTab.IsChecked = true;
+    }
 
     /// <summary>The player's notes for this campaign (a <see cref="Core.Notes.NotesViewModel"/>).</summary>
     public static readonly DependencyProperty NotesProperty =

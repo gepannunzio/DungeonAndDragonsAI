@@ -537,6 +537,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         if (description.Length == 0)
             return "No cambiaste nada.";
         sheet.Update(after);
+        sheet.Remember(before, HistoryWhy(change, by), _sessions.Tick(DateTimeOffset.UtcNow), _sessions.Last);
         var who = by == LobbyHost.DmSpeaker ? "El DM" : by;
         Post(new TableMessage
         {
@@ -566,6 +567,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         var description = SheetChange.Describe(sheet.Character, change.ApplyTo(sheet.Character));
         if (description.Length == 0)
             return;
+        // The player's reason goes with it, so the DM reads why before approving.
+        if (change.WhyText is { Length: > 0 } why)
+            description += $" (motivo: {why})";
         if (SheetRequests.Count >= MaxSheetRequests)
             SheetRequests.RemoveAt(0);
         SheetRequests.Add(new SheetRequest(sheet.Name, by, change with { Name = sheet.Name }, description));
@@ -636,15 +640,33 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         DeathSaveSuccesses = 0,
         DeathSaveFailures = 0,
         SpellSlotsUsed = SpellSlots.Rested(character),
+        Why = "Descanso largo",
     };
+
+    /// <summary>The sessions of this table, counted from its lines' times, for the sheets' history.</summary>
+    private readonly Story.SessionClock _sessions = new();
+
+    /// <summary>Why a sheet changed at this table: the reason written with it, and who asked for it when it was a player.</summary>
+    internal static string HistoryWhy(SheetChange change, string by) =>
+        by == LobbyHost.DmSpeaker || by.Length == 0 ? change.WhyText
+        : change.WhyText.Length > 0 ? $"Lo pidió {by}: {change.WhyText}" : $"Lo pidió {by}";
 
     /// <summary>What a saved line does to the sheets when the campaign opens again.</summary>
     private void Replay(TableMessage message)
     {
+        var session = _sessions.Tick(message.Timestamp);
         if (message is { Kind: TableMessageKind.Sheet, Sheet: { } change } && SheetOf(change.Name) is { } changed)
-            changed.Update(change.ApplyTo(changed.Character));
+        {
+            var was = changed.Character;
+            changed.Update(change.ApplyTo(was));
+            changed.Remember(was, HistoryWhy(change, message.Speaker), session, message.Timestamp);
+        }
         if (message is { Kind: TableMessageKind.LevelUp, NewSheet: { } next } && SheetOf(next.Name) is { } levelled)
+        {
+            var was = levelled.Character;
             levelled.Update(next);
+            levelled.Remember(was, ChatViewModel.LevelUpReason, session, message.Timestamp);
+        }
         if (message.Handout is { } handout)
             File(handout);
     }
@@ -770,7 +792,9 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         LevelUps.Remove(request);
         OnPropertyChanged(nameof(HasLevelUps));
         CloseLevelUp();
+        var was = sheet.Character;
         sheet.Update(proposal.Next);
+        sheet.Remember(was, ChatViewModel.LevelUpReason, _sessions.Tick(DateTimeOffset.UtcNow), _sessions.Last);
         Post(new TableMessage
         {
             Speaker = LobbyHost.DmSpeaker, Kind = TableMessageKind.LevelUp, Channel = channel, NewSheet = proposal.Next, LevelUpChoice = choice,
@@ -1178,6 +1202,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
     /// <summary>Keeps a line in this copy of the table and shows it in its channel.</summary>
     private void Show(TableMessage message)
     {
+        _sessions.Tick(message.Timestamp);
         Campaign.Table.Add(message);
         foreach (var channel in Channels.Where(c => c.Shows(message)))
         {

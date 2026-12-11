@@ -92,6 +92,9 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 420px; min-
 #journal .quest.done { border-color: #3e6b5c; color: #3e6b5c; }
 #journal .quest.failed { border-color: #8e2a1b; color: #8e2a1b; }
 #journal .note { white-space: pre-wrap; margin-top: 2px; }
+.changes .item { border-bottom: 1px dotted rgba(138,118,86,.45); padding: 5px 0 7px; }
+.changes .when { float: right; font-size: 11px; color: #7a6a54; margin-left: 8px; }
+.changes b { display: block; font-family: var(--serif); font-weight: 400; font-style: italic; }
 .boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .box { border: 1.5px solid #8a7656; border-radius: 6px; text-align: center; padding: 6px 4px; background: rgba(255,255,255,.25); }
 .box .v { font-family: var(--serif); font-size: 22px; color: var(--blue); }
@@ -934,6 +937,19 @@ h3.lab { margin: 14px 0 4px; }
       letter.appendChild(el("div", null, h.text));
       p.appendChild(letter);
     });
+    // What the game changed on the sheet and why, newest first.
+    if ((s.history || []).length) {
+      p.appendChild(el("h3", "lab", "Cambios en la hoja"));
+      var changes = el("div", "changes");
+      s.history.forEach(function (h) {
+        var row = el("div", "item");
+        row.appendChild(el("span", "when", "Sesión " + h.session));
+        if (h.why) row.appendChild(el("b", null, h.why));
+        row.appendChild(el("div", null, h.change));
+        changes.appendChild(row);
+      });
+      p.appendChild(changes);
+    }
   }
 
   // Handwritten notes on the back of the sheet, several with a title each, kept in this browser only (never sent to the host

@@ -115,11 +115,14 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             // A token wears the portrait with its name: the character's own, or one the DM drew (an enemy's too).
             FindPortrait = Images.TokenPortrait,
         };
+        // The sessions are counted on the way, for the sheets' history: a long pause, or the players ending one.
+        var ending = false;
         for (var i = 0; i < campaign.Transcript.Count; i++)
         {
             // Level ups made in the app go back in where they were made.
             ReplayLevelUps(i);
             var message = campaign.Transcript[i];
+            _sessions.Tick(message.Timestamp);
             if (message.Hidden)
                 continue;
             if (message.Role == MessageRole.User)
@@ -127,10 +130,16 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
                 Suggestions = [];
                 if (message.DisplayText.Length > 0)
                     Entries.Add(new ChatEntry(ChatAuthor.Player, message.DisplayText));
+                ending = message.ModelText.Contains(EndSessionNote, StringComparison.Ordinal);
             }
             else
             {
                 AddNarration(message.DisplayText);
+                if (ending && message.DisplayText.Length > 0)
+                {
+                    _sessions.Close();
+                    ending = false;
+                }
             }
         }
         ReplayLevelUps(campaign.Transcript.Count);
@@ -450,6 +459,11 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
     /// </summary>
     private string AddNarration(string text, bool live = false)
     {
+        // A live reply is said now; a replayed one at its message's time, which the replay already counted.
+        if (live)
+            _sessions.Tick(DateTimeOffset.UtcNow);
+        // The sheets as they were, for their history.
+        var before = Party.Select(p => (Sheet: p, p.Character)).ToList();
         // Who of the player's characters was standing before this reply, to mark the ones it leaves at 0 hit points.
         var standing = live ? MyCharacters().Where(c => c.MaxHitPoints > 0 && c.HitPoints > 0).ToList() : [];
         var (withoutBoard, update) = BoardBlock.Extract(text, Board.State);
@@ -463,6 +477,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             else if (!wasFighting)
                 ShowBoardMap();
             SyncHitPoints();
+            // Hit points the board changed went in the fight.
+            foreach (var (sheet, was) in before)
+                sheet.Remember(was, FightReason, _sessions.Number, _sessions.Last);
             OnPropertyChanged(nameof(InputPrompt));
             // A fight just started: drums (replayed replies stay quiet).
             if (live && !wasFighting && Board.State is not null)
@@ -500,7 +517,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         {
             if (Party.FirstOrDefault(p => SheetBlock.IsFor(change, p.Character)) is { } sheet)
             {
-                sheet.Update(change.ApplyTo(sheet.Character));
+                var was = sheet.Character;
+                sheet.Update(change.ApplyTo(was));
+                sheet.Remember(was, change.WhyText, _sessions.Number, _sessions.Last);
                 if (change.LevelUp)
                     GrantMilestone(sheet);
             }
@@ -887,6 +906,9 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             {
                 _introductions.Clear();
                 _levelNotes.Clear();
+                // The session ends with the DM's reply to «Terminar sesión»: the next line starts another.
+                if (_endingSession)
+                    _sessions.Close();
                 _endingSession = false;
             }
         }

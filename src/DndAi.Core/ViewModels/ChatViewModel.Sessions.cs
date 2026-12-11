@@ -24,6 +24,15 @@ public sealed partial class ChatViewModel
 
     private bool _endingSession;
 
+    /// <summary>The campaign's sessions, counted while the transcript replays and as it goes on, for the sheets' history.</summary>
+    private readonly Story.SessionClock _sessions = new();
+
+    /// <summary>Why a sheet changed when the board's hit points changed it.</summary>
+    public const string FightReason = "En combate";
+
+    /// <summary>Why a sheet changed with a level up made in the app.</summary>
+    public const string LevelUpReason = "Subida de nivel";
+
     /// <summary>«Previamente en…»: shown when a campaign that already started opens, until the player closes it or plays.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRecap))]

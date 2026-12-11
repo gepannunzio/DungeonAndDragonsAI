@@ -294,6 +294,48 @@ public sealed partial class CharacterSheetViewModel : ObservableObject
 
     public string Equipment => Character.Equipment;
 
+    private readonly List<SheetHistoryEntry> _history = [];
+    private IReadOnlyList<SheetHistoryGroup>? _historyGroups;
+
+    /// <summary>What the game changed on this sheet, newest first: rebuilt by replaying the campaign, or sent by the host.</summary>
+    public IReadOnlyList<SheetHistoryEntry> History => _history;
+
+    /// <summary>The history by session, for the sheet's «Cambios» tab.</summary>
+    public IReadOnlyList<SheetHistoryGroup> HistoryGroups => _historyGroups ??= SheetHistory.Groups(_history);
+
+    public bool HasHistory => _history.Count > 0;
+
+    /// <summary>Notes what changed since <paramref name="before"/>; nothing when the sheet is the same.</summary>
+    public void Remember(Character before, string why, int session, DateTimeOffset when)
+    {
+        var change = SheetChange.Describe(before, Character);
+        if (change.Length == 0)
+            return;
+        _history.Insert(0, new SheetHistoryEntry(change, why.Trim(), session, when));
+        if (_history.Count > SheetHistory.MaxEntries)
+            _history.RemoveAt(_history.Count - 1);
+        HistoryChanged();
+    }
+
+    /// <summary>The history as the host sent it, for a joined player's sheet.</summary>
+    public void SetHistory(IReadOnlyList<SheetHistoryEntry>? entries)
+    {
+        entries ??= [];
+        if (entries.SequenceEqual(_history))
+            return;
+        _history.Clear();
+        _history.AddRange(entries.Take(SheetHistory.MaxEntries));
+        HistoryChanged();
+    }
+
+    private void HistoryChanged()
+    {
+        _historyGroups = null;
+        OnPropertyChanged(nameof(History));
+        OnPropertyChanged(nameof(HistoryGroups));
+        OnPropertyChanged(nameof(HasHistory));
+    }
+
     /// <summary>Save DC and attack, then the spells by level, in Spanish (the lobby page's lines).</summary>
     public IReadOnlyList<string> Spells => SrdSpells.SheetLines(Character);
 
