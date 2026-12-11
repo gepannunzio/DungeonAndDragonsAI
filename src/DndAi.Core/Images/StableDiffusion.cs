@@ -275,6 +275,9 @@ public sealed class StableDiffusionGenerator : IImageGenerator
     /// <summary>A board's picture: the place from straight above, empty, so the grid and the tokens go on it.</summary>
     public const string MapStyle = "Top-down battle map for a fantasy tabletop roleplaying game, seen from directly above, flat orthographic view, painterly digital art, even soft lighting, clear floor, walls and doors, no people, no creatures, no grid, no text, no letters. ";
 
+    /// <summary>The party's map of the land: drawn like an old map, with no writing (the app writes the places' names).</summary>
+    public const string RegionStyle = "Hand-drawn fantasy map of a region for a tabletop roleplaying game, seen from above, ink and watercolor on aged parchment, coasts, rivers, forests, hills, mountains, roads and small settlements drawn as little pictures, no labels, no text, no letters, no compass rose. ";
+
     /// <summary>Said when the scene has portraits to follow.</summary>
     public const string ReferenceNote = "The people from the reference images appear in this scene with the same faces, hair, clothes and gear. ";
 
@@ -293,7 +296,7 @@ public sealed class StableDiffusionGenerator : IImageGenerator
     {
         ImageKind.Portrait => (640, 832),
         // Boards are wider than tall more often than not, but not by as much as a scene; the board stretches it to its grid.
-        ImageKind.Map => (1024, 768),
+        ImageKind.Map or ImageKind.Region => (1024, 768),
         _ => (1024, 576),
     };
 
@@ -302,6 +305,7 @@ public sealed class StableDiffusionGenerator : IImageGenerator
     {
         ImageKind.Portrait => PortraitStyle,
         ImageKind.Map => MapStyle,
+        ImageKind.Region => RegionStyle,
         _ => SceneStyle,
     };
 

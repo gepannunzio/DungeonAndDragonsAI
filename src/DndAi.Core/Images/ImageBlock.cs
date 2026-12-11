@@ -12,6 +12,9 @@ public enum ImageKind
 
     /// <summary>The place of a fight seen from straight above, laid under the board's grid.</summary>
     Map,
+
+    /// <summary>The land around, drawn like the party's map, with the journal's places pinned on it (<see cref="Story.RegionMap"/>).</summary>
+    Region,
 }
 
 /// <summary>A picture the DM asked for: what it shows, in English for the image model, and a short Spanish caption.</summary>
@@ -52,6 +55,7 @@ public sealed record ImageRequest(ImageKind Kind, string Prompt, string? Title =
     {
         ImageKind.Portrait => "Retrato",
         ImageKind.Map => "Mapa",
+        ImageKind.Region => "Mapa de la región",
         _ => "Escena",
     };
 }
@@ -118,6 +122,7 @@ public static partial class ImageBlock
         {
             "portrait" or "retrato" => ImageKind.Portrait,
             "map" or "mapa" or "battlemap" => ImageKind.Map,
+            "region" or "región" or "regional" or "world" => ImageKind.Region,
             _ => ImageKind.Scene,
         };
         var title = Str(item, "title")?.Trim();

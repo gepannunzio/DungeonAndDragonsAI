@@ -61,6 +61,8 @@ public sealed partial class ChatViewModel
         var (withoutVoices, voices) = VoicesBlock.Extract(withoutJournal);
         var (narration, choices) = ChoicesBlock.Extract(withoutVoices);
         Journal.Apply(entries, live);
+        // Their pins go on the region map once the reply's pictures are read.
+        _replyPlaces.AddRange(entries.Where(e => e.Kind == JournalKind.Place));
         Cast.Hint(voices);
         Cast.Learn(narration);
         Suggestions = SuggestActions && CanSuggest ? choices : [];

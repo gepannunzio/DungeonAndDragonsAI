@@ -318,6 +318,8 @@ public sealed partial class DmTableViewModel
                 _ = SaveAsync();
                 return new();
             }
+            case "region":
+                return TakeRemoteRegion(c.Text);
             case "library":
             {
                 if (JsonSerializer.Deserialize<RemoteDmLibrary>(c.Text ?? "null", LobbyRpc.Json) is not { } library
@@ -654,7 +656,7 @@ public sealed partial class DmTableViewModel
         if (GuardLines(prompt) is { } notice)
             return new(notice);
         var title = (c.Label ?? "").Trim();
-        var kind = c.Name == "map" ? ImageKind.Map : ImageKind.Scene;
+        var kind = c.Name switch { "map" => ImageKind.Map, "region" => ImageKind.Region, _ => ImageKind.Scene };
         var image = _images.Create(new ImageRequest(kind, prompt, title.Length > 60 ? title[..60] : title), live: false);
         if (!image.HasImage && image.GenerateCommand.CanExecute(null))
             await image.GenerateCommand.ExecuteAsync(null);

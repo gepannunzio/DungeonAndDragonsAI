@@ -20,9 +20,12 @@ public class StoryTests
         var rules = DmGuardrails.StoryRules.Replace("\n", "\r\n");
 
         var (_, entries) = JournalBlock.Extract(rules);
-        Assert.Equal([JournalKind.Person, JournalKind.Place, JournalKind.Quest], entries.Select(e => e.Kind));
+        Assert.Equal([JournalKind.Person, JournalKind.Place, JournalKind.Quest, JournalKind.Place], entries.Select(e => e.Kind));
         Assert.Equal("Mara Velez", entries[0].Name);
         Assert.Equal(QuestStatus.Open, entries[2].Status);
+        // A place on the region map says where it is.
+        Assert.Null(entries[1].Pin);
+        Assert.Equal(("Brumafría", new RegionPin(50, 48)), (entries[3].Name, entries[3].Pin));
         var (_, voices) = VoicesBlock.Extract(rules);
         Assert.Equal(VoiceGender.Female, voices["Mara"]);
         Assert.Equal(VoiceGender.Male, voices["Grim"]);

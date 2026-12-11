@@ -115,6 +115,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
             // A token wears the portrait with its name: the character's own, or one the DM drew (an enemy's too).
             FindPortrait = Images.TokenPortrait,
         };
+        Region.FindPicture = Images.PathOf;
         // The sessions are counted on the way, for the sheets' history: a long pause, or the players ending one.
         var ending = false;
         for (var i = 0; i < campaign.Transcript.Count; i++)
@@ -553,6 +554,7 @@ public sealed partial class ChatViewModel : ObservableObject, ISheetHost, IImmer
         }
         if (images.LastOrDefault(i => i.Request.Kind == ImageKind.Map) is { } map)
             UseBoardMap(map);
+        TakeRegion(images, live);
         if (narration.Length > 0 || images.Count > 0)
             Entries.Add(new ChatEntry(ChatAuthor.DungeonMaster, narration) { Image = images.FirstOrDefault(), Rules = rules, Appear = live && !_liveShown });
         // More pictures in the same reply (the party's portraits, say) get their own entries, with no text.

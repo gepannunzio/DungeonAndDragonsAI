@@ -202,6 +202,8 @@ public sealed partial class RemoteTableViewModel
             }
             SetHandouts(_handouts);
             Board.RefreshPictures();
+            if (Region.Map.Picture == key)
+                Region.Refresh();
         }
         catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -212,7 +214,10 @@ public sealed partial class RemoteTableViewModel
         }
     }
 
-    /// <summary>A picture of the board (the map's) on this PC; one not here yet is brought, and the board looks again then.</summary>
+    /// <summary>The party's region map, as the host shows it (only the places this player's party knows).</summary>
+    public RegionMapViewModel Region { get; } = new();
+
+    /// <summary>A picture of the board (the map's, or the region's) on this PC; one not here yet is brought, and the screen looks again then.</summary>
     private string? BoardPicture(string key)
     {
         var path = Path.Combine(_imageFolder, Path.GetFileName(key));

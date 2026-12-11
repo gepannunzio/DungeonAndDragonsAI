@@ -126,6 +126,11 @@
                         Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Las personas, los lugares y las misiones que el grupo conoce">
                     <app:IconLabel Icon="{StaticResource IconJournal}" Content="{Binding Journal.ButtonText}" />
                 </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding Region.OpenCommand}" Style="{StaticResource SecondaryButton}"
+                        Padding="12,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="El mapa de la región, con los lugares que el grupo conoce"
+                        Visibility="{Binding Region.HasMap, Converter={StaticResource BoolToVisibility}}">
+                    <app:IconLabel Icon="{StaticResource IconCompass}" Content="{Binding Region.ButtonText}" />
+                </Button>
                 <Button DockPanel.Dock="Right" Command="{Binding Gallery.OpenCommand}" Style="{StaticResource SecondaryButton}"
                         Padding="10,6" Margin="16,0,0,0" VerticalAlignment="Bottom" ToolTip="Galería: las escenas y los retratos de la campaña">
                     <Path Style="{StaticResource Icon}" Data="{StaticResource IconGallery}" />
@@ -657,6 +662,9 @@
             </Border>
         </DockPanel>
     </Grid>
+
+    <!-- The region map: the land the party travels, with the places it knows -->
+    <views:RegionMapOverlay DataContext="{Binding Region}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- Dramatic moments: a fall to 0 hit points, a level up, the victory music (off with the visual effects) -->
     <views:DramaOverlay DataContext="{Binding Drama}" Grid.ColumnSpan="2" Panel.ZIndex="12" />

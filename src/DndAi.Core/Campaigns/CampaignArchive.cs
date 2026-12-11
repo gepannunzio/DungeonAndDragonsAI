@@ -170,6 +170,10 @@ public static partial class CampaignArchive
         Party = played.Party,
         Creatures = played.Creatures,
         Maps = played.Maps,
+        // The DM's region map is part of the preparation; nobody has found any of its places yet.
+        Region = played.Region is { } region
+            ? region with { Shown = false, Places = region.Places.Select(p => p with { Known = false }).ToList() }
+            : null,
     };
 
     /// <summary>A name for the imported campaign that no campaign of the list has yet.</summary>

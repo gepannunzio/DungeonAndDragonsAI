@@ -32,7 +32,8 @@ public sealed record LobbySnapshot(
     LobbyBoard? Board = null,
     LobbyAmbience? Ambience = null,
     IReadOnlyList<Story.JournalEntry>? Journal = null,
-    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null)
+    IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null,
+    LobbyRegion? Region = null)
 {
     /// <summary>The page shows the latest lines only; the whole story stays in the host's app.</summary>
     public const int MaxEntries = 200;
@@ -55,7 +56,7 @@ public sealed record LobbySnapshot(
         return new LobbySnapshot(entries, sheets, chat.IsBusy, chat.Status, characters,
             LobbyBoard.From(chat.Board.State, fog: chat.Board.Fog, portraits: chat.Board.FindPortrait),
             LobbyAmbience.From(chat.Mood), chat.Journal.IsEmpty ? null : chat.Journal.Entries.TakeLast(300).ToList(),
-            chat.Cast.Genders is { Count: > 0 } voices ? voices : null);
+            chat.Cast.Genders is { Count: > 0 } voices ? voices : null, chat.RegionForPlayers());
     }
 }
 
@@ -186,7 +187,17 @@ public sealed record LobbyView(
     IReadOnlyList<Story.JournalEntry>? Journal = null,
     IReadOnlyDictionary<string, Speech.VoiceGender>? Voices = null,
     IReadOnlyList<LobbyPerson>? People = null,
-    IReadOnlyList<LobbyTyping>? Typing = null);
+    IReadOnlyList<LobbyTyping>? Typing = null,
+    LobbyRegion? Region = null);
+
+/// <summary>
+/// The party's region map on the wire: the picture (a file of the host's, which the "image" op brings), its title, the places
+/// the players know with their pins, and whether what is far from them is faded.
+/// </summary>
+public sealed record LobbyRegion(string Picture, string Title, IReadOnlyList<Story.RegionPlace> Places, bool Fog)
+{
+    public Story.RegionMap ToMap() => new() { Picture = Picture, Title = Title, Places = Places, Fog = Fog, Shown = true };
+}
 
 /// <summary>A piece of a picture, in base64, and the file's whole size.</summary>
 public sealed record LobbyImageChunk(string Data, int Total);

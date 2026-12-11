@@ -156,6 +156,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
                 }
             };
         }
+        SetUpRegion();
         Channels.Add(new TableChannelViewModel(null, "Mesa"));
         foreach (var sheet in Party.Where(p => !p.IsCompanion))
             Channels.Add(new TableChannelViewModel(sheet.Name, sheet.Name));
@@ -992,7 +993,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         }
         var topic = SelectedTopic.Topic;
         Notebook.Save();
-        var question = topic == AssistantTopic.Image && ImageIsMap ? MapQuestion + Question.Trim() : Question.Trim();
+        var question = topic != AssistantTopic.Image ? Question.Trim()
+            : ImageIsMap ? MapQuestion + Question.Trim() : ImageIsRegion ? RegionQuestion + Question.Trim() : Question.Trim();
         var request = DmAssistantRequest(topic, question, SelectedChannel);
         IsAsking = true;
         AssistantStatus = "Claude está pensando...";
@@ -1050,7 +1052,7 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
             return;
         }
         var title = Question.Trim();
-        Image = _images.Create(new ImageRequest(ImageIsMap ? ImageKind.Map : ImageKind.Scene,
+        Image = _images.Create(new ImageRequest(PictureKind,
             prompt.Length > ImageRequest.MaxPromptLength ? prompt[..ImageRequest.MaxPromptLength] : prompt, title.Length > 60 ? title[..60] : title), live: false);
         if (Image.GenerateCommand.CanExecute(null))
             _ = Image.GenerateCommand.ExecuteAsync(null);
@@ -1065,8 +1067,30 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
     [ObservableProperty]
     private bool _imageIsMap;
 
+    partial void OnImageIsMapChanged(bool value)
+    {
+        if (value)
+            ImageIsRegion = false;
+    }
+
+    /// <summary>The picture is the party's region map: the land from above, like a travel map, with no one and no writing on it.</summary>
+    [ObservableProperty]
+    private bool _imageIsRegion;
+
+    partial void OnImageIsRegionChanged(bool value)
+    {
+        if (value)
+            ImageIsMap = false;
+    }
+
+    /// <summary>The kind of picture the DM asks Claude for.</summary>
+    private ImageKind PictureKind => ImageIsMap ? ImageKind.Map : ImageIsRegion ? ImageKind.Region : ImageKind.Scene;
+
     /// <summary>What the DM's question becomes for Claude when the picture is a map.</summary>
     public const string MapQuestion = "Un mapa de combate visto desde arriba, sin personas ni criaturas, con el piso, las paredes, las puertas y los objetos en su lugar: ";
+
+    /// <summary>The same for a region map.</summary>
+    public const string RegionQuestion = "Un mapa de la región visto desde arriba, como un mapa de viaje, sin personas ni letras, con las costas, los ríos, los bosques, las montañas, los caminos y los pueblos en su lugar: ";
 
     /// <summary>Claude's picture goes under the board's map (one is needed first).</summary>
     [RelayCommand]
@@ -1322,7 +1346,8 @@ public sealed partial class DmTableViewModel : ObservableObject, ISheetHost, ISp
         var board = BoardEditor.IsShown ? BoardEditor.State : null;
         // What the DM covered with fog never leaves this PC.
         table.Publish(new LobbySnapshot(entries, sheets, false, null, characters,
-            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board), portraits: BoardEditor.Board.FindPortrait)));
+            LobbyBoard.From(board, hideOthers: true, fog: board is null ? null : Combat.FogOfWar.Manual(board), portraits: BoardEditor.Board.FindPortrait),
+            Region: RegionForPlayers()));
         PublishDm(table);
     }
 

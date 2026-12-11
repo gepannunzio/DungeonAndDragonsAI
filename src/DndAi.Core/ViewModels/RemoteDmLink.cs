@@ -146,11 +146,13 @@ public sealed class RemoteDmLink
 
     /// <summary>A picture drawn by the image engine on the host's PC; returns where it is on this PC, or why not.</summary>
     /// <param name="map">The board's map (drawn from straight above), not a scene.</param>
-    public async Task<(string? Path, string? Error)> DrawAsync(string prompt, string title, CancellationToken cancellationToken = default, bool map = false)
+    public async Task<(string? Path, string? Error)> DrawAsync(string prompt, string title, CancellationToken cancellationToken = default,
+        Images.ImageKind kind = Images.ImageKind.Scene)
     {
         try
         {
-            var result = await SendAsync(new LobbyDmCommand("draw", prompt, Label: title, Name: map ? "map" : null), cancellationToken);
+            var name = kind switch { Images.ImageKind.Map => "map", Images.ImageKind.Region => "region", _ => null };
+            var result = await SendAsync(new LobbyDmCommand("draw", prompt, Label: title, Name: name), cancellationToken);
             if (result.Error is { } error)
                 return (null, error);
             return result.Text is { } key && await FetchAsync(key, cancellationToken: cancellationToken) is { } path

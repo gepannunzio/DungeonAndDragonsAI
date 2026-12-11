@@ -79,6 +79,65 @@ public static partial class ImageFiles
         }
     }
 
+    /// <summary>A picture's width and height in pixels, from the start of a PNG or JPEG file; null when it does not say.</summary>
+    public static (int Width, int Height)? Dimensions(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            var head = new byte[(int)Math.Min(file.Length, 512 * 1024)];
+            file.ReadExactly(head);
+            return Dimensions(head);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The same from the file's first bytes: a PNG's header, or a JPEG's frame marker.</summary>
+    public static (int Width, int Height)? Dimensions(ReadOnlySpan<byte> bytes)
+    {
+        static int Big(ReadOnlySpan<byte> b, int at, int length)
+        {
+            var value = 0;
+            for (var i = 0; i < length; i++)
+                value = (value << 8) | b[at + i];
+            return value;
+        }
+        (int, int)? Valid(int width, int height) => width is > 0 and <= 30000 && height is > 0 and <= 30000 ? (width, height) : null;
+        switch (ExtensionOf(bytes))
+        {
+            case ".png" when bytes.Length >= 24:
+                return Valid(Big(bytes, 16, 4), Big(bytes, 20, 4));
+            case ".jpg":
+                var at = 2;
+                while (at + 9 < bytes.Length)
+                {
+                    if (bytes[at] != 0xFF)
+                        return null;
+                    var marker = bytes[at + 1];
+                    if (marker == 0xFF)
+                    {
+                        at++;
+                        continue;
+                    }
+                    // A frame header (SOF0 to SOF15, but not DHT, JPG or DAC) says the size.
+                    if (marker is >= 0xC0 and <= 0xCF && marker is not (0xC4 or 0xC8 or 0xCC))
+                        return Valid(Big(bytes, at + 7, 2), Big(bytes, at + 5, 2));
+                    if (marker is 0xD8 or 0x01 or (>= 0xD0 and <= 0xD7))
+                    {
+                        at += 2;
+                        continue;
+                    }
+                    at += 2 + Big(bytes, at + 2, 2);
+                }
+                return null;
+            default:
+                return null;
+        }
+    }
+
     private static byte[]? TryShrink(string path)
     {
         try

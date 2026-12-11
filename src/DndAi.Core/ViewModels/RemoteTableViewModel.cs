@@ -64,6 +64,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
             FindPicture = BoardPicture,
             FindPortrait = TokenPortrait,
         };
+        // The party's region map, as the host shows it: its picture comes from the host's PC once.
+        Region.FindPicture = BoardPicture;
         SheetEditor = new SheetEditorViewModel(EditOnHostAsync, "Se lo mandaste al DM: tu hoja cambia cuando lo apruebe.");
         _selectedPlayerTopic = PlayerTopics[0];
         _lobby = lobby;
@@ -864,6 +866,8 @@ public sealed partial class RemoteTableViewModel : ObservableObject, IAsyncDispo
         SpellCards.Edition = _edition;
         UpdateChannels(view);
         Journal.Load(view.Journal, speak);
+        Region.Show(view.Region?.ToMap() ?? Story.RegionMap.Empty, quietly: !speak);
+        Region.SetUnplaced(Journal.Entries);
         Cast.Hint(view.Voices);
         UpdateEntries(view.Entries, speak && view.Dm is null);
         UpdateDm(view.Dm, view.Rolls);

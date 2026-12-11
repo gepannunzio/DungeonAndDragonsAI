@@ -62,6 +62,13 @@ public sealed class Campaign
     public List<Combat.SavedMap> Maps { get; init; } = [];
 
     /// <summary>
+    /// At a table a person runs, the party's region map: its picture (one of the campaign's), the places the DM pinned and
+    /// which of them the party knows. Null until the DM picks a picture (and for older campaigns). A Claude DM's map is
+    /// rebuilt from the conversation instead.
+    /// </summary>
+    public Story.RegionMap? Region { get; set; }
+
+    /// <summary>
     /// At a campaign Claude runs, the level ups the players made in the app, in order. The DM never changes a level, so the
     /// replay of the conversation puts each one back where it was made (<see cref="CampaignLevelUp.At"/>).
     /// </summary>

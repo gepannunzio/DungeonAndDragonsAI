@@ -127,6 +127,11 @@
                             ToolTip="Armar y dirigir el combate: mapa, criaturas, iniciativa y turnos. Los jugadores lo ven y mueven su ficha.">
                         <app:IconLabel Icon="{StaticResource IconMap}" Content="Tablero" />
                     </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
+                            VerticalAlignment="Center" Command="{Binding Region.OpenCommand}"
+                            ToolTip="El mapa de la región: elegís la imagen, marcás los lugares y decidís cuáles conoce el grupo. Los jugadores lo ven cuando se lo mostrás.">
+                        <app:IconLabel Icon="{StaticResource IconCompass}" Content="Mapa" />
+                    </Button>
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Details, Converter={StaticResource UpperCase}}" Style="{StaticResource CaptionText}"
                                VerticalAlignment="Bottom" Margin="16,0,0,4" />
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
@@ -556,6 +561,9 @@
                 <CheckBox Content="Es un mapa para el tablero (el lugar visto desde arriba, sin nadie)" IsChecked="{Binding ImageIsMap}" Margin="220,6,0,0"
                           Foreground="{DynamicResource TextBrush}" Visibility="{Binding IsImageTopic, Converter={StaticResource BoolToVisibility}}"
                           ToolTip="Claude lo describe como un mapa de combate y se dibuja visto desde arriba; después lo ponés de fondo del tablero" />
+                <CheckBox Content="Es un mapa de la región (la comarca vista desde arriba, como un mapa de viaje)" IsChecked="{Binding ImageIsRegion}"
+                          Margin="220,4,0,0" Foreground="{DynamicResource TextBrush}" Visibility="{Binding IsImageTopic, Converter={StaticResource BoolToVisibility}}"
+                          ToolTip="Claude lo describe como un mapa de viaje, con costas, ríos, bosques y pueblos; después lo usás de mapa de la región y marcás los lugares" />
                 <TextBlock Text="{Binding AssistantStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NoticeBrush}" Margin="0,8,0,0"
                            Visibility="{Binding AssistantStatus, Converter={StaticResource NullToVisibility}, ConverterParameter=invert}" />
             </StackPanel>
@@ -569,6 +577,9 @@
                     <Button DockPanel.Dock="Left" Content="Usar de fondo del tablero" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
                             Command="{Binding UseImageAsBackgroundCommand}" Visibility="{Binding IsImageAnswer, Converter={StaticResource BoolToVisibility}}"
                             ToolTip="La pone debajo de la grilla del mapa que armaste; los jugadores la ven cuando les mostrás el tablero" />
+                    <Button DockPanel.Dock="Left" Content="Usar de mapa de la región" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
+                            Command="{Binding UseImageAsRegionCommand}" Visibility="{Binding IsImageAnswer, Converter={StaticResource BoolToVisibility}}"
+                            ToolTip="La vuelve el mapa de la región (los lugares marcados en el mapa anterior se van); los jugadores lo ven cuando se lo mostrás" />
                     <Button DockPanel.Dock="Right" Content="Repartir" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="8,0,0,0"
                             Command="{Binding HandOutCommand}" ToolTip="Va a la pestaña Historia de la hoja de quien elegiste (o de todos), también en la app de cada jugador" />
                     <ComboBox DockPanel.Dock="Right" Width="170" Margin="8,0,0,0" ItemsSource="{Binding HandoutTargets}" SelectedItem="{Binding HandoutTarget}"
@@ -752,6 +763,9 @@
 
     <!-- Every picture of the table, one of them big -->
     <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
+
+    <!-- The region map the DM prepares and shows: the picture, the places, which ones the party knows -->
+    <views:RegionMapOverlay DataContext="{Binding Region}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- The DM's notebook, over the table -->
     <Grid Grid.ColumnSpan="2" Panel.ZIndex="10" Background="{DynamicResource DeskBrush}"

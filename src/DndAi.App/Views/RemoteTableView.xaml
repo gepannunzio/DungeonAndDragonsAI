@@ -137,6 +137,12 @@
                 <Button DockPanel.Dock="Right" Content="{Binding Journal.ButtonText}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0"
                         VerticalAlignment="Bottom" Command="{Binding Journal.OpenCommand}" ToolTip="Las personas, los lugares y las misiones que el grupo conoce"
                         Visibility="{Binding IsHumanDm, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}" />
+                <!-- The region map, once the DM drew or showed one -->
+                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Bottom"
+                        Command="{Binding Region.OpenCommand}" ToolTip="El mapa de la región, con los lugares que el grupo conoce"
+                        Visibility="{Binding Region.HasMap, Converter={StaticResource BoolToVisibility}}">
+                    <app:IconLabel Icon="{StaticResource IconCompass}" Content="{Binding Region.ButtonText}" />
+                </Button>
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" Style="{StaticResource DisplayText}" FontSize="30" />
                     <!-- Who is at the table, a green dot for each one whose app is there now -->
@@ -512,6 +518,9 @@
 
     <!-- The pictures this player was shown, one of them big -->
     <views:GalleryOverlay DataContext="{Binding Gallery}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
+
+    <!-- The region map the DM shows: the land the party travels, with the places it knows -->
+    <views:RegionMapOverlay DataContext="{Binding Region}" Grid.ColumnSpan="2" Panel.ZIndex="11" />
 
     <!-- A letter the DM just gave this player's character: sealed at the foot of the chat, unfolded when read -->
     <views:LetterOverlay DataContext="{Binding Letters}" Grid.ColumnSpan="2" Panel.ZIndex="10" />

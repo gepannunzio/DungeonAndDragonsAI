@@ -59,7 +59,7 @@ En la pestaña **Actions** del repositorio, abrí la última corrida verde del w
 - **Importar…** (arriba de la lista): suma una campaña que te pasaron.
 - **Compartir una campaña con amigos**:
   - **Exportar** arma un archivo `.dndai` con la campaña (configuración, grupo, la conversación con el DM o la mesa, mapas y criaturas propias), sus imágenes y el cuaderno del DM. **Tus notas personales no van.** Ojo: el archivo trae la historia y el cuaderno, con los secretos del DM.
-  - **Importar…** pregunta si la seguís **desde donde quedó** o la empezás **desde el principio** (el mismo mundo, los mismos personajes como se crearon y el mismo plan del cuaderno, sin lo que pasó). La campaña entra como una nueva (si ya tenés una con ese nombre, se llama «… (importada)») y se abre.
+  - **Importar…** pregunta si la seguís **desde donde quedó** o la empezás **desde el principio** (el mismo mundo, los mismos personajes como se crearon y el mismo plan del cuaderno, sin lo que pasó; el mapa de la región de un DM humano vuelve con sus lugares ocultos y sin mostrar). La campaña entra como una nueva (si ya tenés una con ese nombre, se llama «… (importada)») y se abre.
   - Si la siguen desde donde quedó con Claude Code, el primer mensaje le pasa al DM lo que pasó hasta ahí, porque la sesión de Claude Code quedó en la otra PC. Una campaña creada con la API key necesita una API key en la PC que la importa (el motor de cada campaña no cambia).
 - **Libro de la campaña**: la historia contada como un libro, en una sola página web que la app guarda donde le digas y abre en tu navegador. Lo arma la app en tu PC (no le pregunta nada a Claude, no gasta tu plan) y lleva adentro las imágenes y las letras, así que se ve igual en cualquier PC y se puede mandar como un solo archivo.
   - Trae una **portada** (el nombre, las fechas, la primera escena dibujada y el grupo), **Los protagonistas** (cada personaje con su retrato, raza, clase y nivel como quedó, y el comienzo de su historia; los compañeros que juega el DM dicen «compañero del grupo»), el **Índice**, un **capítulo por sesión** y, si el DM llevó el diario, **Lo que el grupo sabe** (misiones, personas y lugares).
@@ -169,6 +169,8 @@ Si la campaña empieza en un nivel mayor que 1, cada personaje (a mano o hecho p
 
 **Diario del grupo**: el botón **Diario** de arriba abre lo que el grupo sabe hasta ahora, en tres columnas: **Misiones** (las abiertas primero, con su estado: Abierta, Cumplida o Fallida), **Personas** y **Lugares**, cada una con una nota corta. Lo escribe el DM a medida que juegan (solo lo que los personajes vieron o saben, nunca sus secretos), y cuando anota algo nuevo el botón dice **Diario •** hasta que lo abrís. Se arma de nuevo al abrir la campaña. Lo ven también los jugadores que se unen: en la app con el mismo botón, en el navegador al final del dorso de la hoja. En una mesa con DM humano no hay diario (podés usar el cuaderno).
 
+**Mapa de la región**: cuando el viaje lo pide (salen de la ciudad, llegan a una comarca nueva), el DM dibuja la región vista desde arriba, como un mapa de viaje, y aparece el botón **Mapa** (con una brújula) arriba del chat; dice **Mapa •** cuando hay algo nuevo hasta que lo abrís. Los lugares del diario que el DM ubica quedan marcados con un sello de lacre y su nombre (pasá el mouse para leer su nota; la lista de la derecha los tiene todos), y la tierra lejos de los lugares que conocen se ve borrosa, como sin explorar. Los lugares del diario que todavía no tienen sitio en el mapa aparecen abajo de la lista. Un mapa nuevo (otra región) empieza sin marcas. Necesita las imágenes activadas para dibujarse; mientras tanto dice que se está dibujando. **Esc** o **← Volver a la partida** lo cierran. Lo ven también los jugadores que se unen con la app (no en el navegador).
+
 **Sugerencias de acciones**: si tildás **Sugerencias** (arriba del cuadro donde escribís), el DM termina cada respuesta con dos a cuatro ideas cortas de qué podría hacer tu personaje. Tocás una y queda escrita en el cuadro (delante de lo que ya tenías, por ejemplo una tirada) para que la cambies o la mandes; nada se envía solo, y podés hacer cualquier otra cosa. Vienen apagadas; el tilde queda guardado para todas las campañas. Son para jugar solo: con la mesa abierta a otros jugadores el DM no las escribe y la casilla no aparece.
 
 ---
@@ -264,6 +266,7 @@ El DM pone una imagen debajo de su respuesta cuando llegan a un lugar importante
 - En **Configuración → Imágenes** elegís tu placa (NVIDIA u otra), probás una imagen y podés hacer que se dibujen solas.
 - Con una placa de 6 GB o más, cada imagen tarda entre 10 y 40 segundos.
 - **Mapas**: al empezar una pelea, el DM puede pedir el lugar visto desde arriba; se dibuja en formato apaisado y va debajo del tablero (ver [Tablero de combate](#8-tablero-de-combate)). No es una escena: no cambia la imagen de arriba del chat ni la tapa de la campaña.
+- **Mapa de la región**: cuando el grupo sale de viaje, el DM puede dibujar la comarca vista desde arriba (costas, ríos, bosques, caminos y pueblos, sin letras). Tampoco es una escena: va al botón **Mapa** (ver [Jugar con Claude como DM](#5-jugar-con-claude-como-dm)).
 - **Retratos**: al empezar, el DM le da un retrato a cada personaje del grupo. Aparece en la hoja (con el botón del **retrato** para dibujarlo), y las escenas donde está ese personaje lo usan de referencia para que salga igual.
 - **Retrato propio**: en la hoja, **Imagen propia** pone una imagen de tu PC (PNG o JPG, hasta 3 MB) como retrato de ese personaje. Gana sobre el de Claude y las escenas la usan de referencia. **✕ Sacar la imagen** vuelve al anterior. Un jugador unido lo hace solo con su propio personaje, desde su app; al anfitrión le llega y la mesa ve la nota.
 - Tocá una imagen para abrirla en grande.
@@ -365,6 +368,7 @@ Para que cada uno arme su propio personaje:
 - Cada uno actúa solo por su personaje, y el DM resuelve cada personaje solo con lo que dijo y tiró su jugador.
 - En combate, cada uno mueve su ficha en su turno (en la app arrastrándola, en el navegador tocando la ficha y después la casilla).
 - Tu PC revisa cada personaje que llega: nivel, puntos de vida y atributos posibles, nombres sin repetir y textos sin pedidos fuera del juego.
+- **Mapa de la región**: cuando el DM dibuja o muestra uno, en la app aparece el botón **Mapa** con los lugares que el grupo conoce (la imagen la trae tu app de la PC del anfitrión). En el navegador no se ve.
 - **Subir de nivel**: cuando le toca a un personaje (experiencia o un nivel que dio el DM), su jugador ve **Subir de nivel** debajo de su hoja. En la app elige paso a paso y toca **Subir de nivel**; en el navegador, el botón lo sube con lo recomendado (PV promedio, la mejora que más le sirve a su clase y la subclase del SRD). Lo aplica tu PC, que revisa que le toque y lo que eligió, y el DM se entera con el próximo mensaje. Vos subís el tuyo y los que nadie tomó.
 
 ---
@@ -420,6 +424,14 @@ Debajo del mapa están todas las fichas con PV, CA, iniciativa y estados. Las fi
 
 En la app del jugador, el tablero que mostrás **se le abre grande** sobre el chat (salvo que esté leyendo una respuesta de Claude). Con **▾ Minimizar tablero** vuelve al chat y le queda una barra arriba con la ronda y el turno; **Abrir tablero** lo abre otra vez.
 
+**Mapa de la región** (botón **Mapa**, con la brújula, al lado de **Tablero**): el mapa de viaje de la campaña, aparte del tablero de combate.
+
+- **Elegir imagen…** pone una imagen de tu PC (PNG o JPG); también podés pedírsela a Claude (ver [Claude te asiste](#146-claude-te-asiste)). Una imagen nueva se lleva los lugares de la anterior. Arriba le ponés el **título**.
+- **Doble clic** en el mapa marca un lugar ahí: empieza **oculto** (sello hueco, «oculto» en la lista) y queda elegido para que le escribas el nombre y una nota (Enter guarda). **Arrastralo** para moverlo. **El grupo lo conoce** lo muestra a los jugadores; **Quitar el lugar** lo saca.
+- **Niebla**: los jugadores ven nítida solo la tierra alrededor de los lugares que conocen; el resto se ve borroso. Vos lo ves todo, apenas velado.
+- Los jugadores **no ven el mapa hasta que tildás «Mostrar el mapa a los jugadores»** (arriba dice si lo ven o no). Cuando lo ven, les aparece el botón **Mapa** en la app (no en el navegador), con **Mapa •** cuando marcás un lugar nuevo como conocido; nunca reciben los lugares ocultos.
+- Queda guardado con la campaña. Si dirige otro jugador desde su app, lo prepara él y tu PC lo revisa antes de mostrarlo.
+
 ### 14.5 Fichas de criaturas
 
 - Están **en castellano**: el nombre, el tipo y los tipos de daño los trae la app; los rasgos y acciones los traduce **Claude una sola vez por criatura** y quedan guardados en tu PC. Si una aparece sola al buscar, tocá «Traducir con Claude».
@@ -434,7 +446,7 @@ Botón **Claude** arriba. Elegís el tema y preguntás:
 - **Reglas**: responde con los fragmentos de las reglas de la campaña.
 - **Narración y PNJ**: un borrador para leer o lo que dice un PNJ.
 - **Resumen de la sesión**: lee solo la Mesa (nunca los canales privados ni tus tiradas ocultas).
-- **Imagen**: Claude escribe el pedido al motor (en inglés) y, si tenés las imágenes activadas, la dibuja. «Volver a dibujar» la dibuja otra vez. Marcando **«Es un mapa para el tablero»**, Claude la describe como un mapa de combate y se dibuja vista desde arriba, sin nadie; después **«Usar de fondo del tablero»** la pone debajo de la grilla del mapa que armaste (primero armá el mapa).
+- **Imagen**: Claude escribe el pedido al motor (en inglés) y, si tenés las imágenes activadas, la dibuja. «Volver a dibujar» la dibuja otra vez. Marcando **«Es un mapa para el tablero»**, Claude la describe como un mapa de combate y se dibuja vista desde arriba, sin nadie; después **«Usar de fondo del tablero»** la pone debajo de la grilla del mapa que armaste (primero armá el mapa). Marcando **«Es un mapa de la región»**, la describe como un mapa de viaje (costas, ríos, bosques, caminos y pueblos, sin letras) y **«Usar de mapa de la región»** la vuelve el mapa de la región y lo abre para que marques los lugares.
 
 La respuesta la ves solo vos y **la podés cambiar antes de usarla**:
 
@@ -527,6 +539,7 @@ Todo queda en tu PC, en `%AppData%\DndAi`:
 | Los amigos no entran por LAN | Que estén en el mismo Wi-Fi, y aceptá el permiso de Windows para **redes privadas**. |
 | Un PDF no se importa | Si es escaneado (fotos de páginas) no tiene texto. Usá uno con texto, o un .md / .txt. |
 | Las imágenes tardan mucho | Con menos de 6 GB de placa tardan más. Desactivá «Dibujar sola» y dibujá solo las que quieras. |
+| No aparece el botón **Mapa** | Con Claude, aparece cuando el DM dibuja la región (con las imágenes activadas en **Configuración → Imágenes**). Con DM humano, el DM lo tiene siempre y los jugadores lo ven cuando tilda **Mostrar el mapa a los jugadores**. En el navegador no se ve. |
 | La respuesta del DM no aparece en vivo, llega entera | Revisá **Configuración → Dungeon Master → Mostrar la respuesta del DM mientras la escribe**. Si tu `claude` es muy viejo y no sabe mandarla en vivo, la app la pide entera sola; actualizá Claude Code. |
 | No se oyen los dados ni los avisos | **Configuración → Voz, música y sonidos → Los efectos de sonido** (prendidos y con volumen). Fijate también el volumen de la app en el mezclador de Windows. |
 | La app no titila en la barra de tareas | Solo titila si está detrás de otras ventanas, y con **Los avisos** prendidos. |
