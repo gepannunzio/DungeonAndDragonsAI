@@ -162,17 +162,27 @@ public sealed class RemoteDmLink
         var path = local ?? Path.Combine(Folder, key);
         if (local is null && File.Exists(path))
             return path;
+        var part = "";
         try
         {
             if (await _image(key, cancellationToken) is not { } bytes)
                 return null;
-            Directory.CreateDirectory(Folder);
-            await File.WriteAllBytesAsync(path, bytes, cancellationToken);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Written apart and then put in place, so the screen never reads half a picture and a newer one replaces it whole.
+            part = Images.ImageFiles.PartOf(path);
+            await File.WriteAllBytesAsync(part, bytes, cancellationToken);
+            Images.ImageFiles.Replace(part, path);
             return path;
         }
         catch (Exception ex) when (ex is LobbyException or IOException or UnauthorizedAccessException)
         {
+            Images.ImageFiles.TryDelete(part);
             return null;
+        }
+        catch (OperationCanceledException)
+        {
+            Images.ImageFiles.TryDelete(part);
+            throw;
         }
     }
 

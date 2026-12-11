@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DndAi.Core.Campaigns;
 using DndAi.Core.Characters;
 using DndAi.Core.Combat;
@@ -304,9 +305,11 @@ public class RemoteDmTests
 
     private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6, 7, 8];
 
-    private static string Png(Table t, string name)
+    private static string Png(Table t, string name) => Png(t.Folder, name);
+
+    private static string Png(string folder, string name)
     {
-        var path = Path.Combine(t.Folder, "pc", name);
+        var path = Path.Combine(folder, "pc", name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, PngBytes);
         return path;
@@ -345,6 +348,75 @@ public class RemoteDmTests
         await WaitFor(() => t.Host.View(t.Leo)!.Board?.Tokens.SingleOrDefault(x => x.Name.StartsWith("Ogro"))?.Portrait is not null);
         Assert.NotNull(t.Host.View(t.Leo)!.Board!.Tokens.Single(x => x.Name.StartsWith("Lobo")).Portrait);
         Clean(t);
+    }
+
+    [Fact]
+    public async Task The_remote_dm_keeps_a_creature_portrait_only_after_the_one_a_sync_is_bringing_is_written()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "dndai-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var campaign = new Campaign
+        {
+            Settings = new CampaignSettings { Name = "Mina perdida", StartingLevel = 3, Dm = DmKind.Human, Edition = RulesEdition.Revised2024 },
+            SystemPrompt = "",
+        };
+        campaign.Party.Add(CharacterTests.Bram());
+        var ogre = ImageFiles.OwnPortraitStem(ImageStudio.CreaturePortraitName("Ogre")) + ".png";
+        var bringing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The host's side, as the remote DM's app sees it: the ogre already wears a portrait there.
+        var link = new RemoteDmLink(
+            (command, _) =>
+            {
+                if (command.Action == "creature-portrait")
+                    sent.TrySetResult();
+                var sync = new RemoteDmSync(0, [], 0, [], [], new Dictionary<string, string> { ["criatura Ogre"] = ogre + "|1" }, "", false);
+                return Task.FromResult(command.Action == "sync" ? new LobbyDmResult(Text: JsonSerializer.Serialize(sync, LobbyRpc.Json)) : new LobbyDmResult());
+            },
+            async (key, _) =>
+            {
+                if (key == ogre)
+                {
+                    bringing.TrySetResult();
+                    await release.Task;
+                }
+                return PngBytes;
+            },
+            (_, _) => Task.FromResult<string?>("subido-0123456789ab.png"),
+            Path.Combine(folder, "ana"), Path.Combine(folder, "cuaderno"));
+        link.UseCampaign(campaign.Id);
+        var mirror = new DmTableViewModel(campaign, new DiceRoller(_ => 10), _ => Task.CompletedTask,
+            images: new ImageStudio(null, () => new Settings.AppSettings(), link.Folder), notebook: new NotebookStore(link.NotebookRoot), remote: link);
+        var board = mirror.BoardEditor;
+        board.ResizeMapCommand.Execute(null);
+        board.MonsterFilter = "ogre";
+        board.MonsterCount = 1;
+        board.AddMonstersCommand.Execute(null);
+        board.SelectedToken = board.Tokens.Single(x => x.Creature == "Ogre");
+
+        // A sync is bringing the ogre's portrait when the DM gives the ogre a new one.
+        var syncing = mirror.SyncAsync();
+        await bringing.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var choosing = board.ChooseTokenPortraitCommand.ExecuteAsync(Png(folder, "ogro.png"));
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        await Task.Delay(100);
+        Assert.False(choosing.IsCompleted);
+
+        // The portrait the sync brought is written first, and the DM's after it.
+        release.SetResult();
+        await syncing.WaitAsync(TimeSpan.FromSeconds(15));
+        await choosing.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal("Listo: todas las fichas de esa criatura llevan el retrato.", board.Status);
+        Assert.NotNull(ImageFiles.FindOwnPortrait(link.Folder, ImageStudio.CreaturePortraitName("Ogre")));
+        Assert.Empty(Directory.GetFiles(link.Folder, "*.part"));
+        try
+        {
+            Directory.Delete(folder, true);
+        }
+        catch (IOException)
+        {
+        }
     }
 
     [Fact]
