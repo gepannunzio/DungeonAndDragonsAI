@@ -17,6 +17,7 @@
     <local:ZoomWidthConverter x:Key="ZoomWidth" />
     <local:SpeakingParagraphConverter x:Key="SpeakingParagraph" />
     <local:DieSizeConverter x:Key="DieSize" />
+    <local:TerrainBrushConverter x:Key="TerrainBrush" />
 
     <!-- Text -->
     <Style TargetType="TextBlock">

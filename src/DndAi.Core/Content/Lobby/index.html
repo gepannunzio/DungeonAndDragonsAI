@@ -167,6 +167,16 @@ h3.lab { margin: 14px 0 4px; }
 #map .cell { width: var(--cell); height: var(--cell); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.08); background: #3a3128; }
 #map .cell.Wall { background: #15110d; } #map .cell.Difficult { background: #5a4a2a; } #map .cell.Water { background: #2a4a6a; }
 #map .cell.Door { background: #7a5a2a; } #map .cell.Hazard { background: #7a2a2a; }
+/* A little texture on each terrain, drawn with gradients: stone blocks, stones, ripples, planks and embers */
+#map .cell.Wall { background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px);
+  background-size: 100% 50%, 50% 50%; }
+#map .cell.Difficult { background-image: radial-gradient(circle at 28% 32%, rgba(0,0,0,.4) 0 2px, transparent 3px),
+  radial-gradient(circle at 70% 64%, rgba(0,0,0,.35) 0 2.5px, transparent 3.5px), radial-gradient(circle at 45% 82%, rgba(0,0,0,.3) 0 1.5px, transparent 2.5px); }
+#map .cell.Water { background-image: repeating-linear-gradient(168deg, rgba(255,255,255,.1) 0 1.5px, transparent 1.5px 8px); }
+#map .cell.Door { background-image: linear-gradient(transparent 42%, rgba(20,20,24,.75) 42% 58%, transparent 58%),
+  linear-gradient(90deg, transparent 49%, rgba(0,0,0,.45) 49% 51%, transparent 51%); }
+#map .cell.Hazard { background-image: radial-gradient(circle at 38% 58%, rgba(255,170,60,.5), transparent 55%),
+  radial-gradient(circle at 75% 25%, rgba(255,120,40,.35), transparent 40%); }
 #map .cell.target { box-shadow: inset 0 0 0 1px rgba(232,137,60,.55); cursor: pointer; }
 #map .cell.target:hover { box-shadow: inset 0 0 0 2px var(--accent); }
 #map .tok { position: absolute; width: calc(var(--cell) - 6px); height: calc(var(--cell) - 6px); margin: 3px; border-radius: 50%;

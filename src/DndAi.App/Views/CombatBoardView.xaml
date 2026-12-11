@@ -130,26 +130,10 @@
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border x:Name="Cell" Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
-                                        Background="{DynamicResource FloorBrush}" ToolTip="{Binding Tooltip}"
+                                <!-- Each square shows its own part of its terrain's drawing, so walls, floors and water join up -->
+                                <Border Width="40" Height="40" BorderThickness="0.5" BorderBrush="{DynamicResource GridLineBrush}"
+                                        Background="{Binding Converter={StaticResource TerrainBrush}}" ToolTip="{Binding Tooltip}"
                                         MouseLeftButtonDown="OnCellMouseDown" />
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Wall">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WallBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Difficult">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource DifficultBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Water">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource WaterBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Door">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource DoorBrush}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Kind}" Value="Hazard">
-                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource HazardBrush}" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

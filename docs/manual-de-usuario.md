@@ -212,6 +212,7 @@ En una mesa con otros, **cada tirada que podés ver rueda en tu pantalla** con e
 
 Cuando empieza un combate, el DM arma un mapa arriba del chat: terreno (paredes, terreno difícil, agua, puertas, peligros), fichas, puntos de vida, condiciones, ronda y orden de iniciativa.
 
+- **El terreno se ve dibujado**: piso de lajas, muros de bloques de piedra, piedras sueltas en el terreno difícil, agua con ondas, puertas de tablones con su herraje y grietas con brasas en los peligros. Las casillas del mismo terreno se unen en una sola superficie (un muro largo es un solo muro). Lo dibuja la app, sin archivos de imagen; la página del navegador tiene una versión más simple.
 - Las criaturas **Grandes** ocupan 2×2 casillas, las **Enormes** 3×3 y las **Gargantuescas** 4×4 (la tabla de tamaños del SRD). Nadie puede terminar en ninguna de sus casillas, y la distancia se cuenta desde su borde.
 - **Arrastrá tu ficha** para moverte. El movimiento se agrega a tu mensaje (`🗺 Bram: B3 → E5 (15 pies)`) y el DM lo aplica con las reglas (velocidad, terreno difícil, ataques de oportunidad).
 - Mientras el DM espera una tirada tuya, no podés mover.
