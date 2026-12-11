@@ -27,6 +27,12 @@ public sealed partial class DmTableViewModel
 
     private readonly Dictionary<string, string> _portraitVersions = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// One portrait file at a time on this PC: a sync bringing a portrait from the host and this DM keeping the one they just
+    /// sent would otherwise write the same file at once (Windows refuses the second), and the newest must be written last.
+    /// </summary>
+    private readonly SemaphoreSlim _portraitFiles = new(1, 1);
+
     private bool _syncing;
     private bool _syncAgain;
 
@@ -194,8 +200,16 @@ public sealed partial class DmTableViewModel
         {
             if (_portraitVersions.GetValueOrDefault(name) == file || file.Split('|') is not [var key, _])
                 continue;
-            if (await _remote!.FetchAsync(key, Path.Combine(_remote.Folder, key), _remote.Stopping) is null)
-                continue;
+            await _portraitFiles.WaitAsync(_remote!.Stopping);
+            try
+            {
+                if (await _remote.FetchAsync(key, Path.Combine(_remote.Folder, key), _remote.Stopping) is null)
+                    continue;
+            }
+            finally
+            {
+                _portraitFiles.Release();
+            }
             _portraitVersions[name] = file;
             changed = true;
         }
@@ -278,7 +292,15 @@ public sealed partial class DmTableViewModel
             var answer = await _remote.SendAsync(new LobbyDmCommand("portrait", Image: key, Character: sheet.Character.Name), _remote.Stopping);
             if (answer.Error is { } error)
                 return error;
-            sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, bytes);
+            await _portraitFiles.WaitAsync(_remote.Stopping);
+            try
+            {
+                sheet.Portrait = _images.SetOwnPortrait(sheet.Character.Name, bytes);
+            }
+            finally
+            {
+                _portraitFiles.Release();
+            }
             BoardEditor.Board.RefreshPictures();
             return null;
         }
@@ -308,10 +330,18 @@ public sealed partial class DmTableViewModel
             if (answer.Error is { } error)
                 return error;
             var name = ImageStudio.CreaturePortraitName(creature);
-            if (bytes is null)
-                _images.RemoveOwnPortrait(name);
-            else
-                _images.SetOwnPortrait(name, bytes);
+            await _portraitFiles.WaitAsync(_remote.Stopping);
+            try
+            {
+                if (bytes is null)
+                    _images.RemoveOwnPortrait(name);
+                else
+                    _images.SetOwnPortrait(name, bytes);
+            }
+            finally
+            {
+                _portraitFiles.Release();
+            }
             BoardEditor.Board.RefreshPictures();
             return null;
         }
